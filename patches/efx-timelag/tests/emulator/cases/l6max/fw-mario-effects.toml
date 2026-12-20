@@ -1,0 +1,112 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+state = "effects-room"
+effect_replacements = { room = "timelag", spring = "nebbia" }
+effect_placement = "firmware"
+
+[case]
+suites = ["effect-replacement-matrix"]
+wall_timeout_s = 900
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 440.0, seconds = 1.0, amplitude = 0.1 }
+
+[[step]]
+action = "include"
+path = "patches/efx-loader/tests/emulator/fragments/effect-replacement-firmware-load.toml"
+
+# TIMELAG in Room makes output.
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 1
+expected_processor_type = 1
+require_output = true
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 1
+
+[[step]]
+action = "expect-effect-processor"
+value = 1
+
+[[step]]
+action = "expect-effect-output"
+
+[[step]]
+action = "effect-state-end"
+
+# TAP opens TIMELAG's editor; encoder 2 (RIPETIZIONI) moves its ring.
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "wait-effect-mode"
+edit_mode = true
+
+[[step]]
+action = "capture-effect-ring"
+encoder = 2
+
+[[step]]
+action = "effect-paced-turn"
+channel = 2
+steps = 3
+
+[[step]]
+action = "expect-effect-ring-changed"
+encoder = 2
+
+[[step]]
+action = "capture-effect-state"
+edits = true
+dialog = true
+
+[[step]]
+action = "expect-effect-edits"
+minimum = 1
+
+[[step]]
+action = "expect-effect-dialog"
+active = true
+
+[[step]]
+action = "effect-state-end"
+
+# Next slot: NEBBIA in Spring makes output.
+[[step]]
+action = "press"
+control = "efx-select"
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 2
+expected_processor_type = 2
+require_output = true
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 2
+
+[[step]]
+action = "expect-effect-processor"
+value = 2
+
+[[step]]
+action = "expect-effect-output"
+
+[[step]]
+action = "effect-state-end"
+
+[[step]]
+action = "expect-heap"
+minimum_free = 131072

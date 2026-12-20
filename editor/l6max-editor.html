@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L6max Extended – Editor</title>
+<style>
+:root{
+  --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
+  --acc:#f0a030; --acc2:#4fb3d9; --ok:#5ec27a; --bad:#e2574c; --mute:#c0392b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,"Helvetica Neue",Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#0f1113;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0 10px 0 0;letter-spacing:.5px}
+header h1 span{color:var(--acc)}
+select,button,input[type=number],input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 7px;font:inherit}
+button{cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+button.mute.on{background:var(--mute);color:#fff;border-color:var(--mute)}
+button.primary{background:var(--acc2);color:#05202c;border-color:var(--acc2);font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--bad);margin-right:4px;vertical-align:-1px}
+.dot.ok{background:var(--ok)}
+.status{color:var(--dim);font-size:12px}
+nav{display:flex;gap:2px;padding:8px 14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+nav button{border-radius:6px 6px 0 0;border-bottom:none;background:var(--panel)}
+nav button.active{background:var(--panel2);color:var(--acc)}
+main{padding:14px}
+section{display:none}
+section.active{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.card h2{font-size:13px;margin:0 0 10px;color:var(--acc);text-transform:uppercase;letter-spacing:.6px}
+.hint{color:var(--dim);font-size:12px;margin:4px 0 8px}
+.strips{display:grid;grid-template-columns:repeat(8,minmax(96px,1fr));gap:8px}
+.strip{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 6px;text-align:center}
+.strip h3{margin:0 0 6px;font-size:13px}
+.ctl{margin:4px 0}
+.ctl label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+.ctl input[type=range]{width:100%}
+.fader{writing-mode:vertical-lr;direction:rtl;height:150px;width:28px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row>label{min-width:150px;color:var(--dim)}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:middle}
+th{color:var(--dim);font-weight:500;font-size:12px}
+td select{max-width:220px}
+.scenes button{min-width:46px;font-size:15px;font-weight:700}
+#log{background:#0b0c0e;border:1px solid var(--line);border-radius:6px;height:420px;overflow:auto;font:11px/1.4 Menlo,monospace;padding:8px;white-space:pre-wrap}
+.in{color:var(--acc2)} .out{color:var(--acc)} .err{color:var(--bad)} .info{color:var(--dim)}
+.pill{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);font-size:11px;color:var(--dim)}
+.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.knobtable td:first-child{color:var(--acc);font-weight:600;width:40px}
+@media (max-width:900px){.strips{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>L6max <span>Extended</span> · editor</h1>
+  <button id="btnConnect" class="primary">Connetti</button>
+  <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
+  <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
+  <span class="status" id="status">Non connesso</span>
+  <span style="flex:1"></span>
+  <span class="pill" id="devInfo">—</span>
+</header>
+<nav id="tabs">
+  <button data-tab="mixer" class="active">Mixer</button>
+  <button data-tab="pads">Pad</button>
+  <button data-tab="scenepads">Pad per scena</button>
+  <button data-tab="fx">Effetti</button>
+  <button data-tab="settings">Impostazioni</button>
+  <button data-tab="ccmap">Mappa CC</button>
+  <button data-tab="ports">Porte MIDI</button>
+  <button data-tab="log">Log</button>
+</nav>
+<main>
+
+<!-- MIXER -->
+<section id="tab-mixer" class="active">
+  <div class="card">
+    <h2>Scene ed effetto</h2>
+    <div class="row scenes">
+      <label>Scena (Program Change)</label>
+      <button data-scene="0">A</button><button data-scene="1">B</button><button data-scene="2">C</button><button data-scene="3">D</button>
+      <span class="hint" id="sceneHint">Richiama la scena salvata sul mixer.</span>
+    </div>
+    <div class="row" id="efxTypeRow"><label>Tipo effetto</label></div>
+    <div class="row">
+      <label>Globali</label>
+      <button data-global="88">CH5 MONO×2</button>
+      <button data-global="89">CH6 MONO×2</button>
+      <button data-global="90">USB 1/2</button>
+      <button data-global="91">USB 3/4</button>
+      <button data-global="93">COMPRESSORE</button>
+      <button id="btnSync" title="Richiede tutti i valori (serve la patch midi-sync; senza patch non succede nulla)">Leggi stato</button>
+    </div>
+    <div class="hint">Il mixer manda i CC solo quando muovi un controllo: i cursori si aggiornano man mano che tocchi il mixer.</div>
+  </div>
+  <div class="strips" id="strips"></div>
+</section>
+
+<!-- PADS -->
+<section id="tab-pads">
+  <div class="card">
+    <h2>Sound pad</h2>
+    <div class="hint">I file vengono dalle cartelle <b>SOUND_PAD/PAD1…PAD4</b> della scheda SD (WAV 48 kHz). La L6max assegna un file per pad.</div>
+    <table id="padTable">
+      <thead><tr><th>Pad</th><th>File</th><th>Modo</th><th>Livello</th><th>Nota MIDI</th><th>Sync clock</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row"><button id="btnReloadFiles">Rileggi i file della SD</button><span class="status" id="sdInfo"></span></div>
+  </div>
+</section>
+
+<!-- SCENE PADS -->
+<section id="tab-scenepads">
+  <div class="card">
+    <h2>Pad diversi per ogni scena</h2>
+    <div class="hint">
+      Scegli i campioni dei 4 pad per ciascuna scena. Quando cambi scena (dai pulsanti qui sopra o, se il mixer manda il Program Change, anche dal mixer)
+      l'editor riassegna i file ai pad. Funziona mentre l'editor è collegato; la versione dentro il firmware è in lavorazione.
+    </div>
+    <table id="scenePadTable">
+      <thead><tr><th>Scena</th><th>Pad 1</th><th>Pad 2</th><th>Pad 3</th><th>Pad 4</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <label><input type="checkbox" id="scenePadsAuto" checked> Riassegna i pad al cambio scena</label>
+      <label><input type="checkbox" id="scenePadsFollowMixer" checked> Segui i cambi scena fatti sul mixer</label>
+    </div>
+    <div class="row">
+      <button id="btnScenePadsExport">Esporta (.json)</button>
+      <label class="pill" style="cursor:pointer">Importa <input type="file" id="scenePadsImport" accept=".json" style="display:none"></label>
+      <span class="status" id="scenePadStatus"></span>
+    </div>
+  </div>
+</section>
+
+<!-- FX -->
+<section id="tab-fx">
+  <div class="card">
+    <h2>Parametri degli effetti di serie</h2>
+    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e NEBBIA: i loro parametri si regolano dal mixer (sotto).</div>
+    <div class="fxgrid" id="fxGrid"></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>TIMELAG (slot Room)</h2>
+      <div class="hint">Seleziona Room, premi <b>TAP</b>: gli 8 encoder dei canali diventano i parametri. TAP di nuovo per uscire.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>TEMPO</td><td>20–3400 ms</td></tr>
+        <tr><td>2</td><td>RIPETIZIONI</td><td>0–100 % (100 = il loop non si spegne)</td></tr>
+        <tr><td>3</td><td>TONO</td><td>scuro → brillante</td></tr>
+        <tr><td>4</td><td>USURA</td><td>wow, flutter, fruscio</td></tr>
+        <tr><td>5</td><td>SATURAZIONE</td><td>spinta sul nastro</td></tr>
+        <tr><td>6</td><td>STEREO</td><td>DRITTO / PING-PONG</td></tr>
+        <tr><td>7</td><td>LARGHEZZA</td><td>loop destro più corto (0–50 %)</td></tr>
+        <tr><td>8</td><td>HOLD</td><td>LIBERO / BLOCCATO</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>NEBBIA (slot Spring)</h2>
+      <div class="hint">Come sopra: seleziona Spring e premi <b>TAP</b>.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>DIMENSIONE</td><td>10–100 %</td></tr>
+        <tr><td>2</td><td>DECADIMENTO</td><td>0,2–20 s</td></tr>
+        <tr><td>3</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr>
+        <tr><td>4</td><td>PREDELAY</td><td>0–250 ms</td></tr>
+        <tr><td>5</td><td>MODULAZIONE</td><td>0–100 %</td></tr>
+        <tr><td>6</td><td>SHIMMER</td><td>ottava sopra nella coda</td></tr>
+        <tr><td>7</td><td>DIFFUSIONE</td><td>0–100 %</td></tr>
+        <tr><td>8</td><td>FREEZE</td><td>LIBERO / BLOCCATO</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="tab-settings">
+  <div class="grid2">
+    <div class="card"><h2>Sistema</h2><div id="setSystem"></div>
+      <div class="row"><label>Data e ora</label><button id="btnClock">Imposta dall'orologio del computer</button></div>
+    </div>
+    <div class="card"><h2>MIDI</h2><div id="setMidi"></div></div>
+    <div class="card"><h2>Uscite e USB</h2><div id="setOut"></div></div>
+    <div class="card"><h2>AUX pre/post fader</h2>
+      <table id="auxTable"><thead><tr><th>Canale</th><th>AUX 1</th><th>AUX 2</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- CC MAP -->
+<section id="tab-ccmap">
+  <div class="card">
+    <h2>Mappa dei Control Change</h2>
+    <div class="hint">Numero CC di ogni controllo del mixer. 0 = non assegnato. Non sono ammessi 0, 32, 96–101 e oltre 119.</div>
+    <div class="row"><button id="btnCcSend">Invia la mappa al mixer</button><button id="btnCcDefault">Ripristina predefinita</button></div>
+    <table id="ccTable"><thead><tr><th>Controllo</th><th>Ch1</th><th>Ch2</th><th>Ch3</th><th>Ch4</th><th>Ch5</th><th>Ch6</th><th>Ch7</th><th>Ch8</th></tr></thead><tbody></tbody></table>
+    <div class="row" id="ccGlobals"></div>
+  </div>
+</section>
+
+<!-- PORTS -->
+<section id="tab-ports">
+  <div class="card">
+    <h2>Porte MIDI</h2>
+    <div class="hint">Di solito vengono trovate da sole. La L6max ha tre porte USB: la seconda (Mixer Control) per i CC e la terza (Editor) per la SysEx.</div>
+    <div class="row"><label>Mixer Control – ingresso</label><select id="pMixIn"></select></div>
+    <div class="row"><label>Mixer Control – uscita</label><select id="pMixOut"></select></div>
+    <div class="row"><label>Editor – ingresso</label><select id="pEdIn"></select></div>
+    <div class="row"><label>Editor – uscita</label><select id="pEdOut"></select></div>
+    <div class="row"><button id="btnApplyPorts">Usa queste porte</button></div>
+  </div>
+</section>
+
+<!-- LOG -->
+<section id="tab-log">
+  <div class="card">
+    <h2>Log MIDI</h2>
+    <div class="row"><label><input type="checkbox" id="logKeepalive"> Mostra keep-alive</label><button id="btnLogClear">Pulisci</button><button id="btnLogCopy">Copia</button></div>
+    <div id="log"></div>
+  </div>
+</section>
+</main>
+
+<script>
+'use strict';
+/* =========================================================================
+   L6max Extended – editor WebMIDI
+   Protocollo: documentazione di derekstavis/zoom-l6-hacks (editor-midi.md,
+   mixer-midi.md) e catture di philmillman/zoom-l6-companion.
+   ========================================================================= */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const hex = a => Array.from(a, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('l6x.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('l6x.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------------- Log ---------------- */
+const logBox = $('#log');
+function log(kind, text) {
+  if (kind !== 'err' && /keep-alive/.test(text) && !$('#logKeepalive').checked) return;
+  const t = new Date().toTimeString().slice(0, 8);
+  const line = document.createElement('div');
+  line.className = kind;
+  line.textContent = `${t} ${kind === 'in' ? '←' : kind === 'out' ? '→' : '·'} ${text}`;
+  logBox.appendChild(line);
+  while (logBox.childNodes.length > 1500) logBox.removeChild(logBox.firstChild);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+function setStatus(t) { $('#status').textContent = t; }
+
+/* ---------------- Encodings ---------------- */
+const u14 = v => [v & 0x7f, (v >> 7) & 0x7f];          // low first
+const u14be = v => [(v >> 7) & 0x7f, v & 0x7f];        // high first (file numbers)
+const rd14 = (a, i) => a[i] | (a[i + 1] << 7);
+const rd14be = (a, i) => (a[i] << 7) | a[i + 1];
+function rd64(a, i) { let v = 0; for (let k = 9; k >= 0; k--) v = v * 128 + a[i + k]; return v; }
+// 7 -> 8: the first byte carries the high bits (bit 6 = first source byte).
+function pack78(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 7) {
+    const grp = bytes.slice(i, i + 7);
+    let hi = 0;
+    grp.forEach((b, k) => { if (b & 0x80) hi |= 1 << (6 - k); });
+    out.push(hi, ...grp.map(b => b & 0x7f));
+  }
+  return out;
+}
+function unpack78(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 8) {
+    const hi = bytes[i];
+    const grp = bytes.slice(i + 1, i + 8);
+    grp.forEach((b, k) => out.push(b | ((hi >> (6 - k)) & 1) << 7));
+  }
+  return out;
+}
+function decodeName(packed) {
+  const raw = unpack78(packed);
+  let s = '';
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const c = raw[i] | (raw[i + 1] << 8);
+    if (c === 0) break;
+    s += String.fromCharCode(c);
+  }
+  return s;
+}
+
+/* ---------------- Constants ---------------- */
+const SETTINGS = ['HIGH', 'FREQ', 'MID', 'LOW', 'SUB-MIX', 'AUX1', 'AUX2', 'EFX', 'PAN', 'LEVEL'];
+const STRIP_LABEL = { 'HIGH': 'Alti', 'FREQ': 'Freq medi', 'MID': 'Medi', 'LOW': 'Bassi', 'SUB-MIX': 'Sub-mix', 'AUX1': 'AUX 1', 'AUX2': 'AUX 2', 'EFX': 'Mandata EFX', 'PAN': 'Pan', 'LEVEL': 'Livello' };
+const CENTERED = { 'HIGH': 64, 'MID': 64, 'LOW': 64, 'FREQ': 64, 'PAN': 64 };
+const GLOBAL_NAMES = { 88: 'CH5 MONO×2', 89: 'CH6 MONO×2', 90: 'USB 1/2', 91: 'USB 3/4', 92: 'EFX TYPE', 93: 'COMPRESSORE' };
+const DEFAULT_CC = (() => {
+  const m = [];
+  const ranges = [[0x01, 0x08], [0x0B, 0x12], [0x15, 0x1C], [0x21, 0x58]];
+  ranges.forEach(([a, b]) => { for (let v = a; v <= b; v++) m.push(v); });
+  m.push(0x5D, 0x5E, 0x5F, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6D, 0x6E, 0x71, 0x72, 0x75, 0x77);
+  return m; // 94 entries
+})();
+const EFX_TYPES = [
+  { v: 0, name: 'AI NR' }, { v: 21, name: 'Hall' }, { v: 43, name: 'Room → TIMELAG' },
+  { v: 64, name: 'Spring → NEBBIA' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
+];
+const FX_PARAMS = [
+  { name: 'Hall', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },
+  { name: 'Room (stock)', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },
+  { name: 'Spring (stock)', p: [['Dwell', 0, 100, ''], ['Tone', 0, 100, '']] },
+  { name: 'Delay', p: [['Time', 10, 2000, ' ms'], ['Feedback', 0, 100, '']] },
+  { name: 'Echo', p: [['Time', 10, 2000, ' ms'], ['Repeat', 0, 100, '']] },
+];
+const PAD_MODES = ['One-shot', 'Loop', 'Hold'];
+const ERRORS = {
+  0x00: 'lettore SD rifiutato: il registratore è occupato', 0x02: 'reset rifiutato: registratore occupato',
+  0x03: 'reset: in attesa di conferma', 0x04: 'versione applicazione fuori intervallo', 0x05: 'versione applicazione zero',
+  0x06: 'assegnazione pad: in attesa di conferma', 0x07: 'file del pad rifiutato (controllo 1)', 0x08: 'file del pad rifiutato (controllo 2)',
+  0x09: 'file del pad rifiutato (controllo 3)', 0x0A: 'cambio modo registratore rifiutato: occupato', 0x0B: 'rifiutato',
+  0x0C: 'il pad è in uso (fermalo prima di cambiarlo)'
+};
+
+/* ---------------- State ---------------- */
+const st = {
+  access: null, mixIn: null, mixOut: null, edIn: null, edOut: null,
+  session: false, keepTimer: null, keepMiss: 0,
+  global: null, cc: DEFAULT_CC.slice(), channel: 0,
+  values: {},                // parameter id -> value 0..127
+  files: [[], [], [], []],   // per pad: [{num, name, packed}]
+  assigned: [null, null, null, null],
+  scene: null, assigning: false,
+  waiters: [],
+};
+
+/* ---------------- MIDI plumbing ---------------- */
+function sendEditor(bytes, quiet) {
+  if (!st.edOut) return false;
+  st.edOut.send(bytes);
+  if (!quiet) log('out', 'SysEx ' + hex(bytes));
+  return true;
+}
+function zoom(fn, ...data) { return [0xF0, 0x52, 0x00, 0x00, fn, ...data, 0xF7]; }
+function waitFor(match, ms = 1500) {
+  return new Promise((resolve, reject) => {
+    const w = { match, resolve, timer: setTimeout(() => { st.waiters = st.waiters.filter(x => x !== w); reject(new Error('nessuna risposta')); }, ms) };
+    st.waiters.push(w);
+  });
+}
+async function request(bytes, match, ms) {
+  const p = waitFor(match, ms);
+  sendEditor(bytes, /31 0B/.test(hex(bytes.slice(4, 6))));
+  return p;
+}
+// Serialize editor requests: the device answers one at a time.
+let chain = Promise.resolve();
+function queued(fn) { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
+
+function sendMixer(bytes) {
+  const out = st.mixOut || st.edOut;
+  if (!out) return;
+  out.send(bytes);
+  log('out', hex(bytes));
+}
+function sendCC(id, value) {
+  const cc = st.cc[id];
+  if (!cc) { log('err', `controllo ${id} senza CC assegnato`); return; }
+  sendMixer([0xB0 | st.channel, cc, value & 0x7f]);
+}
+
+/* ---------------- Incoming ---------------- */
+function onEditorMessage(ev) {
+  const d = Array.from(ev.data);
+  if (d[0] !== 0xF0) { onMixerMessage(ev); return; }
+  const isKA = d[4] === 0x00 && d[5] === 0x0B;
+  if (!isKA) log('in', 'SysEx ' + hex(d));
+  for (const w of st.waiters.slice()) {
+    if (w.match(d)) { clearTimeout(w.timer); st.waiters = st.waiters.filter(x => x !== w); w.resolve(d); return; }
+  }
+  unsolicited(d);
+}
+function unsolicited(d) {
+  if (d[1] !== 0x52) return;
+  const fn = d[4];
+  if (fn === 0x31 && d[5] === 0x10) {
+    const e = d[6];
+    log('err', 'Errore dal mixer: ' + (ERRORS[e] || ('codice ' + e)));
+    if (e === 0x06) answerPadDialog();
+  } else if (fn === 0x31) {
+    applyParamChange(d.slice(5, -1));
+  } else if (fn === 0x45) {
+    const k = d[5];
+    if (k === 0x03) { padPlaying(d[6], d[7]); }
+    else if (k === 0x06) {
+      // During an assignment the firmware uses 45 06 for its confirmation dialog.
+      if (st.assigning) answerPadDialog();
+      else { log('info', d[6] ? 'Scheda SD inserita' : 'Scheda SD tolta'); if (d[6]) setTimeout(loadFiles, 500); }
+    }
+    else if (k === 0x07) { setFx(d[6], d[7], rd14(d, 8)); }
+    else if (k === 0x08) { setAux(d[6], d[7], d[8]); }
+  } else if (fn === 0x67 && d[5] === 0x00) {
+    showSd(d);
+  }
+}
+function answerPadDialog() {
+  log('info', 'il mixer chiede conferma per il pad: rispondo sì');
+  sendEditor(zoom(0x31, 0x12, 0x06, 0x01));
+}
+function onMixerMessage(ev) {
+  const d = Array.from(ev.data);
+  if (d[0] === 0xF8 || d[0] === 0xFE) return;
+  const type = d[0] & 0xF0, ch = d[0] & 0x0F;
+  if (type === 0xB0) {
+    const id = st.cc.indexOf(d[1]);
+    log('in', `CC ${d[1]} = ${d[2]}` + (id >= 0 ? `  (${paramName(id)})` : ''));
+    if (id >= 0 && ch === st.channel) { st.values[id] = d[2]; refreshParam(id); }
+  } else if (type === 0xC0) {
+    log('in', `Program Change ${d[1]} (canale ${ch + 1})`);
+    if (d[1] < 4) { markScene(d[1]); if ($('#scenePadsFollowMixer').checked) applyScenePads(d[1]); }
+  } else if (type === 0x90 || type === 0x80) {
+    log('in', `${type === 0x90 && d[2] ? 'Note On' : 'Note Off'} ${d[1]} vel ${d[2]}`);
+  } else if (d[0] !== 0xF0) {
+    log('in', hex(d));
+  }
+}
+
+/* ---------------- Connection ---------------- */
+function listPorts() {
+  const ins = Array.from(st.access.inputs.values());
+  const outs = Array.from(st.access.outputs.values());
+  const fill = (sel, list, pick) => {
+    sel.innerHTML = '<option value="">—</option>' + list.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    if (pick) sel.value = pick.id;
+  };
+  const z = p => /zoom|l-?6|livetrak/i.test(p.name);
+  const find = (list, re) => list.filter(z).find(p => re.test(p.name)) || null;
+  const zin = ins.filter(z), zout = outs.filter(z);
+  let mixIn = find(ins, /mixer/i), mixOut = find(outs, /mixer/i);
+  let edIn = find(ins, /editor/i), edOut = find(outs, /editor/i);
+  // Ports without names: assume order (1 = audio MIDI, 2 = mixer, 3 = editor).
+  if (!edIn && zin.length >= 3) edIn = zin[2];
+  if (!edOut && zout.length >= 3) edOut = zout[2];
+  if (!mixIn && zin.length >= 2) mixIn = zin[1];
+  if (!mixOut && zout.length >= 2) mixOut = zout[1];
+  const saved = store.get('ports', null);
+  const byId = (list, id) => list.find(p => p.id === id) || null;
+  if (saved) {
+    mixIn = byId(ins, saved.mixIn) || mixIn; mixOut = byId(outs, saved.mixOut) || mixOut;
+    edIn = byId(ins, saved.edIn) || edIn; edOut = byId(outs, saved.edOut) || edOut;
+  }
+  fill($('#pMixIn'), ins, mixIn); fill($('#pMixOut'), outs, mixOut);
+  fill($('#pEdIn'), ins, edIn); fill($('#pEdOut'), outs, edOut);
+  return { mixIn, mixOut, edIn, edOut };
+}
+function usePorts(p) {
+  if (st.mixIn) st.mixIn.onmidimessage = null;
+  if (st.edIn) st.edIn.onmidimessage = null;
+  Object.assign(st, p);
+  if (st.mixIn) st.mixIn.onmidimessage = onMixerMessage;
+  if (st.edIn) st.edIn.onmidimessage = onEditorMessage;
+  $('#dotMixer').classList.toggle('ok', !!(st.mixIn && st.mixOut));
+  $('#dotEditor').classList.toggle('ok', !!(st.edIn && st.edOut));
+}
+async function connect() {
+  if (!navigator.requestMIDIAccess) { alert('Questo browser non supporta WebMIDI. Usa Chrome o Edge.'); return; }
+  try {
+    st.access = await navigator.requestMIDIAccess({ sysex: true });
+  } catch (e) { setStatus('Accesso MIDI negato: ' + e.message); return; }
+  st.access.onstatechange = e => log('info', `porta ${e.port.name}: ${e.port.state}`);
+  usePorts(listPorts());
+  if (!st.edOut) { setStatus('Porta Editor non trovata: scegli le porte nella scheda Porte MIDI'); return; }
+  await startSession();
+}
+async function startSession() {
+  stopKeepAlive();
+  st.session = false;
+  setStatus('Collegamento in corso…');
+  try {
+    const id = await request([0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7], d => d[1] === 0x7E && d[3] === 0x06 && d[4] === 0x02, 3000);
+    const model = id[7] === 0x0D ? 'L6max' : id[7] === 0x0B ? 'L6' : 'modello ' + id[7];
+    const ver = String.fromCharCode(...id.slice(10, 14));
+    $('#devInfo').textContent = `${model} · firmware ${ver[0] === '0' ? ver.slice(1, 2) + '.' + ver.slice(2) : ver}`;
+    const g = await request(zoom(0x2B), d => d[4] === 0x2A);
+    parseGlobal(g);
+    // Application version: 2.0.0.39 for the L6max, 2.1.0.0 for the L6.
+    const v = id[7] === 0x0B ? [2, 1, 0, 0] : [2, 0, 0, 39];
+    await request(zoom(0x45, 0x05, ...v.flatMap(u14)), d => d[4] === 0x00 && (d[5] === 0x11 || d[5] === 0x40));
+    try { showSd(await request(zoom(0x67, 0x01), d => d[4] === 0x67 && d[5] === 0x00)); } catch (e) {}
+    st.session = true;
+    startKeepAlive();
+    setStatus('Collegato');
+    await loadFiles();
+  } catch (e) {
+    setStatus('Il mixer non risponde (' + e.message + '). Deve essere sulla schermata principale, non in un menu.');
+    log('err', 'sessione: ' + e.message);
+  }
+}
+function startKeepAlive() {
+  st.keepMiss = 0;
+  st.keepTimer = setInterval(() => {
+    queued(() => request(zoom(0x31, 0x0B), d => d[4] === 0x00 && d[5] === 0x0B, 900)
+      .then(() => { st.keepMiss = 0; })
+      .catch(() => {
+        st.keepMiss++;
+        if (st.keepMiss >= 4) { log('err', 'sessione persa: ricollego'); startSession(); }
+      }));
+  }, 1000);
+}
+function stopKeepAlive() { if (st.keepTimer) clearInterval(st.keepTimer); st.keepTimer = null; }
+
+/* ---------------- Global dump ---------------- */
+function parseGlobal(d) {
+  const g = {
+    batteryType: d[7], autoPowerOff: d[8], mixerControlViaMidi: d[9], recorderMode: d[10],
+    usbAudioIFMode: d[11], usbMixMinus: d[12], midiClockSyncSource: d[13],
+    clockSyncEnable: d.slice(14, 18), padMode: d.slice(18, 22), padLevel: d.slice(22, 26),
+    padPlaying: d.slice(26, 30), sdCardReaderMode: d[30], midiOutMode: d[31], midiChannel: d[32],
+    cc: d.slice(33, 127), padNote: d.slice(127, 131), padNoteOff: d.slice(131, 135),
+    fx: [], monitorPoint: d[155], subOutPoint: d[156], aux: [d.slice(157, 165), d.slice(165, 173)]
+  };
+  for (let i = 0; i < 10; i++) g.fx.push(rd14(d, 135 + i * 2));
+  st.global = g;
+  st.channel = g.midiChannel;
+  st.cc = g.cc.map(v => v);
+  renderSettings(); renderPads(); renderFx(); renderCcMap(); renderAux();
+}
+
+/* ---------------- Parameter changes from the device ---------------- */
+function applyParamChange(a) {
+  const g = st.global; if (!g) return;
+  const t = a[0];
+  const map = { 0x01: 'batteryType', 0x02: 'autoPowerOff', 0x03: 'mixerControlViaMidi', 0x04: 'recorderMode', 0x0C: 'midiOutMode', 0x0D: 'midiChannel', 0x15: 'usbMixMinus', 0x16: 'midiClockSyncSource', 0x18: 'usbAudioIFMode', 0x19: 'monitorPoint', 0x1A: 'subOutPoint' };
+  if (map[t]) { g[map[t]] = a[1]; if (t === 0x0D) st.channel = a[1]; renderSettings(); }
+  else if (t === 0x13) setFx(a[1], a[2], rd14(a, 3));
+}
+function setFx(type, idx, v) {
+  if (!st.global || type > 4) return;
+  st.global.fx[type * 2 + idx] = v;
+  const el = $(`#fx-${type}-${idx}`);
+  if (el) { el.value = v; el.nextElementSibling.textContent = v; }
+}
+function setAux(ch, aux, v) { if (st.global) { st.global.aux[aux][ch] = v; renderAux(); } }
+function showSd(d) {
+  if (!d || d.length < 31) return;
+  const state = ['assente', 'pronta', 'non utilizzabile'][d[6]] || '?';
+  const used = rd64(d, 11), cap = rd64(d, 21);
+  const gb = x => (x / 1e9).toFixed(1) + ' GB';
+  $('#sdInfo').textContent = `SD ${state}` + (d[6] === 1 ? ` · ${gb(used)} usati di ${gb(cap)} · registrazione residua ${d[7] * 100 + d[8]} h ${d[9]} min` : '');
+}
+
+/* ---------------- Mixer UI ---------------- */
+function paramName(id) {
+  if (id < 80) return `${SETTINGS[Math.floor(id / 8)]} ch${id % 8 + 1}`;
+  if (id < 88) return `MUTE ch${id - 79}`;
+  return GLOBAL_NAMES[id] || 'id ' + id;
+}
+function buildStrips() {
+  const box = $('#strips');
+  box.innerHTML = '';
+  for (let ch = 0; ch < 8; ch++) {
+    const s = document.createElement('div');
+    s.className = 'strip';
+    let h = `<h3>${ch < 4 ? 'CH ' + (ch + 1) : 'CH ' + (ch + 1) + (ch >= 4 ? ' st' : '')}</h3>`;
+    SETTINGS.forEach((name, k) => {
+      if (name === 'LEVEL') return;
+      const id = k * 8 + ch;
+      h += `<div class="ctl"><label><span>${STRIP_LABEL[name]}</span><span id="v${id}">–</span></label><input type="range" min="0" max="127" value="${CENTERED[name] ?? 0}" data-id="${id}"></div>`;
+    });
+    const lv = 9 * 8 + ch;
+    h += `<div class="ctl"><input class="fader" type="range" min="0" max="127" value="100" data-id="${lv}"><div><span id="v${lv}">–</span></div></div>`;
+    h += `<button class="mute" data-id="${80 + ch}">MUTE</button>`;
+    s.innerHTML = h;
+    box.appendChild(s);
+  }
+  $$('#strips input[type=range]').forEach(r => r.addEventListener('input', () => {
+    const id = +r.dataset.id; st.values[id] = +r.value; $('#v' + id).textContent = r.value; sendCC(id, +r.value);
+  }));
+  $$('#strips button.mute').forEach(b => b.addEventListener('click', () => {
+    const id = +b.dataset.id; const v = st.values[id] ? 0 : 127; st.values[id] = v; b.classList.toggle('on', !!v); sendCC(id, v);
+  }));
+  const row = $('#efxTypeRow');
+  EFX_TYPES.forEach(t => {
+    const b = document.createElement('button'); b.textContent = t.name; b.dataset.efx = t.v;
+    b.addEventListener('click', () => { st.values[92] = t.v; refreshParam(92); sendCC(92, t.v); });
+    row.appendChild(b);
+  });
+  $$('button[data-global]').forEach(b => b.addEventListener('click', () => {
+    const id = +b.dataset.global; const v = st.values[id] ? 0 : 127; st.values[id] = v; refreshParam(id); sendCC(id, v);
+  }));
+  $$('button[data-scene]').forEach(b => b.addEventListener('click', () => selectScene(+b.dataset.scene)));
+  $('#btnSync').addEventListener('click', () => sendMixer([0xB0 | st.channel, 127, 127]));
+}
+function refreshParam(id) {
+  const v = st.values[id];
+  if (id < 80) { const r = $(`#strips input[data-id="${id}"]`); if (r) { r.value = v; $('#v' + id).textContent = v; } }
+  else if (id < 88) { const b = $(`#strips button[data-id="${id}"]`); if (b) b.classList.toggle('on', v >= 64); }
+  else if (id === 92) {
+    let best = EFX_TYPES[0]; EFX_TYPES.forEach(t => { if (Math.abs(t.v - v) < Math.abs(best.v - v)) best = t; });
+    $$('button[data-efx]').forEach(b => b.classList.toggle('on', +b.dataset.efx === best.v));
+  } else { const b = $(`button[data-global="${id}"]`); if (b) b.classList.toggle('on', v >= 64); }
+}
+function markScene(n) { st.scene = n; $$('button[data-scene]').forEach(b => b.classList.toggle('on', +b.dataset.scene === n)); }
+function selectScene(n) {
+  sendMixer([0xC0 | st.channel, n]);
+  markScene(n);
+  if ($('#scenePadsAuto').checked) applyScenePads(n);
+}
+
+/* ---------------- Pads ---------------- */
+async function loadFiles() {
+  if (!st.edOut) return;
+  for (let pad = 0; pad < 4; pad++) {
+    await queued(async () => {
+      const list = [];
+      try {
+        const c = await request(zoom(0x46, 0x00, pad), d => d[4] === 0x45 && d[5] === 0x00 && d[6] === pad);
+        const count = rd14be(c, 7);
+        for (let n = 0; n < count && n < 400; n++) {
+          const f = await request(zoom(0x46, 0x01, pad, ...u14be(n)), d => d[4] === 0x45 && d[5] === 0x01 && d[6] === pad);
+          list.push(fileEntry(f));
+        }
+        const a = await request(zoom(0x46, 0x02, pad), d => d[4] === 0x45 && d[5] === 0x02 && d[6] === pad);
+        const e = fileEntry(a);
+        st.assigned[pad] = e.num === 0x3FFF ? null : e.name;
+      } catch (e) { log('err', `pad ${pad + 1}: ${e.message}`); }
+      st.files[pad] = list;
+    });
+  }
+  renderPads(); renderScenePads();
+}
+function fileEntry(d) {
+  const num = rd14be(d, 7);
+  const len = rd14(d, 9);
+  const packed = d.slice(11, 11 + len);
+  return { num, packed, name: decodeName(packed) };
+}
+function renderPads() {
+  const g = st.global;
+  const tb = $('#padTable tbody');
+  tb.innerHTML = '';
+  for (let p = 0; p < 4; p++) {
+    const tr = document.createElement('tr');
+    const opts = ['<option value="">(nessuno)</option>'].concat(st.files[p].map(f => `<option ${f.name === st.assigned[p] ? 'selected' : ''}>${esc(f.name)}</option>`)).join('');
+    const mode = g ? g.padMode[p] : 1, lvl = g ? g.padLevel[p] : 49, note = g ? g.padNote[p] : 60 + p, off = g ? g.padNoteOff[p] : 0, sync = g ? g.clockSyncEnable[p] : 0;
+    tr.innerHTML = `<td><b>${p + 1}</b></td>
+      <td><select data-k="file">${opts}</select></td>
+      <td><select data-k="mode">${PAD_MODES.map((m, i) => `<option value="${i}" ${i === mode ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+      <td><input type="range" min="0" max="59" value="${lvl}" data-k="level"> <span>${levelDb(lvl)}</span></td>
+      <td><input type="number" min="0" max="127" value="${note}" data-k="note" ${off ? 'disabled' : ''}> <label><input type="checkbox" data-k="nonote" ${off ? 'checked' : ''}> no</label></td>
+      <td><input type="checkbox" data-k="sync" ${sync ? 'checked' : ''}></td>
+      <td><button data-k="play">▶︎</button> <button data-k="stop">■</button></td>`;
+    tb.appendChild(tr);
+    const q = k => tr.querySelector(`[data-k="${k}"]`);
+    q('file').addEventListener('change', e => assignPad(p, e.target.value));
+    q('mode').addEventListener('change', e => { g && (g.padMode[p] = +e.target.value); sendParam(0x06, p, +e.target.value); });
+    q('level').addEventListener('input', e => { e.target.nextElementSibling.textContent = levelDb(+e.target.value); });
+    q('level').addEventListener('change', e => { g && (g.padLevel[p] = +e.target.value); sendParam(0x07, p, +e.target.value); });
+    const sendNote = () => sendParam(0x0F, p, +q('note').value & 0x7f, q('nonote').checked ? 1 : 0);
+    q('note').addEventListener('change', sendNote);
+    q('nonote').addEventListener('change', () => { q('note').disabled = q('nonote').checked; sendNote(); });
+    q('sync').addEventListener('change', e => sendParam(0x17, p, e.target.checked ? 1 : 0));
+    q('play').addEventListener('click', () => sendParam(0x08, p, 1));
+    q('stop').addEventListener('click', () => sendParam(0x08, p, 0));
+  }
+}
+function levelDb(v) { return v === 0 ? '−∞' : (v - 49) / 1 + ' dB'; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function padPlaying(p, on) { const tr = $('#padTable tbody').children[p]; if (tr) tr.style.background = on ? 'rgba(240,160,48,.12)' : ''; }
+function sendParam(t, ...args) {
+  return queued(() => request(zoom(0x31, t, ...args), d => d[4] === 0x00, 1200).catch(e => log('err', `parametro ${t.toString(16)}: ${e.message}`)));
+}
+function assignPad(pad, name) {
+  return queued(async () => {
+    if (!name) {
+      await request(zoom(0x31, 0x05, pad, 0x7F, 0x7F, 0, 0), d => d[4] === 0x00, 1500).catch(() => {});
+      st.assigned[pad] = null; log('info', `pad ${pad + 1}: nessun file`); return true;
+    }
+    const f = st.files[pad].find(x => x.name === name);
+    if (!f) { log('err', `pad ${pad + 1}: file "${name}" non trovato sulla SD`); return false; }
+    // Same bytes the device sent in its file-name reply: pad, number, length, name.
+    const args = [pad, ...u14be(f.num), ...u14(f.packed.length), ...f.packed];
+    st.assigning = true;
+    try {
+      const done = waitFor(d => d[4] === 0x00 && d[5] === 0x05, 4000).then(() => true, () => false);
+      sendEditor(zoom(0x31, 0x05, ...args));
+      await done; // the confirmation dialog, if any, is answered in unsolicited()
+      // Check what the device really holds now.
+      for (let i = 0; i < 4; i++) {
+        const r = await request(zoom(0x46, 0x02, pad), d => d[4] === 0x45 && d[5] === 0x02 && d[6] === pad, 1200).catch(() => null);
+        if (r && hex(r.slice(6, -1)) === hex(args)) { st.assigned[pad] = name; log('info', `pad ${pad + 1} ← ${name}`); return true; }
+        await new Promise(res => setTimeout(res, 300));
+      }
+      log('err', `pad ${pad + 1}: il mixer non ha preso "${name}"`);
+      return false;
+    } finally { st.assigning = false; }
+  });
+}
+
+/* ---------------- Pads per scene ---------------- */
+let scenePads = store.get('scenePads', [[null, null, null, null], [null, null, null, null], [null, null, null, null], [null, null, null, null]]);
+function renderScenePads() {
+  const tb = $('#scenePadTable tbody');
+  tb.innerHTML = '';
+  for (let s = 0; s < 4; s++) {
+    const tr = document.createElement('tr');
+    let h = `<td><b>${'ABCD'[s]}</b></td>`;
+    for (let p = 0; p < 4; p++) {
+      const cur = scenePads[s][p];
+      const names = st.files[p].map(f => f.name);
+      if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+      h += `<td><select data-s="${s}" data-p="${p}"><option value="">(non cambiare)</option>${names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td>`;
+    }
+    h += `<td><button data-copy="${s}" title="Copia i file assegnati ora ai pad">Prendi i pad attuali</button> <button data-apply="${s}">Applica</button></td>`;
+    tr.innerHTML = h;
+    tb.appendChild(tr);
+  }
+  $$('#scenePadTable select').forEach(sel => sel.addEventListener('change', () => {
+    scenePads[+sel.dataset.s][+sel.dataset.p] = sel.value || null; store.set('scenePads', scenePads);
+  }));
+  $$('#scenePadTable button[data-copy]').forEach(b => b.addEventListener('click', () => {
+    scenePads[+b.dataset.copy] = st.assigned.slice(); store.set('scenePads', scenePads); renderScenePads();
+  }));
+  $$('#scenePadTable button[data-apply]').forEach(b => b.addEventListener('click', () => applyScenePads(+b.dataset.apply)));
+}
+async function applyScenePads(s) {
+  const set = scenePads[s];
+  if (!set || !st.session) return;
+  let n = 0;
+  for (let p = 0; p < 4; p++) {
+    if (set[p] && set[p] !== st.assigned[p]) { if (await assignPad(p, set[p])) n++; }
+  }
+  $('#scenePadStatus').textContent = n ? `Scena ${'ABCD'[s]}: ${n} pad riassegnati` : `Scena ${'ABCD'[s]}: pad già a posto`;
+  renderPads();
+}
+
+/* ---------------- Effects ---------------- */
+function renderFx() {
+  const box = $('#fxGrid');
+  box.innerHTML = '';
+  FX_PARAMS.forEach((fx, t) => {
+    const c = document.createElement('div');
+    c.className = 'strip';
+    c.style.textAlign = 'left';
+    let h = `<h3>${fx.name}</h3>`;
+    fx.p.forEach(([name, min, max, unit], i) => {
+      const v = st.global ? st.global.fx[t * 2 + i] : min;
+      h += `<div class="ctl"><label><span>${name}${unit}</span></label><input type="range" id="fx-${t}-${i}" min="${min}" max="${max}" value="${v}"><span>${v}</span></div>`;
+    });
+    c.innerHTML = h;
+    box.appendChild(c);
+  });
+  $$('#fxGrid input').forEach(r => {
+    const [, t, i] = r.id.split('-').map(Number);
+    r.addEventListener('input', () => { r.nextElementSibling.textContent = r.value; });
+    r.addEventListener('change', () => { if (st.global) st.global.fx[t * 2 + i] = +r.value; sendParam(0x13, t, i, ...u14(+r.value)); });
+  });
+}
+
+/* ---------------- Settings ---------------- */
+const SETTING_DEFS = {
+  setSystem: [
+    ['Tipo di batteria', 'batteryType', 0x01, ['Alcaline', 'Ni-MH', 'Litio']],
+    ['Spegnimento automatico', 'autoPowerOff', 0x02, ['Dopo 10 ore', 'Mai']],
+    ['Modo registratore', 'recorderMode', 0x04, ['Multitraccia', 'Solo master']],
+  ],
+  setMidi: [
+    ['Controllo mixer via MIDI', 'mixerControlViaMidi', 0x03, ['Spento', 'Acceso']],
+    ['MIDI OUT', 'midiOutMode', 0x0C, ['Out', 'Thru']],
+    ['Canale MIDI', 'midiChannel', 0x0D, Array.from({ length: 16 }, (_, i) => 'Canale ' + (i + 1))],
+    ['Sorgente clock', 'midiClockSyncSource', 0x16, ['Spento', 'USB', 'MIDI IN']],
+  ],
+  setOut: [
+    ['Punto monitor', 'monitorPoint', 0x19, ['Pre master', 'Pre master + comp', 'Post master']],
+    ['Punto sub-out', 'subOutPoint', 0x1A, ['Pre master', 'Pre master + comp', 'Post master']],
+    ['USB mix-minus', 'usbMixMinus', 0x15, ['Spento', 'Acceso']],
+    ['Modo audio USB', 'usbAudioIFMode', 0x18, ['Mix stereo', 'Multitraccia']],
+  ],
+};
+function renderSettings() {
+  const g = st.global;
+  Object.entries(SETTING_DEFS).forEach(([box, defs]) => {
+    const el = $('#' + box);
+    el.innerHTML = '';
+    defs.forEach(([label, key, t, opts]) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const v = g ? g[key] : 0;
+      row.innerHTML = `<label>${label}</label><select>${opts.map((o, i) => `<option value="${i}" ${i === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+      row.querySelector('select').addEventListener('change', e => {
+        const val = +e.target.value;
+        if (t === 0x18 && !confirm('Cambiare il modo audio USB riavvia l\'USB del mixer: l\'editor si ricollega. Continuare?')) { e.target.value = v; return; }
+        if (g) g[key] = val;
+        if (t === 0x0D) st.channel = val;
+        sendParam(t, val);
+        if (t === 0x18) setTimeout(() => connect(), 4000);
+      });
+      el.appendChild(row);
+    });
+  });
+}
+function renderAux() {
+  const tb = $('#auxTable tbody');
+  tb.innerHTML = '';
+  for (let ch = 0; ch < 8; ch++) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>CH ${ch + 1}</td>` + [0, 1].map(a => {
+      const v = st.global ? st.global.aux[a][ch] : 1;
+      return `<td><select data-ch="${ch}" data-a="${a}"><option value="0" ${v === 0 ? 'selected' : ''}>Pre fader</option><option value="1" ${v === 1 ? 'selected' : ''}>Post fader</option></select></td>`;
+    }).join('');
+    tb.appendChild(tr);
+  }
+  $$('#auxTable select').forEach(s => s.addEventListener('change', () => {
+    const ch = +s.dataset.ch, a = +s.dataset.a, v = +s.value;
+    if (st.global) st.global.aux[a][ch] = v;
+    sendParam(0x14, ch, a, v);
+  }));
+}
+$('#btnClock').addEventListener('click', () => {
+  const n = new Date();
+  sendParam(0x00, n.getFullYear() - 2000, n.getMonth() + 1, n.getDate(), n.getHours(), n.getMinutes(), n.getSeconds());
+});
+
+/* ---------------- CC map ---------------- */
+function renderCcMap() {
+  const tb = $('#ccTable tbody');
+  tb.innerHTML = '';
+  const rows = SETTINGS.concat(['MUTE']);
+  rows.forEach((name, k) => {
+    const tr = document.createElement('tr');
+    let h = `<td>${STRIP_LABEL[name] || name}</td>`;
+    for (let ch = 0; ch < 8; ch++) {
+      const id = k * 8 + ch;
+      h += `<td><input type="number" min="0" max="119" value="${st.cc[id] || 0}" data-id="${id}" style="width:56px"></td>`;
+    }
+    tr.innerHTML = h;
+    tb.appendChild(tr);
+  });
+  const gl = $('#ccGlobals');
+  gl.innerHTML = '';
+  for (let id = 88; id < 94; id++) {
+    const s = document.createElement('span');
+    s.innerHTML = `${GLOBAL_NAMES[id]} <input type="number" min="0" max="119" value="${st.cc[id] || 0}" data-id="${id}" style="width:56px">`;
+    gl.appendChild(s);
+  }
+  $$('#tab-ccmap input[type=number]').forEach(i => i.addEventListener('change', () => { st.cc[+i.dataset.id] = +i.value & 0x7f; }));
+}
+$('#btnCcSend').addEventListener('click', () => {
+  const dup = st.cc.filter((v, i) => v && st.cc.indexOf(v) !== i);
+  if (dup.length && !confirm('Ci sono CC ripetuti (' + dup.join(', ') + '). Inviare lo stesso?')) return;
+  sendParam(0x0E, ...st.cc);
+});
+$('#btnCcDefault').addEventListener('click', () => {
+  queued(() => request(zoom(0x46, 0x04), d => d[4] === 0x45 && d[5] === 0x04).then(d => { st.cc = d.slice(6, 100); renderCcMap(); }).catch(e => log('err', e.message)));
+});
+
+/* ---------------- Misc UI ---------------- */
+$$('#tabs button').forEach(b => b.addEventListener('click', () => {
+  $$('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  $$('main section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab));
+}));
+$('#btnConnect').addEventListener('click', connect);
+$('#btnReloadFiles').addEventListener('click', loadFiles);
+$('#btnApplyPorts').addEventListener('click', () => {
+  if (!st.access) return;
+  const get = (sel, map) => map.get(sel.value) || null;
+  const p = { mixIn: get($('#pMixIn'), st.access.inputs), mixOut: get($('#pMixOut'), st.access.outputs), edIn: get($('#pEdIn'), st.access.inputs), edOut: get($('#pEdOut'), st.access.outputs) };
+  store.set('ports', { mixIn: p.mixIn && p.mixIn.id, mixOut: p.mixOut && p.mixOut.id, edIn: p.edIn && p.edIn.id, edOut: p.edOut && p.edOut.id });
+  usePorts(p); startSession();
+});
+$('#btnLogClear').addEventListener('click', () => { logBox.innerHTML = ''; });
+$('#btnLogCopy').addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(logBox.innerText); });
+$('#btnScenePadsExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ scenePads }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'l6max-pad-per-scena.json'; a.click();
+});
+$('#scenePadsImport').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { const j = JSON.parse(t); if (Array.isArray(j.scenePads)) { scenePads = j.scenePads; store.set('scenePads', scenePads); renderScenePads(); } });
+});
+
+buildStrips(); renderPads(); renderScenePads(); renderFx(); renderSettings(); renderAux(); renderCcMap();
+log('info', 'Editor pronto. Premi Connetti (Chrome chiede il permesso per la SysEx).');
+</script>
+</body>
+</html>

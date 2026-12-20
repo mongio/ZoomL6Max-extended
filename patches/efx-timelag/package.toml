@@ -1,0 +1,32 @@
+[[effects]]
+controls = ["encoder-parameters"]
+id = "timelag"
+tap_action = "toggle-editor"
+title = "TIMELAG"
+
+[package]
+author = "mongio"
+category = "effects"
+description = "Time Lag Accumulator: two tape loops up to 3.4 s with feedback up to 100 %, tone, wear, drive, ping-pong and HOLD."
+emulator_gui = false
+emulator_order = 85
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "efx-timelag"
+order = 85
+readme = "README.md"
+sd_card_models = ["L6max"]
+summary = "Long tape delay in the Fripp/Eno style."
+title = "TIMELAG"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 85
+website_sd_models = []
+
+[[package.requires]]
+name = "knob-dialog"
+version = "1.0.0"

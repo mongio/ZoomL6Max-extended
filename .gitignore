@@ -1,0 +1,8 @@
+# Mai firmware Zoom o file costruiti nel repository.
+*.bin
+*.BIN
+*.zip
+out/
+.toolkit/
+target/
+.DS_Store

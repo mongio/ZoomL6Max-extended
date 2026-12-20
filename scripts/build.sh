@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Costruisce il firmware L6max Extended partendo dal firmware Zoom originale 1.10.
+#
+#   scripts/build.sh /percorso/L6max.bin [cartella-uscita]
+#
+# Scarica (una volta) il toolkit di derekstavis/zoom-l6-hacks alla versione
+# provata, ci copia dentro gli effetti di questo repository, prova il DSP sul
+# computer e scrive L6max.bin pronto per l'aggiornamento.
+# Variabili utili: ROOM=timelag SPRING=nebbia (stock = effetto di serie),
+# VERSION=0111 (versione mostrata dal mixer), TOOLKIT=cartella del toolkit.
+set -euo pipefail
+
+FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
+OUT=${2:-out}
+ROOM=${ROOM:-timelag}
+SPRING=${SPRING:-nebbia}
+VERSION=${VERSION:-0111}
+TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+TOOLKIT=${TOOLKIT:-$HERE/.toolkit}
+STOCK_SHA=4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47
+
+sha=$( (sha256sum "$FIRMWARE" 2>/dev/null || shasum -a 256 "$FIRMWARE") | cut -d' ' -f1)
+if [ "$sha" != "$STOCK_SHA" ]; then
+  echo "Attenzione: $FIRMWARE non è il L6max.bin 1.10 originale (SHA-256 $sha)." >&2
+  echo "Serve il file del sito Zoom: L6max_v1.10_E.zip → L6max.bin" >&2
+  exit 1
+fi
+
+if [ ! -d "$TOOLKIT/.git" ]; then
+  git clone https://github.com/derekstavis/zoom-l6-hacks "$TOOLKIT"
+fi
+git -C "$TOOLKIT" fetch -q origin "$TOOLKIT_COMMIT" 2>/dev/null || true
+git -C "$TOOLKIT" checkout -q "$TOOLKIT_COMMIT"
+
+# Gli effetti di questo repository dentro il toolkit.
+for p in "$HERE"/patches/*/; do
+  name=$(basename "$p")
+  rm -rf "$TOOLKIT/patches/$name"
+  cp -R "$p" "$TOOLKIT/patches/$name"
+done
+
+cd "$TOOLKIT"
+# Il toolkit chiede una nightly precisa; con la stable basta RUSTC_BOOTSTRAP.
+if ! rustup run nightly-2026-08-05 rustc --version >/dev/null 2>&1; then
+  export RUSTUP_TOOLCHAIN=stable RUSTC_BOOTSTRAP=1
+fi
+
+echo "== Prove del DSP sul computer"
+cargo test --release -q --manifest-path patches/efx-mario-tests/Cargo.toml
+
+echo "== Strumenti"
+cargo build --release -q -p l6fw -p l6patch
+
+WORK=$(mktemp -d)
+target/release/l6fw unpack "$FIRMWARE" "$WORK/stock" >/dev/null
+args=()
+[ "$ROOM" != stock ] && args+=(--effect "room=$ROOM")
+[ "$SPRING" != stock ] && args+=(--effect "spring=$SPRING")
+target/release/l6patch firmware "$WORK/stock" "$WORK/fw" "${args[@]}" --version "$VERSION"
+
+cd "$HERE"
+mkdir -p "$OUT"
+cp "$WORK/fw/L6max.bin" "$OUT/L6max.bin"
+cp "$WORK/fw/patch.json" "$OUT/patch.json"
+rm -rf "$WORK"
+echo "== Fatto: $OUT/L6max.bin (Room=$ROOM, Spring=$SPRING, versione $VERSION)"
+( sha256sum "$OUT/L6max.bin" 2>/dev/null || shasum -a 256 "$OUT/L6max.bin" )

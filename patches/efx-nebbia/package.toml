@@ -1,0 +1,32 @@
+[[effects]]
+controls = ["encoder-parameters"]
+id = "nebbia"
+tap_action = "toggle-editor"
+title = "NEBBIA"
+
+[package]
+author = "mongio"
+category = "effects"
+description = "Long modulated FDN reverb with predelay, damping, shimmer and FREEZE."
+emulator_gui = false
+emulator_order = 86
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "efx-nebbia"
+order = 86
+readme = "README.md"
+sd_card_models = ["L6max"]
+summary = "Long modulated reverb with shimmer."
+title = "NEBBIA"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 86
+website_sd_models = []
+
+[[package.requires]]
+name = "knob-dialog"
+version = "1.0.0"
