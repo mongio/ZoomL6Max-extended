@@ -5,6 +5,8 @@ mod math;
 pub mod timelag;
 #[path = "../efx-nebbia/l6max/src/nebbia.rs"]
 pub mod nebbia;
+#[path = "../efx-scia/l6max/src/scia.rs"]
+pub mod scia;
 
 /// Workspace available to an effect: 0xBB800 bytes minus the router's 0x100.
 pub const WORKSPACE: usize = 0x000b_b800 - 0x100;
@@ -33,8 +35,9 @@ mod tests {
     fn sizes_fit_workspace() {
         let t = std::mem::size_of::<timelag::TimeLag>();
         let n = std::mem::size_of::<nebbia::Nebbia>();
-        println!("timelag {t} bytes, nebbia {n} bytes, workspace {WORKSPACE}");
-        assert!(t <= WORKSPACE && n <= WORKSPACE);
+        let sc = std::mem::size_of::<scia::Scia>();
+        println!("timelag {t} bytes, nebbia {n} bytes, scia {sc} bytes, workspace {WORKSPACE}");
+        assert!(t <= WORKSPACE && n <= WORKSPACE && sc <= WORKSPACE);
     }
 
     #[test]
@@ -178,5 +181,93 @@ mod cost_reference {
         let mut acc = 0.0;
         for _ in 0..frames { let x = noise(&mut s) * 0.3; acc += p.process_sample(x, x).0; }
         println!("host ns/frame: plateau {:.1} ({acc})", t0.elapsed().as_nanos() as f64 / frames as f64);
+    }
+}
+
+#[cfg(test)]
+mod scia_tests {
+    use super::*;
+    fn rms(v: &[(f32, f32)]) -> f32 {
+        (v.iter().map(|(l, r)| l * l + r * r).sum::<f32>() / (2 * v.len()).max(1) as f32).sqrt()
+    }
+    fn render(p: scia::Parameters, secs: f32, mut input: impl FnMut(usize) -> f32) -> Vec<(f32, f32)> {
+        let mut s = zeroed::<scia::Scia>();
+        s.init(p);
+        (0..(48000.0 * secs) as usize).map(|i| { let x = input(i); s.process_sample(x, x) }).collect()
+    }
+
+    #[test]
+    fn scia_mix_zero_is_pure_delay() {
+        let p = scia::Parameters { mix: 0.0, time_ms: 500.0, feedback: 0.5, ..Default::default() };
+        let out = render(p, 2.0, |i| if i == 0 { 0.8 } else { 0.0 });
+        let peak = out.iter().enumerate().max_by(|a, b| a.1.0.abs().partial_cmp(&b.1.0.abs()).unwrap()).unwrap().0;
+        // Between echoes there is silence: no reverb tail.
+        let between = rms(&out[26000..46000]);
+        println!("mix 0: first echo at {peak}, rms between echoes {between}");
+        assert!((peak as i32 - 24000).abs() < 30);
+        assert!(between < 1e-4);
+    }
+
+    #[test]
+    fn scia_mix_one_is_pure_reverb() {
+        let p = scia::Parameters { mix: 1.0, time_ms: 500.0, feedback: 0.5, ..Default::default() };
+        let mut seed = 11u32;
+        let burst: Vec<f32> = (0..4800).map(|_| 0.5 * noise(&mut seed)).collect();
+        let out = render(p, 3.0, |i| if i < 4800 { burst[i] } else { 0.0 });
+        assert!(out.iter().all(|(l, r)| l.is_finite() && r.is_finite()));
+        // Reverb answers right away (no 500 ms gap), and keeps a dense tail.
+        let early = rms(&out[2400..9600]);
+        let around_echo = rms(&out[24000..28800]);
+        let gap = rms(&out[12000..20000]);
+        println!("mix 1: early {early} gap {gap} at-echo-time {around_echo}");
+        assert!(early > 0.01);
+        // Without echoes there is no jump at the echo time.
+        assert!(around_echo < gap * 1.3);
+    }
+
+    #[test]
+    fn scia_middle_echoes_feed_reverb_and_density() {
+        let p = scia::Parameters { mix: 0.5, time_ms: 400.0, feedback: 0.3, ..Default::default() };
+        let out = render(p, 3.0, |i| if i == 0 { 0.8 } else { 0.0 });
+        // Before the first echo nothing comes out (the dry signal does not reach the reverb yet).
+        let before = rms(&out[100..19000]);
+        let after = rms(&out[19300..40000]);
+        // Density: fraction of near-zero samples in the tail.
+        let tail = &out[24000..72000];
+        let quiet = tail.iter().filter(|(l, _)| l.abs() < 1e-5).count() as f32 / tail.len() as f32;
+        println!("mix 0.5: before {before} after {after} quiet fraction {quiet}");
+        assert!(before < 1e-4 && after > 0.002);
+        assert!(quiet < 0.05);
+    }
+
+    #[test]
+    fn scia_extremes_bounded() {
+        let p = scia::Parameters { time_ms: 2000.0, feedback: 1.0, tone: 1.0, decay: 1.0, damping: 0.0, size: 1.5, modulation: 1.0, mix: 0.5 };
+        let mut seed = 5u32;
+        let out = render(p, 20.0, |_| 0.7 * noise(&mut seed));
+        let peak = out.iter().map(|(l, r)| l.abs().max(r.abs())).fold(0.0, f32::max);
+        assert!(out.iter().all(|(l, r)| l.is_finite() && r.is_finite()));
+        println!("extremes peak {peak} rms {}", rms(&out[out.len() - 48000..]));
+        assert!(peak < 8.0);
+        // Decay at max still dies out once the input stops.
+        let p = scia::Parameters { decay: 1.0, mix: 1.0, ..Default::default() };
+        let mut seed = 6u32;
+        let out = render(p, 40.0, |i| if i < 48000 { 0.5 * noise(&mut seed) } else { 0.0 });
+        let a = rms(&out[48000..96000]);
+        let b = rms(&out[out.len() - 48000..]);
+        println!("decay max: {a} -> {b} after 38 s");
+        assert!(b < a * 0.1);
+    }
+
+    #[test]
+    fn scia_cost() {
+        let mut s = zeroed::<scia::Scia>();
+        s.init(scia::Parameters::default());
+        let mut seed = 5u32;
+        let frames = 48000 * 10;
+        let t0 = std::time::Instant::now();
+        let mut acc = 0.0;
+        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += s.process_sample(x, x).0; }
+        println!("host ns/frame: scia {:.1} ({acc})", t0.elapsed().as_nanos() as f64 / frames as f64);
     }
 }

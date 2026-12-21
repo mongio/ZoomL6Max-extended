@@ -1,0 +1,5 @@
+# What the generated `patches` suite checks when midi-in-mixer is installed:
+# the firmware boots and keeps running; the switch itself is covered by
+# cases/l6max/midi-in-mixer-switch.toml.
+version = 1
+check = "patches/midi-in-mixer/tests/emulator/fragments/check.toml"

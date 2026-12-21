@@ -1,0 +1,98 @@
+# The menu switch saves its preference and the firmware boots again with it.
+# The MIDI IN forwarding itself needs the ALSA MIDI probe (din-mixer-control
+# uses the same hook); run that part where /dev/snd/seq exists.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["midi-in-mixer"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 1200
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 1, 0, 0, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "wait-memory"
+symbol = "notification_active"
+bytes = [0]
+
+[[step]]
+action = "include"
+path = "patches/midi-in-mixer/tests/emulator/fragments/switch.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Mixer da MIDI IN"]
+title = "Acceso"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [2, 0, 0, 0, 2, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "switched-on-and-saved"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "patches/midi-in-mixer/tests/emulator/fragments/switch.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Mixer da MIDI IN"]
+title = "Spento"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 3, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "switched-off-after-restart"

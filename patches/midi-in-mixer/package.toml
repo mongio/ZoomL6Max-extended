@@ -1,0 +1,30 @@
+[package]
+author = "mongio"
+category = "midi"
+description = "Lets the MIDI IN jack control the mixer with CCs, with its own saved on/off switch in the Mixer menu (off by default). Based on din-mixer-control."
+emulator_gui = false
+emulator_order = 88
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "midi-in-mixer"
+order = 88
+readme = "README.md"
+sd_card_models = []
+summary = "Mixer control from MIDI IN with its own switch."
+title = "Mixer da MIDI IN"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 88
+website_sd_models = []
+
+[[package.requires]]
+name = "config-loader"
+version = "0.1.0"
+
+[[package.requires]]
+name = "menu-loader"
+version = "1.0.0"

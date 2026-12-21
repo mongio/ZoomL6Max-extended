@@ -1,0 +1,32 @@
+[[effects]]
+controls = ["encoder-parameters"]
+id = "scia"
+tap_action = "toggle-editor"
+title = "SCIA"
+
+[package]
+author = "mongio"
+category = "effects"
+description = "Delay into a dense plate-style reverb, with a MIX that moves from delay only, through echoes dissolving in the reverb, to reverb only."
+emulator_gui = false
+emulator_order = 87
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "efx-scia"
+order = 87
+readme = "README.md"
+sd_card_models = ["L6max"]
+summary = "Delay into reverb with a crossfade."
+title = "SCIA"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 87
+website_sd_models = []
+
+[[package.requires]]
+name = "knob-dialog"
+version = "1.0.0"

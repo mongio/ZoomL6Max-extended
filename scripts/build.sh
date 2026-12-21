@@ -6,15 +6,17 @@
 # Scarica (una volta) il toolkit di derekstavis/zoom-l6-hacks alla versione
 # provata, ci copia dentro gli effetti di questo repository, prova il DSP sul
 # computer e scrive L6max.bin pronto per l'aggiornamento.
-# Variabili utili: ROOM=timelag SPRING=nebbia (stock = effetto di serie),
-# VERSION=0111 (versione mostrata dal mixer), TOOLKIT=cartella del toolkit.
+# Variabili utili: ROOM=timelag SPRING=scia (anche nebbia; stock = effetto di serie),
+# VERSION=0112 (versione mostrata dal mixer), PATCHES="midi-in-mixer" (patch
+# in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
 FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-timelag}
-SPRING=${SPRING:-nebbia}
-VERSION=${VERSION:-0111}
+SPRING=${SPRING:-scia}
+VERSION=${VERSION:-0112}
+PATCHES=${PATCHES-midi-in-mixer}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 TOOLKIT=${TOOLKIT:-$HERE/.toolkit}
@@ -57,6 +59,7 @@ target/release/l6fw unpack "$FIRMWARE" "$WORK/stock" >/dev/null
 args=()
 [ "$ROOM" != stock ] && args+=(--effect "room=$ROOM")
 [ "$SPRING" != stock ] && args+=(--effect "spring=$SPRING")
+for p in $PATCHES; do args+=(--patch "$p"); done
 target/release/l6patch firmware "$WORK/stock" "$WORK/fw" "${args[@]}" --version "$VERSION"
 
 cd "$HERE"
@@ -64,5 +67,5 @@ mkdir -p "$OUT"
 cp "$WORK/fw/L6max.bin" "$OUT/L6max.bin"
 cp "$WORK/fw/patch.json" "$OUT/patch.json"
 rm -rf "$WORK"
-echo "== Fatto: $OUT/L6max.bin (Room=$ROOM, Spring=$SPRING, versione $VERSION)"
+echo "== Fatto: $OUT/L6max.bin (Room=$ROOM, Spring=$SPRING, patch: ${PATCHES:-nessuna}, versione $VERSION)"
 ( sha256sum "$OUT/L6max.bin" 2>/dev/null || shasum -a 256 "$OUT/L6max.bin" )

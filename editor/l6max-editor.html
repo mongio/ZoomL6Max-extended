@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>L6max Extended – Editor</title>
+<title>L6max Extended 0.2 – Editor</title>
 <style>
 :root{
   --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
@@ -142,7 +142,7 @@ td select{max-width:220px}
 <section id="tab-fx">
   <div class="card">
     <h2>Parametri degli effetti di serie</h2>
-    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e NEBBIA: i loro parametri si regolano dal mixer (sotto).</div>
+    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e SCIA: i loro parametri si regolano dal mixer (sotto).</div>
     <div class="fxgrid" id="fxGrid"></div>
   </div>
   <div class="grid2">
@@ -161,17 +161,17 @@ td select{max-width:220px}
       </tbody></table>
     </div>
     <div class="card">
-      <h2>NEBBIA (slot Spring)</h2>
-      <div class="hint">Come sopra: seleziona Spring e premi <b>TAP</b>.</div>
+      <h2>SCIA (slot Spring)</h2>
+      <div class="hint">Delay che entra nel riverbero. Seleziona Spring e premi <b>TAP</b>.</div>
       <table class="knobtable"><tbody>
-        <tr><td>1</td><td>DIMENSIONE</td><td>10–100 %</td></tr>
-        <tr><td>2</td><td>DECADIMENTO</td><td>0,2–20 s</td></tr>
-        <tr><td>3</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr>
-        <tr><td>4</td><td>PREDELAY</td><td>0–250 ms</td></tr>
-        <tr><td>5</td><td>MODULAZIONE</td><td>0–100 %</td></tr>
-        <tr><td>6</td><td>SHIMMER</td><td>ottava sopra nella coda</td></tr>
-        <tr><td>7</td><td>DIFFUSIONE</td><td>0–100 %</td></tr>
-        <tr><td>8</td><td>FREEZE</td><td>LIBERO / BLOCCATO</td></tr>
+        <tr><td>1</td><td>TEMPO</td><td>20–2000 ms</td></tr>
+        <tr><td>2</td><td>RIPETIZIONI</td><td>0–100 %</td></tr>
+        <tr><td>3</td><td>TONO ECO</td><td>scuro → brillante</td></tr>
+        <tr><td>4</td><td>DECADIMENTO</td><td>coda del riverbero</td></tr>
+        <tr><td>5</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr>
+        <tr><td>6</td><td>DIMENSIONE</td><td>50–150 %</td></tr>
+        <tr><td>7</td><td>MODULAZIONE</td><td>0–100 %</td></tr>
+        <tr><td>8</td><td>ECO &gt; RIV</td><td>0 = solo delay, metà = echi nel riverbero, 100 = solo riverbero</td></tr>
       </tbody></table>
     </div>
   </div>
@@ -306,7 +306,7 @@ const DEFAULT_CC = (() => {
 })();
 const EFX_TYPES = [
   { v: 0, name: 'AI NR' }, { v: 21, name: 'Hall' }, { v: 43, name: 'Room → TIMELAG' },
-  { v: 64, name: 'Spring → NEBBIA' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
+  { v: 64, name: 'Spring → SCIA' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
 ];
 const FX_PARAMS = [
   { name: 'Hall', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },
