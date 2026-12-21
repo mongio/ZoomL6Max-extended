@@ -1,0 +1,30 @@
+[package]
+author = "mongio"
+category = "system"
+description = "Each mixer scene keeps its own four sound-pad files: saving a scene stores them, recalling it puts them back. Table in SOUND_PAD/SCENEPAD.TXT; switch in Sound Pad menu."
+emulator_gui = false
+emulator_order = 89
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "pad-per-scena"
+order = 89
+readme = "README.md"
+sd_card_models = []
+summary = "Different sound-pad files for each scene."
+title = "Pad per scena"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 89
+website_sd_models = []
+
+[[package.requires]]
+name = "config-loader"
+version = "0.1.0"
+
+[[package.requires]]
+name = "menu-loader"
+version = "1.0.0"

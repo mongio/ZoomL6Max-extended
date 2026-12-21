@@ -6,16 +6,17 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 0.2, firmware 1.12)
+## Cosa c'è (versione 0.3, firmware 1.13)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
 | **TIMELAG** al posto di Room: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
-| **SCIA** al posto di Spring: delay che entra in un riverbero denso, con crossfade | 0.2, provato nell'emulatore | [`patches/efx-scia`](patches/efx-scia/README.md) |
+| **SCIA** al posto di Spring: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
 | **Valori grandi sul display** (knob-dialog di derekstavis) | incluso | toolkit |
 | **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC | 0.1, da provare sul mixer | [`editor/l6max-editor.html`](editor/l6max-editor.html) |
-| **Pad diversi per ogni scena**, salvati sullo strumento | in studio (0.3); oggi solo dall'editor | [`docs/pad-per-scena.md`](docs/pad-per-scena.md) |
+| **Pad diversi per ogni scena**, salvati sullo strumento | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| Uscendo dall'editor degli effetti con TAP l'effetto non si azzera più (code e loop restano) | 0.3, efx-loader modificato | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | NEBBIA (riverbero FDN della 0.1) | tolto dalla build, il codice resta | [`patches/efx-nebbia`](patches/efx-nebbia/README.md) |
 
 Nessuna modifica alla parte MIDI USB/SysEx: la base è la 1.10 originale.
@@ -41,6 +42,16 @@ I valori restano finché il mixer è acceso; alla riaccensione si riparte dai va
 | 7 | LARGHEZZA 0–50 % | MODULAZIONE |
 | 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) |
 
+## Pad per scena
+
+1. Assegna i campioni ai pad come sempre (Menu → Sound Pad → Assign).
+2. **Tieni premuto SCENE A–D** per salvare la scena: con il mixer si salvano anche i 4 pad.
+3. **Premi SCENE** per richiamarla: tornano anche i suoi campioni.
+
+Interruttore: Menu → Sound Pad → **Pad per scena** → Acceso / Spento (di partenza Acceso).
+La tabella è in `SOUND_PAD/SCENEPAD.TXT` sulla scheda, modificabile anche dal computer.
+Le scene salvate prima della 0.3 non toccano i pad finché non le risalvi.
+
 ## Mixer da MIDI IN
 
 **Menu → Mixer → Mixer da MIDI IN → Acceso / Spento.** Con Acceso, i Control Change
@@ -55,7 +66,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.12** (la 0.1 era 1.11).
+La versione mostrata dal mixer è **1.13** (0.1 = 1.11, 0.2 = 1.12).
 
 ## Costruire il firmware
 
@@ -66,7 +77,8 @@ scripts/build.sh ~/Downloads/L6max_v1.10_E/L6max.bin out
 # altre combinazioni: SPRING=nebbia PATCHES="" scripts/build.sh …
 ```
 
-Lo script scarica il toolkit alla versione provata, ci copia gli effetti,
+Lo script scarica il toolkit alla versione provata, applica `scripts/toolkit.patch`
+(efx-loader e dichiarazioni del firmware), ci copia le patch di questo repository,
 esegue le prove del DSP e scrive `out/L6max.bin`.
 
 ## Editor

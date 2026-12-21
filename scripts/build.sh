@@ -7,7 +7,7 @@
 # provata, ci copia dentro gli effetti di questo repository, prova il DSP sul
 # computer e scrive L6max.bin pronto per l'aggiornamento.
 # Variabili utili: ROOM=timelag SPRING=scia (anche nebbia; stock = effetto di serie),
-# VERSION=0112 (versione mostrata dal mixer), PATCHES="midi-in-mixer" (patch
+# VERSION=0113 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena" (patch
 # in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
@@ -15,8 +15,8 @@ FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-timelag}
 SPRING=${SPRING:-scia}
-VERSION=${VERSION:-0112}
-PATCHES=${PATCHES-midi-in-mixer}
+VERSION=${VERSION:-0113}
+PATCHES=${PATCHES-midi-in-mixer pad-per-scena}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 TOOLKIT=${TOOLKIT:-$HERE/.toolkit}
@@ -33,7 +33,12 @@ if [ ! -d "$TOOLKIT/.git" ]; then
   git clone https://github.com/derekstavis/zoom-l6-hacks "$TOOLKIT"
 fi
 git -C "$TOOLKIT" fetch -q origin "$TOOLKIT_COMMIT" 2>/dev/null || true
-git -C "$TOOLKIT" checkout -q "$TOOLKIT_COMMIT"
+git -C "$TOOLKIT" checkout -q -f "$TOOLKIT_COMMIT"
+# Modifiche al toolkit (efx-loader: lo stato degli effetti resta all'uscita
+# dall'editor con TAP; dichiarazioni firmware per i pad per scena).
+git -C "$TOOLKIT" apply --whitespace=nowarn "$HERE/scripts/toolkit.patch" 2>/dev/null \
+  || git -C "$TOOLKIT" apply --check -R "$HERE/scripts/toolkit.patch" 2>/dev/null \
+  || { echo "toolkit.patch non si applica" >&2; exit 1; }
 
 # Gli effetti di questo repository dentro il toolkit.
 for p in "$HERE"/patches/*/; do
@@ -53,14 +58,15 @@ cargo test --release -q --manifest-path patches/efx-mario-tests/Cargo.toml
 
 echo "== Strumenti"
 cargo build --release -q -p l6fw -p l6patch
+BIN=${CARGO_TARGET_DIR:-$TOOLKIT/target}/release
 
 WORK=$(mktemp -d)
-target/release/l6fw unpack "$FIRMWARE" "$WORK/stock" >/dev/null
+"$BIN/l6fw" unpack "$FIRMWARE" "$WORK/stock" >/dev/null
 args=()
 [ "$ROOM" != stock ] && args+=(--effect "room=$ROOM")
 [ "$SPRING" != stock ] && args+=(--effect "spring=$SPRING")
 for p in $PATCHES; do args+=(--patch "$p"); done
-target/release/l6patch firmware "$WORK/stock" "$WORK/fw" "${args[@]}" --version "$VERSION"
+"$BIN/l6patch" firmware "$WORK/stock" "$WORK/fw" "${args[@]}" --version "$VERSION"
 
 cd "$HERE"
 mkdir -p "$OUT"

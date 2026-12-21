@@ -79,6 +79,38 @@ active = true
 [[step]]
 action = "effect-state-end"
 
+# TAP again closes the editor; the effect keeps running.
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "wait-effect-mode"
+edit_mode = false
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 1
+expected_processor_type = 1
+require_output = true
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 1
+
+[[step]]
+action = "expect-effect-processor"
+value = 1
+
+[[step]]
+action = "expect-effect-output"
+
+[[step]]
+action = "effect-state-end"
+
 # Next slot: SCIA in Spring makes output.
 [[step]]
 action = "press"

@@ -1,0 +1,164 @@
+diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
+index 71af928..c4cd191 100644
+--- a/patches/api/firmware/l6max/hooks.rs
++++ b/patches/api/firmware/l6max/hooks.rs
+@@ -249,4 +249,16 @@ define_function_hooks! {
+         continuation: Linear,
+         dynamic_dispatch: false,
+     };
++    scene_recall {
++        displaced_len: 4,
++        guard_sha256: "de2d1c4d9bcc43caf264789bee76506f5e130ec96c964fd14caefea9ef172a4a",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    scene_save {
++        displaced_len: 4,
++        guard_sha256: "9f488438f4a2db68c158e2fd7ece65769209db30448ce05c7b7916269b29673e",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
+ }
+diff --git a/patches/api/firmware/l6max/rec.rs b/patches/api/firmware/l6max/rec.rs
+index 447bc5a..9e39ae4 100644
+--- a/patches/api/firmware/l6max/rec.rs
++++ b/patches/api/firmware/l6max/rec.rs
+@@ -93,6 +93,28 @@ firmware_functions! {
+     pub unsafe fn pad_mixer_rate() -> u32, at 0x8000_afe8;
+     /// Stores recorder source scan sample rate and frame-block size.
+     pub unsafe fn rec_set_source_format(hz: u32, block: u32) at 0x8002_aac0;
++    // L6max Extended (pad per scena), from the MAIN 1.10 disassembly.
++    /// Recalls mixer scene 0-3 if it was saved; returns 0, or -1 when empty.
++    pub unsafe fn scene_recall(index: u32) -> i32, at 0x8005_2ad0;
++    /// Saves the current mixer into scene 0-3.
++    pub unsafe fn scene_save(index: u32) at 0x8005_3298;
++    /// The pad's assigned WAV path (UTF-16) in the active settings table.
++    pub unsafe fn sound_pad_settings_path(pad: u32) -> *mut u16, at 0x8000_b4d0;
++    /// Copies a path of at most 260 UTF-16 units into the pad's settings slot.
++    pub unsafe fn sound_pad_store_path(pad: u32, path: *const u16) at 0x8000_c010;
++    /// The pad folder's file number for a file name, or a negative value.
++    pub unsafe fn sound_pad_file_index(pad: u32, name: *const u16) -> i16, at 0x8000_ddb8;
++    /// Full path of the pad folder's file `index`, in a shared static buffer.
++    pub unsafe fn sound_pad_file_path(pad: u32, index: u32) -> *const u16, at 0x8000_dde8;
++    /// Number of files in the pad folder list.
++    pub unsafe fn sound_pad_file_count(pad: u32) -> i16, at 0x8000_de10;
++    /// Nonzero while the pad plays.
++    pub unsafe fn sound_pad_playing(pad: u32) -> u32, at 0x8000_3d78;
++    /// Stops the pad.
++    pub unsafe fn sound_pad_stop(pad: u32) at 0x8000_4c80;
++    /// Queues a pad assignment on the stock worker, as the editor does:
++    /// mode 0 = assign `path` (file `index` of `count`), flag 1.
++    pub unsafe fn sound_pad_assign_request(mode: u32, path: *const u16, pad: u32, index: u32, count: u32, flag: u32) at 0x8000_d420;
+ }
+ 
+ firmware_symbols! {
+diff --git a/patches/api/firmware/l6max/sys.rs b/patches/api/firmware/l6max/sys.rs
+index ddfc5fa..313103b 100644
+--- a/patches/api/firmware/l6max/sys.rs
++++ b/patches/api/firmware/l6max/sys.rs
+@@ -24,6 +24,9 @@ firmware_variables! {
+     pub factory_connected: u32, at 0x8046_2da8;
+     /// Sound Pad 4's WAV path (UTF-16) in the active settings table.
+     pub sound_pad4_path: u16, at 0x8046_1872;
++    /// Sound Pad 1's WAV path (UTF-16) in the active settings table
++    /// (L6max Extended tests; pads are 0x20a bytes apart).
++    pub sound_pad1_path: u16, at 0x8046_1254;
+ }
+ 
+ // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
+index fd9cf28..c7462de 100644
+--- a/patches/efx-loader/l6max/src/payload.rs
++++ b/patches/efx-loader/l6max/src/payload.rs
+@@ -53,6 +53,11 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
+ pub static DUAL_EFFECT_CALLBACK_GATE: AtomicU32 = AtomicU32::new(CALLBACK_CLOSED);
+ #[unsafe(no_mangle)]
+ pub static DUAL_EFFECT_SELECTION_PENDING: AtomicU32 = AtomicU32::new(1);
++/// Slot + 1 whose state must survive the stock refresh that closes the
++/// parameter editor (TAP out); 0 otherwise. L6max Extended: without this the
++/// refresh clears the workspace and the effect restarts from silence, losing
++/// delay lines and reverb tails.
++pub static DUAL_EFFECT_KEEP_STATE: AtomicU32 = AtomicU32::new(0);
+ #[unsafe(no_mangle)]
+ pub static DUAL_EFFECT_PROCESSOR_TYPE: AtomicU32 = AtomicU32::new(0);
+ /// The effect ID running in the selected slot, as a pointer and byte length,
+@@ -180,7 +185,9 @@ unsafe fn set_parameter_edit_mode(slot: u32, enabled: bool) {
+         unsafe { set_tap_edit_indicator(true) };
+         unsafe { draw_parameter_rings(slot) };
+     } else {
++        DUAL_EFFECT_KEEP_STATE.store(slot + 1, Ordering::Release);
+         unsafe { mixer_apply_effect_type_from_mixer(1) };
++        DUAL_EFFECT_KEEP_STATE.store(0, Ordering::Release);
+         unsafe { restore_stock_parameter_rings() };
+         unsafe { set_tap_edit_indicator(false) };
+     }
+@@ -218,10 +225,23 @@ fn initialize_effect(slot: u32) -> bool {
+     unsafe { effect_replacement_config::initialize(slot, EFFECT_STATE as *mut u8) }
+ }
+ 
++/// True while the editor is closing on `slot` and that slot is still the
++/// running replacement: its state is kept as it is.
++fn keeping_state(slot: u32) -> bool {
++    DUAL_EFFECT_KEEP_STATE.load(Ordering::Acquire) == slot + 1
++        && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot
++        && replacement_for(slot).is_some()
++}
++
+ fn finish_effect_selection(slot: u32) {
+     // A stock refresh can select the already-active slot. Hold the callback
+     // gate while rebuilding its state, including a refresh of the same slot.
+     close_and_drain();
++    if keeping_state(slot) {
++        DUAL_EFFECT_SELECTION_PENDING.store(0, Ordering::Release);
++        DUAL_EFFECT_CALLBACK_GATE.store(0, Ordering::Release);
++        return;
++    }
+     if initialize_effect(slot) {
+         let id = replacement_for(slot).unwrap_or("");
+         DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
+@@ -289,6 +309,10 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+ #[function_entry_hook(dsp_effect_workspace_clear)]
+ pub unsafe fn effect_replacements_workspace_clear() {
+     EFFECT_WORKSPACE_CLEAR_HITS.fetch_add(1, Ordering::Relaxed);
++    // Closing the editor refreshes the same replacement: keep its workspace.
++    if keeping_state(unsafe { mixer_get_efx_type(0) }) {
++        return hook_done();
++    }
+     close_and_drain();
+     unsafe { deactivate_editor_for_effect_change() };
+     DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
+diff --git a/tests/emulator/fixtures/cards/pad-per-scena.toml b/tests/emulator/fixtures/cards/pad-per-scena.toml
+new file mode 100644
+index 0000000..ee045b1
+--- /dev/null
++++ b/tests/emulator/fixtures/cards/pad-per-scena.toml
+@@ -0,0 +1,19 @@
++# Two WAVs for pad 1 and a pad-per-scena table: scene A puts BBB on pad 1,
++# scene B puts AAA back. Pad 1 starts with AAA.
++version = 1
++
++[[file]]
++path = "SOUND_PAD/PAD1/AAA.WAV"
++tone = { hz = 220.0, seconds = 1.0, amplitude = 0.5 }
++
++[[file]]
++path = "SOUND_PAD/PAD1/BBB.WAV"
++tone = { hz = 330.0, seconds = 1.0, amplitude = 0.5 }
++
++[[sound_pad]]
++pad = 1
++file = "SOUND_PAD/PAD1/AAA.WAV"
++
++[[file]]
++path = "SOUND_PAD/SCENEPAD.TXT"
++text = "A1=BBB.WAV\r\nB1=AAA.WAV\r\n"
+diff --git a/tests/emulator/patches.toml b/tests/emulator/patches.toml
+index c1500b2..72943ea 100644
+--- a/tests/emulator/patches.toml
++++ b/tests/emulator/patches.toml
+@@ -5,4 +5,4 @@
+ # midi-recorder's check records takes, which change that screen, so it runs
+ # last. Every patch a case can place needs a tests/emulator/checks.toml.
+ version = 1
+-check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "looper", "midi-recorder"]
++check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "midi-in-mixer", "pad-per-scena", "dump-rom", "menu-loader", "looper", "midi-recorder"]

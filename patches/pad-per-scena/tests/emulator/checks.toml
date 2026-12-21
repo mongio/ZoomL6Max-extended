@@ -1,0 +1,2 @@
+version = 1
+check = "patches/pad-per-scena/tests/emulator/fragments/check.toml"

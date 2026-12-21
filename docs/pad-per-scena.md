@@ -5,7 +5,7 @@ Le scene salvano solo il mixer (sei blocchi da 0x25A byte nelle impostazioni:
 scene 0–3, mixer corrente, appoggio); i percorsi dei file dei pad stanno nelle
 impostazioni globali.
 
-## Versione 0.1: nell'editor
+## Versione dell'editor (0.1)
 
 Nella scheda **Pad per scena** scegli i 4 file per ogni scena (o «Prendi i pad attuali»).
 Al cambio scena l'editor riassegna i pad con il comando SysEx `31 05`
@@ -17,13 +17,10 @@ Limiti: serve il computer collegato; un pad che sta suonando non si può cambiar
 (errore `0C`); se il mixer non manda il Program Change quando premi la scena sui
 suoi tasti, la riassegnazione parte solo dai pulsanti scena dell'editor.
 
-## Versione nel firmware (in studio)
+## Versione nel firmware (0.3)
 
-Idea: una patch che, al richiamo di una scena dai tasti (evento UI `0x26`–`0x29`,
-già noto nel toolkit come `UI_EVENT_SCENE_A`), legga da un file sulla SD
-(per esempio `SOUND_PAD/SCENE.TXT`) i 4 percorsi di quella scena e li assegni ai pad
-con la stessa procedura che usa il menu (worker di assegnazione,
-`sound_pad_assignment_pending` a `0x80463001`, controllo `pad_validate_wave` a `0x8000e480`).
-Da trovare nel disassemblato: la funzione che accoda l'assegnazione di un pad
-e come distinguere richiamo e salvataggio della scena (pressione breve/lunga).
-Così funzionerebbe anche senza computer.
+Dalla 0.3 i pad per scena stanno nel firmware: vedi
+[patches/pad-per-scena](../patches/pad-per-scena/README.md). Si salvano tenendo
+premuto il tasto SCENE e si richiamano premendolo, senza computer.
+Con il firmware 0.3 lascia spenta la funzione dell'editor (le due farebbero
+lo stesso lavoro due volte).

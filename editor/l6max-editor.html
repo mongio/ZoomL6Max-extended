@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>L6max Extended 0.2 – Editor</title>
+<title>L6max Extended 0.3 – Editor</title>
 <style>
 :root{
   --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
@@ -119,16 +119,16 @@ td select{max-width:220px}
   <div class="card">
     <h2>Pad diversi per ogni scena</h2>
     <div class="hint">
-      Scegli i campioni dei 4 pad per ciascuna scena. Quando cambi scena (dai pulsanti qui sopra o, se il mixer manda il Program Change, anche dal mixer)
-      l'editor riassegna i file ai pad. Funziona mentre l'editor è collegato; la versione dentro il firmware è in lavorazione.
+      <b>Con il firmware Extended 0.3 i pad per scena li fa il mixer da solo</b>: salvi la scena tenendo premuto SCENE e i pad la seguono.
+      Questa scheda serve solo con il firmware di serie: sceglie i campioni per ogni scena e li riassegna quando cambi scena dall'editor.
     </div>
     <table id="scenePadTable">
       <thead><tr><th>Scena</th><th>Pad 1</th><th>Pad 2</th><th>Pad 3</th><th>Pad 4</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="row">
-      <label><input type="checkbox" id="scenePadsAuto" checked> Riassegna i pad al cambio scena</label>
-      <label><input type="checkbox" id="scenePadsFollowMixer" checked> Segui i cambi scena fatti sul mixer</label>
+      <label><input type="checkbox" id="scenePadsAuto"> Riassegna i pad al cambio scena (solo firmware di serie)</label>
+      <label><input type="checkbox" id="scenePadsFollowMixer"> Segui i cambi scena fatti sul mixer</label>
     </div>
     <div class="row">
       <button id="btnScenePadsExport">Esporta (.json)</button>
@@ -419,7 +419,7 @@ function onMixerMessage(ev) {
     if (id >= 0 && ch === st.channel) { st.values[id] = d[2]; refreshParam(id); }
   } else if (type === 0xC0) {
     log('in', `Program Change ${d[1]} (canale ${ch + 1})`);
-    if (d[1] < 4) { markScene(d[1]); if ($('#scenePadsFollowMixer').checked) applyScenePads(d[1]); }
+    if (d[1] < 4) { markScene(d[1]); if ($('#scenePadsAuto').checked && $('#scenePadsFollowMixer').checked) applyScenePads(d[1]); }
   } else if (type === 0x90 || type === 0x80) {
     log('in', `${type === 0x90 && d[2] ? 'Note On' : 'Note Off'} ${d[1]} vel ${d[2]}`);
   } else if (d[0] !== 0xF0) {

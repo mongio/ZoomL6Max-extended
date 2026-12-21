@@ -1,0 +1,271 @@
+# Each scene recalls its own pad files (table preset on the card), and the
+# switch in Sound Pad > Pad per scena turns the behaviour off and on.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+card = "pad-per-scena"
+patches = ["pad-per-scena"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 1800
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 65, 0, 65, 0, 65, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "boot-aaa"
+
+# Switch off, save scenes A and B (the table on the card stays as it is).
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad per scena"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad per scena"]
+title = "Spento"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+
+[[step]]
+action = "hold"
+control = "scene-a"
+duration_ms = 3000
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+
+[[step]]
+action = "hold"
+control = "scene-b"
+duration_ms = 3000
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+
+[[step]]
+action = "checkpoint"
+name = "scenes-saved"
+
+# Switch on: scene A puts BBB on pad 1, scene B puts AAA back.
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad per scena"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad per scena"]
+title = "Acceso"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+
+[[step]]
+action = "press"
+control = "scene-a"
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 66, 0, 66, 0, 66, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "scene-a-bbb"
+
+[[step]]
+action = "press"
+control = "scene-b"
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 65, 0, 65, 0, 65, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "scene-b-aaa"
+
+# Saving scene C with the switch on writes pad 1 (AAA) into the table.
+
+[[step]]
+action = "hold"
+control = "scene-c"
+duration_ms = 3000
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+
+[[step]]
+action = "checkpoint"
+name = "scene-c-saved"
+
+# After a restart the table comes back from the card: A gives BBB, C gives AAA.
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "scene-a"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 66, 0, 66, 0, 66, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "press"
+control = "scene-c"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 65, 0, 65, 0, 65, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "after-restart-c-aaa"
