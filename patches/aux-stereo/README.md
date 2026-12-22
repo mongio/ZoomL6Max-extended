@@ -71,8 +71,9 @@ scritto per questo toolkit.
     e poi si spengono, il pan resta);
   - ritorno in mono e di nuovo in stereo con i pan ricordati;
   - riavvio in stereo.
-- Caso `tests/emulator/cases/l6max/aux-stereo.toml`: mono, stereo, pan e di
-  nuovo mono, misurati sulle uscite con l'acquisizione TDM
-  (`L6_AUDIO_TDM_CAPTURE`).
+- **Da fare**: la misura dell'audio in uscita. Il caso
+  `tests/emulator/cases/l6max/aux-stereo.toml` (mono, stereo, pan e di nuovo
+  mono, con l'acquisizione TDM `L6_AUDIO_TDM_CAPTURE`) è scritto ma non è
+  ancora arrivato in fondo con un risultato valido.
 
 Autore: Mario (mongio), GPL-3.0-or-later.
