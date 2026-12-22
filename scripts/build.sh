@@ -7,7 +7,7 @@
 # provata, ci copia dentro gli effetti di questo repository, prova il DSP sul
 # computer e scrive L6max.bin pronto per l'aggiornamento.
 # Variabili utili: ROOM=timelag SPRING=scia (anche nebbia; stock = effetto di serie),
-# VERSION=0113 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena" (patch
+# VERSION=0114 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena looper" (patch
 # in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
@@ -15,8 +15,8 @@ FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-timelag}
 SPRING=${SPRING:-scia}
-VERSION=${VERSION:-0113}
-PATCHES=${PATCHES-midi-in-mixer pad-per-scena}
+VERSION=${VERSION:-0114}
+PATCHES=${PATCHES-midi-in-mixer pad-per-scena looper}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 TOOLKIT=${TOOLKIT:-$HERE/.toolkit}

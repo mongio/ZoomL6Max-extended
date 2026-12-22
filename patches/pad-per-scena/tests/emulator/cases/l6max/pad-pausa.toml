@@ -1,0 +1,278 @@
+# Pausa mode on pad 1 with 100 ms fades: press starts, short press pauses
+# and resumes, long press stops.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+card = "pad-pausa"
+patches = ["pad-per-scena"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 1800
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+# Fade in and out 100 ms, pad 1 in Pausa mode.
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Fade pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Fade pad"]
+title = "Fade in 100 ms"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Fade pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Fade pad"]
+title = "Fade out 100 ms"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Modo Pausa"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Modo Pausa"]
+title = "Pad 1 Pausa"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+# Press: the pad starts and fades in to exactly 1.
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "playing"
+
+# Short press: fade out and pause (envelope 0, still loaded).
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "expect-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 0, 0, 0, 0, 0, 0]
+
+# Short press: resume from the same point.
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+# Long press: fade out and stop.
+
+[[step]]
+action = "hold"
+control = "sound-pad-1"
+duration_ms = 1000
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_state"
+bytes = [0, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "stopped"

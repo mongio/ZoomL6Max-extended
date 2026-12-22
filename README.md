@@ -6,7 +6,7 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 0.3, firmware 1.13)
+## Cosa c'è (versione 0.4, firmware 1.14)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
@@ -15,7 +15,10 @@ partendo dal tuo `L6max.bin` 1.10.
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
 | **Valori grandi sul display** (knob-dialog di derekstavis) | incluso | toolkit |
 | **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC | 0.1, da provare sul mixer | [`editor/l6max-editor.html`](editor/l6max-editor.html) |
-| **Pad diversi per ogni scena**, salvati sullo strumento | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| **Pad diversi per ogni scena**, salvati sullo strumento (dalla 0.4 anche volume e modo) | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| **Fade in / fade out dei pad** regolabili, e al cambio scena: ferma, sfuma, sfuma e riparti | 0.4, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| **Modo Pausa** dei pad: clic parte, clic breve pausa/riprende, clic lungo spegne | 0.4, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| **Looper** di derekstavis: 4 parti audio/MIDI, progetti sulla microSD | 0.4, incluso; provato nell'emulatore insieme alle altre patch | [Looper](https://github.com/derekstavis/zoom-l6-hacks/tree/main/patches/looper) |
 | Uscendo dall'editor degli effetti con TAP l'effetto non si azzera più (code e loop restano) | 0.3, efx-loader modificato | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | NEBBIA (riverbero FDN della 0.1) | tolto dalla build, il codice resta | [`patches/efx-nebbia`](patches/efx-nebbia/README.md) |
 
@@ -42,15 +45,32 @@ I valori restano finché il mixer è acceso; alla riaccensione si riparte dai va
 | 7 | LARGHEZZA 0–50 % | MODULAZIONE |
 | 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) |
 
-## Pad per scena
+## Pad per scena, fade e modo Pausa
 
-1. Assegna i campioni ai pad come sempre (Menu → Sound Pad → Assign).
-2. **Tieni premuto SCENE A–D** per salvare la scena: con il mixer si salvano anche i 4 pad.
-3. **Premi SCENE** per richiamarla: tornano anche i suoi campioni.
+1. Assegna i campioni ai pad come sempre (Menu → Sound Pad → Assign), con volume e modo.
+2. **Tieni premuto SCENE A–D** per salvare la scena: con il mixer si salvano i 4 pad
+   (file, volume, modo).
+3. **Premi SCENE** per richiamarla: tornano anche i suoi pad.
 
-Interruttore: Menu → Sound Pad → **Pad per scena** → Acceso / Spento (di partenza Acceso).
+Tutto in **Menu → Sound Pad**:
+
+- **Pad per scena** → Acceso / Spento, e cosa fare a un pad che suona al cambio scena:
+  *Cambio: ferma* (di partenza), *Cambio: sfuma*, *Cambio: sfuma e riparti*.
+- **Fade pad** → Fade in e Fade out: 0, 20 ms, 100 ms, 300 ms, 1 s, 2 s.
+- **Modo Pausa** → Pad 1–4 Pausa / normale: clic parte, clic breve mette in pausa e
+  riprende dallo stesso punto, clic lungo (0,6 s) spegne; a fine campione si ferma.
+
 La tabella è in `SOUND_PAD/SCENEPAD.TXT` sulla scheda, modificabile anche dal computer.
-Le scene salvate prima della 0.3 non toccano i pad finché non le risalvi.
+Dettagli in [`patches/pad-per-scena`](patches/pad-per-scena/README.md).
+
+## Looper
+
+**Menu → Looper.** È il Looper di derekstavis così com'è: fino a 4 parti (audio da
+CH1–CH8 o MIDI), la prima ripresa decide la lunghezza, REC per registrare e sovraincidere,
+SCENE A–D per mettere in muto le parti (solo nella schermata del Looper: fuori di lì
+i tasti SCENE richiamano le scene e i pad come sempre). I progetti si salvano sulla microSD.
+Tieni il mixer a 48 kHz. Istruzioni complete:
+[README del Looper](https://github.com/derekstavis/zoom-l6-hacks/tree/main/patches/looper).
 
 ## Mixer da MIDI IN
 
@@ -66,7 +86,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.13** (0.1 = 1.11, 0.2 = 1.12).
+La versione mostrata dal mixer è **1.14** (0.1 = 1.11, 0.2 = 1.12, 0.3 = 1.13).
 
 ## Costruire il firmware
 
@@ -94,6 +114,8 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
 - L'inoltro dal jack MIDI IN non è provato nell'emulatore (serve ALSA): va provato sul mixer.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
+- I fade e la pausa dei pad sono provati nell'emulatore, l'ascolto vero va fatto sul mixer.
+- Telefono Android (Samsung A53) come registratore: funziona, ma bisogna alzare l'output generale, altrimenti registra muto.
 
 ## Licenza
 

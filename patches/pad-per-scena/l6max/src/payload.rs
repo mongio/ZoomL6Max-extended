@@ -1,350 +1,490 @@
-//! Pad per scena: each mixer scene keeps its own four sound-pad files.
+//! Pad Extended (pacchetto pad-per-scena): sound pads that follow the
+//! scenes, with fades and a play/pause mode.
 //!
-//! - Saving a scene (holding SCENE A-D, or any stock path through
-//!   `scene_save`) also stores the files assigned to the four pads.
-//! - Recalling a scene (`scene_recall`: SCENE buttons, Program Change) puts
-//!   those files back on the pads through the stock assignment worker, as the
-//!   Zoom editor does.
+//! - Each mixer scene keeps its four pad files, levels and modes. Holding
+//!   SCENE to save the scene stores them; recalling the scene puts them back.
+//! - Changing scene can stop the pads at once, fade them out, or fade them
+//!   out and start the new sample with a fade in ("sfuma e riparti").
+//! - Fade in and fade out on the pads, set from the Sound Pad menu.
+//! - "Pausa" mode: press starts, a short press pauses and resumes from the
+//!   same point (with the fades), a long press stops; no repeat at the end.
 //!
-//! The table lives in `A:\SOUND_PAD\SCENEPAD.TXT` on the card, a fixed-size
-//! text file (one line per scene and pad, "-" = leave the pad as it is).
-//! Menu > Sound Pad > "Pad per scena" > Acceso / Spento switches the feature,
-//! saved with config-loader; it starts on.
+//! The pad renderer already multiplies every sample by a per-pad envelope
+//! with a per-sample step (the stock 4 ms stop ramp); this patch drives that
+//! envelope and, from the start of the live mixer (right after the pads are
+//! rendered), finishes fades and holds paused pads in place.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
-use core::ptr::addr_of_mut;
+use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering::*};
 
 use crate::rust::config::Config;
 use crate::rust::prelude::*;
 
+#[path = "table.rs"]
+mod table;
+
 config_keys! {
     namespace "pad-per-scena";
     ENABLED: bool = { id: 1, schema: 1, default: true };
+    FADE_IN_MS: u32 = { id: 2, schema: 1, default: 0 };
+    FADE_OUT_MS: u32 = { id: 3, schema: 1, default: 0 };
+    SCENE_CHANGE: u32 = { id: 4, schema: 1, default: 0 };
+    PAUSE_MASK: u32 = { id: 5, schema: 1, default: 0 };
 }
 
 menu_items! {
     SOUND_PAD => "Pad per scena" => submenu;
-    SUBMENU => "Acceso" => action(switch_on);
-    SUBMENU => "Spento" => action(switch_off);
+    SUBMENU => "Acceso" => action(scene_on);
+    SUBMENU => "Spento" => action(scene_off);
+    SUBMENU => "Cambio: ferma" => action(change_stop);
+    SUBMENU => "Cambio: sfuma" => action(change_fade);
+    SUBMENU => "Cambio: sfuma e riparti" => action(change_restart);
+    SOUND_PAD => "Fade pad" => submenu;
+    SUBMENU => "Fade in 0" => action(fade_in_0);
+    SUBMENU => "Fade in 20 ms" => action(fade_in_20);
+    SUBMENU => "Fade in 100 ms" => action(fade_in_100);
+    SUBMENU => "Fade in 300 ms" => action(fade_in_300);
+    SUBMENU => "Fade in 1 s" => action(fade_in_1000);
+    SUBMENU => "Fade in 2 s" => action(fade_in_2000);
+    SUBMENU => "Fade out 0" => action(fade_out_0);
+    SUBMENU => "Fade out 20 ms" => action(fade_out_20);
+    SUBMENU => "Fade out 100 ms" => action(fade_out_100);
+    SUBMENU => "Fade out 300 ms" => action(fade_out_300);
+    SUBMENU => "Fade out 1 s" => action(fade_out_1000);
+    SUBMENU => "Fade out 2 s" => action(fade_out_2000);
+    SOUND_PAD => "Modo Pausa" => submenu;
+    SUBMENU => "Pad 1 Pausa" => action(pause_1_on);
+    SUBMENU => "Pad 1 normale" => action(pause_1_off);
+    SUBMENU => "Pad 2 Pausa" => action(pause_2_on);
+    SUBMENU => "Pad 2 normale" => action(pause_2_off);
+    SUBMENU => "Pad 3 Pausa" => action(pause_3_on);
+    SUBMENU => "Pad 3 normale" => action(pause_3_off);
+    SUBMENU => "Pad 4 Pausa" => action(pause_4_on);
+    SUBMENU => "Pad 4 normale" => action(pause_4_off);
 }
 
 const NOTICE_DONE: u32 = 0x0f;
 const NOTICE_ERROR: u32 = 0x14;
 
-const SCENES: usize = 4;
-const PADS: usize = 4;
-/// Longest stored file name, in UTF-16 units (and UTF-8 bytes in the file).
-const NAME_LEN: usize = 60;
-/// Marks a slot that leaves the pad untouched.
-const UNTOUCHED: u16 = 0xffff;
+pub(crate) const PADS: usize = 4;
+const BLOCK: f32 = 64.0;
+const RATE_PER_MS: u32 = 48;
+/// A press held this long (ms) stops a Pausa pad.
+const LONG_PRESS_TICKS: u32 = 600;
 
-const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4. '-' = non cambiare\r\n";
-/// "A1=" + name + CR LF.
-const LINE_LEN: usize = 3 + NAME_LEN + 2;
-const FILE_LEN: usize = HEADER.len() + SCENES * PADS * LINE_LEN;
+// Scene change behaviour.
+pub(crate) const CHANGE_STOP: u32 = 0;
+pub(crate) const CHANGE_FADE: u32 = 1;
+pub(crate) const CHANGE_RESTART: u32 = 2;
 
-const fn utf16<const N: usize>(text: &[u8]) -> [u16; N] {
-    let mut out = [0u16; N];
-    let mut i = 0;
-    while i < text.len() {
-        out[i] = text[i] as u16;
-        i += 1;
-    }
-    out
-}
-static FILE_PATH: [u16; 27] = utf16(b"A:\\SOUND_PAD\\SCENEPAD.TXT");
+// Per-pad phases, driven from task context and finished in the audio hook.
+const NORMAL: u32 = 0;
+const FADING_IN: u32 = 1;
+const LANDING: u32 = 2;
+const FADING_TO_STOP: u32 = 3;
+const FADING_TO_PAUSE: u32 = 4;
+const PAUSED: u32 = 5;
 
-#[repr(C)]
-struct State {
-    loaded: bool,
-    names: [[[u16; NAME_LEN + 1]; PADS]; SCENES],
-    buffer: [u8; FILE_LEN],
-}
+#[allow(clippy::declare_interior_mutable_const)]
+const ZERO: AtomicU32 = AtomicU32::new(0);
 
 #[unsafe(link_section = ".data.pad_per_scena")]
-static mut STATE: State = State {
-    loaded: false,
-    names: [[[UNTOUCHED; NAME_LEN + 1]; PADS]; SCENES],
-    buffer: [0; FILE_LEN],
-};
+static PHASE: [AtomicU32; PADS] = [ZERO; PADS];
+#[unsafe(link_section = ".data.pad_per_scena")]
+static SAVED_INDEX: [AtomicU32; PADS] = [ZERO; PADS];
+#[unsafe(link_section = ".data.pad_per_scena")]
+static SAVED_FRAME: [AtomicU32; PADS] = [ZERO; PADS];
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PRESS_TICK: [AtomicU32; PADS] = [ZERO; PADS];
+/// 1 = the press started the pad, 2 = the press was taken for pause/stop.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PRESS_KIND: [AtomicU32; PADS] = [ZERO; PADS];
+/// Cached preferences, so the audio hook never reads the settings.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static FADE_IN: AtomicU32 = ZERO;
+#[unsafe(link_section = ".data.pad_per_scena")]
+static FADE_OUT: AtomicU32 = ZERO;
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PAUSE_PADS: AtomicU32 = ZERO;
+#[unsafe(link_section = ".data.pad_per_scena")]
+static CACHED: AtomicU32 = ZERO;
+/// Nonzero while a pad button event, or a pad start, runs the stock code.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static IN_EVENT: AtomicU32 = ZERO;
+#[unsafe(link_section = ".data.pad_per_scena")]
+static IN_PLAY: AtomicU32 = ZERO;
+// Scene worker.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static WAKE: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PENDING_SCENE: AtomicU32 = AtomicU32::new(u32::MAX);
 
-fn enabled() -> bool {
+// ---------------------------------------------------------------- players
+
+const PLAYERS: usize = 0x2001_4b6c;
+
+fn player(pad: usize) -> *mut u8 {
+    // Pad players in OCRAM (sound_pad_players in the API).
+    (PLAYERS + pad * 0x48) as *mut u8
+}
+fn state(pad: usize) -> u32 {
+    unsafe { player(pad).cast::<u32>().read_volatile() }
+}
+fn set_state(pad: usize, v: u32) {
+    unsafe { player(pad).cast::<u32>().write_volatile(v) }
+}
+fn word(pad: usize, offset: usize) -> u32 {
+    unsafe { player(pad).add(offset).cast::<u32>().read_volatile() }
+}
+fn set_word(pad: usize, offset: usize, v: u32) {
+    unsafe { player(pad).add(offset).cast::<u32>().write_volatile(v) }
+}
+fn env(pad: usize) -> f32 {
+    unsafe { player(pad).add(0x24).cast::<f32>().read_volatile() }
+}
+fn step(pad: usize) -> f32 {
+    unsafe { player(pad).add(0x28).cast::<f32>().read_volatile() }
+}
+fn set_env(pad: usize, v: f32) {
+    unsafe { player(pad).add(0x24).cast::<f32>().write_volatile(v) }
+}
+fn set_step(pad: usize, v: f32) {
+    unsafe { player(pad).add(0x28).cast::<f32>().write_volatile(v) }
+}
+
+fn frames(ms: u32) -> f32 {
+    (ms * RATE_PER_MS).max(1) as f32
+}
+
+fn phase(pad: usize) -> u32 {
+    PHASE.get(pad).map_or(NORMAL, |p| p.load(Acquire))
+}
+fn set_phase(pad: usize, v: u32) {
+    if let Some(p) = PHASE.get(pad) {
+        p.store(v, Release);
+    }
+}
+
+/// Fade the pad out from where its envelope is now.
+fn start_fade_out(pad: usize, then: u32) {
+    let ms = FADE_OUT.load(Relaxed);
+    // No fade out set: a short ramp (~1.3 ms) instead of a click.
+    let length = if ms == 0 { BLOCK } else { frames(ms) };
+    let level = env(pad).max(0.001);
+    set_step(pad, -level / length);
+    set_phase(pad, then);
+}
+
+/// Bring the pad in from silence (start of a sample).
+fn start_fade_in(pad: usize) {
+    let ms = FADE_IN.load(Relaxed);
+    if ms == 0 {
+        set_env(pad, 1.0);
+        set_step(pad, 0.0);
+        set_phase(pad, NORMAL);
+    } else {
+        set_env(pad, 0.0);
+        set_step(pad, 1.0 / frames(ms));
+        set_phase(pad, FADING_IN);
+    }
+}
+
+/// Resume: fade in from the current envelope without moving the position.
+fn start_fade_in_from_here(pad: usize) {
+    let ms = FADE_IN.load(Relaxed);
+    let level = env(pad).max(0.0);
+    if ms == 0 {
+        set_step(pad, ((1.0 - level) / BLOCK).max(0.0));
+        set_phase(pad, LANDING);
+    } else {
+        set_step(pad, ((1.0 - level) / frames(ms)).max(0.0));
+        set_phase(pad, FADING_IN);
+    }
+}
+
+/// Audio task, once per 64-frame block, after the pads are rendered and
+/// before the mixer uses them.
+#[function_entry_hook(dsp_live_frame_mixer)]
+unsafe fn pad_extended_block() {
+    for pad in 0..PADS {
+        let current = phase(pad);
+        if current == NORMAL {
+            continue;
+        }
+        if state(pad) == 0 {
+            // Stopped meanwhile (end of the file, stock stop): back to normal.
+            set_step(pad, 0.0);
+            set_phase(pad, NORMAL);
+            continue;
+        }
+        let level = env(pad);
+        match current {
+            FADING_IN => {
+                // The renderer adds the step per sample and only clamps at
+                // 0: land exactly on 1 over the next block.
+                if level + step(pad) * BLOCK >= 1.0 {
+                    set_step(pad, ((1.0 - level) / BLOCK).max(0.0));
+                    set_phase(pad, LANDING);
+                }
+            }
+            LANDING => {
+                set_env(pad, 1.0);
+                set_step(pad, 0.0);
+                set_phase(pad, NORMAL);
+            }
+            FADING_TO_STOP => {
+                if level <= 0.0 {
+                    set_step(pad, 0.0);
+                    set_state(pad, 0);
+                    set_phase(pad, NORMAL);
+                }
+            }
+            FADING_TO_PAUSE => {
+                if level <= 0.0 {
+                    set_step(pad, 0.0);
+                    if let (Some(i), Some(f)) = (SAVED_INDEX.get(pad), SAVED_FRAME.get(pad)) {
+                        i.store(word(pad, 0x10), Relaxed);
+                        f.store(word(pad, 0x18), Relaxed);
+                    }
+                    set_phase(pad, PAUSED);
+                }
+            }
+            PAUSED => {
+                // Hold the read position: the block just rendered was silent.
+                if let (Some(i), Some(f)) = (SAVED_INDEX.get(pad), SAVED_FRAME.get(pad)) {
+                    set_word(pad, 0x10, i.load(Relaxed));
+                    set_word(pad, 0x18, f.load(Relaxed));
+                }
+            }
+            _ => set_phase(pad, NORMAL),
+        }
+    }
+    hook_continue()
+}
+
+// ---------------------------------------------------------------- preferences
+
+fn refresh_cache() {
+    let Ok(config) = (unsafe { Config::connect() }) else { return };
+    if let Ok(v) = FADE_IN_MS.read(&config) {
+        FADE_IN.store(v.min(5000), Relaxed);
+    }
+    if let Ok(v) = FADE_OUT_MS.read(&config) {
+        FADE_OUT.store(v.min(5000), Relaxed);
+    }
+    if let Ok(v) = PAUSE_MASK.read(&config) {
+        PAUSE_PADS.store(v & 0xf, Relaxed);
+    }
+    CACHED.store(1, Release);
+}
+
+fn ensure_cache() {
+    if CACHED.load(Acquire) == 0 {
+        refresh_cache();
+    }
+}
+
+pub(crate) fn enabled() -> bool {
     unsafe { Config::connect() }
         .and_then(|config| ENABLED.read(&config))
         .unwrap_or(true)
 }
 
-fn set(on: bool) -> u32 {
+pub(crate) fn scene_change() -> u32 {
+    unsafe { Config::connect() }
+        .and_then(|config| SCENE_CHANGE.read(&config))
+        .unwrap_or(CHANGE_STOP)
+}
+
+fn notify(ok: bool) -> u32 {
+    unsafe { gui_notification_show(if ok { NOTICE_DONE } else { NOTICE_ERROR }) };
+    0
+}
+
+fn save_fade_in(v: u32) -> u32 {
+    let result = unsafe { Config::connect() }.and_then(|config| {
+        FADE_IN_MS.stage(&config, v)?;
+        config.request_save()
+    });
+    refresh_cache();
+    notify(result.is_ok())
+}
+
+fn save_fade_out(v: u32) -> u32 {
+    let result = unsafe { Config::connect() }.and_then(|config| {
+        FADE_OUT_MS.stage(&config, v)?;
+        config.request_save()
+    });
+    refresh_cache();
+    notify(result.is_ok())
+}
+
+fn save_change(v: u32) -> u32 {
+    let result = unsafe { Config::connect() }.and_then(|config| {
+        SCENE_CHANGE.stage(&config, v)?;
+        config.request_save()
+    });
+    notify(result.is_ok())
+}
+
+fn set_enabled(on: bool) -> u32 {
     let result = unsafe { Config::connect() }.and_then(|config| {
         ENABLED.stage(&config, on)?;
         config.request_save()
     });
-    unsafe { gui_notification_show(if result.is_ok() { NOTICE_DONE } else { NOTICE_ERROR }) };
-    0
+    notify(result.is_ok())
 }
 
-unsafe extern "C" fn switch_on() -> u32 {
-    set(true)
-}
-
-unsafe extern "C" fn switch_off() -> u32 {
-    set(false)
-}
-
-// ---------------------------------------------------------------- text file
-// Written without slicing or indexing that could panic: the payload may not
-// carry panic messages.
-
-/// UTF-16 (BMP) to UTF-8 into `out`; false when it does not fit.
-fn encode(name: &[u16], out: &mut [u8]) -> bool {
-    let mut it = out.iter_mut();
-    for &c in name {
-        if c == 0 {
-            break;
-        }
-        let c = c as u32;
-        let mut put = |b: u8| match it.next() {
-            Some(slot) => {
-                *slot = b;
-                true
-            }
-            None => false,
-        };
-        let ok = if c < 0x80 {
-            put(c as u8)
-        } else if c < 0x800 {
-            put(0xc0 | (c >> 6) as u8) && put(0x80 | (c & 0x3f) as u8)
-        } else {
-            put(0xe0 | (c >> 12) as u8) && put(0x80 | ((c >> 6) & 0x3f) as u8) && put(0x80 | (c & 0x3f) as u8)
-        };
-        if !ok {
-            return false;
-        }
+/// Pausa mode needs the stock one-shot mode underneath.
+pub(crate) fn set_pause(pad: usize, on: bool) -> bool {
+    ensure_cache();
+    let mask = PAUSE_PADS.load(Relaxed);
+    let mask = if on { mask | 1 << pad } else { mask & !(1 << pad) };
+    let saved = unsafe { Config::connect() }.and_then(|config| {
+        PAUSE_MASK.stage(&config, mask)?;
+        config.request_save()
+    });
+    PAUSE_PADS.store(mask, Relaxed);
+    if on {
+        unsafe { table::apply_mode(pad, 0) };
     }
-    true
+    saved.is_ok()
 }
 
-/// UTF-8 to UTF-16 (BMP), NUL-terminated; false when malformed or too long.
-fn decode(text: &[u8], out: &mut [u16; NAME_LEN + 1]) -> bool {
-    let mut bytes = text.iter().copied();
-    let mut slots = out.iter_mut();
-    while let Some(b) = bytes.next() {
-        let b = b as u32;
-        let c = if b < 0x80 {
-            b
-        } else if b & 0xe0 == 0xc0 {
-            let Some(b1) = bytes.next() else { return false };
-            ((b & 0x1f) << 6) | (b1 as u32 & 0x3f)
-        } else if b & 0xf0 == 0xe0 {
-            let (Some(b1), Some(b2)) = (bytes.next(), bytes.next()) else { return false };
-            ((b & 0x0f) << 12) | ((b1 as u32 & 0x3f) << 6) | (b2 as u32 & 0x3f)
-        } else {
-            return false;
-        };
-        match slots.next() {
-            Some(slot) => *slot = c as u16,
-            None => return false,
-        }
-    }
-    // Keep the last slot for the terminator.
-    match slots.next() {
-        Some(slot) => {
-            *slot = 0;
-            true
-        }
-        None => false,
-    }
+pub(crate) fn paused_mode(pad: usize) -> bool {
+    ensure_cache();
+    PAUSE_PADS.load(Relaxed) & (1 << pad) != 0
 }
 
-fn trim(mut s: &[u8]) -> &[u8] {
-    while let [first, rest @ ..] = s {
-        if *first == b' ' || *first == b'\r' || *first == b'\t' {
-            s = rest;
-        } else {
-            break;
-        }
-    }
-    while let [rest @ .., last] = s {
-        if *last == b' ' || *last == b'\r' || *last == b'\t' {
-            s = rest;
-        } else {
-            break;
-        }
-    }
-    s
-}
-
-fn slot(state: &mut State, scene: usize, pad: usize) -> Option<&mut [u16; NAME_LEN + 1]> {
-    state.names.get_mut(scene)?.get_mut(pad)
-}
-
-unsafe fn load(state: &mut State) {
-    if state.loaded {
-        return;
-    }
-    state.loaded = true;
-    let Ok(mut file) = (unsafe { File::open_read(FILE_PATH.as_ptr()) }) else {
-        return;
+macro_rules! actions {
+    ($($name:ident => $body:expr;)*) => {
+        $(unsafe extern "C" fn $name() -> u32 { $body })*
     };
-    let read = unsafe { file.read(&mut state.buffer) };
-    let _ = unsafe { file.close() };
-    let Ok(count) = read else { return };
-    // Read-only view of the buffer while the table is filled.
-    let text = unsafe { core::slice::from_raw_parts(state.buffer.as_ptr(), count.min(FILE_LEN)) };
-    for line in text.split(|&b| b == b'\n') {
-        let [scene, pad, b'=', rest @ ..] = trim(line) else { continue };
-        let scene = scene.wrapping_sub(b'A') as usize;
-        let pad = pad.wrapping_sub(b'1') as usize;
-        let value = trim(rest);
-        let Some(slot) = slot(state, scene, pad) else { continue };
-        if value == b"-" || !decode(value, slot) {
-            slot[0] = UNTOUCHED;
-        }
-    }
 }
 
-unsafe fn store(state: &mut State) -> bool {
-    let mut out = state.buffer.iter_mut();
-    for &b in HEADER {
-        if let Some(slot) = out.next() {
-            *slot = b;
-        }
+actions! {
+    scene_on => set_enabled(true);
+    scene_off => set_enabled(false);
+    change_stop => save_change(CHANGE_STOP);
+    change_fade => save_change(CHANGE_FADE);
+    change_restart => save_change(CHANGE_RESTART);
+    fade_in_0 => save_fade_in(0);
+    fade_in_20 => save_fade_in(20);
+    fade_in_100 => save_fade_in(100);
+    fade_in_300 => save_fade_in(300);
+    fade_in_1000 => save_fade_in(1000);
+    fade_in_2000 => save_fade_in(2000);
+    fade_out_0 => save_fade_out(0);
+    fade_out_20 => save_fade_out(20);
+    fade_out_100 => save_fade_out(100);
+    fade_out_300 => save_fade_out(300);
+    fade_out_1000 => save_fade_out(1000);
+    fade_out_2000 => save_fade_out(2000);
+    pause_1_on => notify(set_pause(0, true));
+    pause_1_off => notify(set_pause(0, false));
+    pause_2_on => notify(set_pause(1, true));
+    pause_2_off => notify(set_pause(1, false));
+    pause_3_on => notify(set_pause(2, true));
+    pause_3_off => notify(set_pause(2, false));
+    pause_4_on => notify(set_pause(3, true));
+    pause_4_off => notify(set_pause(3, false));
+}
+
+// ---------------------------------------------------------------- pad hooks
+
+/// Every pad start: the stock code stops a playing pad first, quickly; then
+/// the fade in begins.
+#[function_entry_hook(sound_pad_play)]
+unsafe fn pad_extended_play(pad: u32, arg: u32) {
+    ensure_cache();
+    IN_PLAY.fetch_add(1, AcqRel);
+    set_phase(pad as usize, NORMAL);
+    let action = hook_continue(pad, arg);
+    IN_PLAY.fetch_sub(1, AcqRel);
+    let index = pad as usize;
+    if index < PADS && state(index) != 0 {
+        start_fade_in(index);
     }
-    for scene in 0..SCENES {
-        for pad in 0..PADS {
-            let mut line = [b' '; LINE_LEN];
-            line[0] = b'A' + scene as u8;
-            line[1] = b'1' + pad as u8;
-            line[2] = b'=';
-            line[LINE_LEN - 2] = b'\r';
-            line[LINE_LEN - 1] = b'\n';
-            let name = state.names.get(scene).and_then(|s| s.get(pad));
-            let written = match name {
-                Some(name) if name[0] != UNTOUCHED => {
-                    let (_, field) = line.split_at_mut(3);
-                    let (field, _) = field.split_at_mut(NAME_LEN);
-                    encode(name, field)
+    action
+}
+
+/// Stops asked by a pad button fade out instead of cutting; the audio hook
+/// clears the player when the envelope reaches zero. Other stops (pad start,
+/// assignment, scene worker after its own fade) stay stock.
+#[function_entry_hook(sound_pad_halt)]
+unsafe fn pad_extended_halt(pad: u32) {
+    let index = pad as usize;
+    if index < PADS {
+        let current = phase(index);
+        let deferred = IN_EVENT.load(Acquire) != 0
+            && IN_PLAY.load(Acquire) == 0
+            && FADE_OUT.load(Relaxed) != 0
+            && state(index) != 0
+            && current != PAUSED;
+        if deferred {
+            if current != FADING_TO_STOP {
+                start_fade_out(index, FADING_TO_STOP);
+            }
+            return hook_done();
+        }
+        set_phase(index, NORMAL);
+    }
+    hook_continue(pad)
+}
+
+/// Pad button events. Pausa pads are handled here; the others run stock
+/// (with the fade out on their stops).
+#[function_entry_hook(sound_pad_event)]
+unsafe fn pad_extended_event(pad: u32, arg: u32, event: u32) {
+    ensure_cache();
+    let index = pad as usize;
+    if let (true, Some(tick), Some(kind)) =
+        (index < PADS && paused_mode(index), PRESS_TICK.get(index), PRESS_KIND.get(index))
+    {
+        let now = unsafe { xTickCount.read() };
+        match event {
+            1 => {
+                if state(index) == 0 {
+                    kind.store(1, Relaxed);
+                    IN_EVENT.fetch_add(1, AcqRel);
+                    let action = hook_continue(pad, arg, event);
+                    IN_EVENT.fetch_sub(1, AcqRel);
+                    return action;
                 }
-                _ => false,
-            };
-            if !written {
-                for b in line.iter_mut().skip(3).take(NAME_LEN) {
-                    *b = b' ';
+                tick.store(now, Relaxed);
+                kind.store(2, Relaxed);
+            }
+            0 => {
+                if kind.swap(0, Relaxed) == 2 {
+                    let held = now.wrapping_sub(tick.load(Relaxed));
+                    let current = phase(index);
+                    if held >= LONG_PRESS_TICKS {
+                        if current == PAUSED {
+                            set_step(index, 0.0);
+                            set_state(index, 0);
+                            set_phase(index, NORMAL);
+                        } else {
+                            start_fade_out(index, FADING_TO_STOP);
+                        }
+                    } else if current == PAUSED || current == FADING_TO_PAUSE {
+                        start_fade_in_from_here(index);
+                    } else {
+                        start_fade_out(index, FADING_TO_PAUSE);
+                    }
                 }
-                line[3] = b'-';
             }
-            for &b in line.iter() {
-                if let Some(slot) = out.next() {
-                    *slot = b;
-                }
-            }
+            _ => {}
         }
+        return hook_done();
     }
-    let Ok(mut file) = (unsafe { File::create(FILE_PATH.as_ptr()) }) else {
-        return false;
-    };
-    let written = unsafe { file.write_all(&state.buffer) };
-    let closed = unsafe { file.close() };
-    written.is_ok() && closed.is_ok()
+    IN_EVENT.fetch_add(1, AcqRel);
+    let action = hook_continue(pad, arg, event);
+    IN_EVENT.fetch_sub(1, AcqRel);
+    action
 }
 
-// ---------------------------------------------------------------- pads
-
-fn len16(p: *const u16) -> usize {
-    let mut n = 0;
-    while n < 300 && unsafe { *p.add(n) } != 0 {
-        n += 1;
-    }
-    n
-}
-
-/// The file name part of a pad path (after the last backslash).
-unsafe fn basename<'a>(path: *const u16) -> &'a [u16] {
-    let all = unsafe { core::slice::from_raw_parts(path, len16(path)) };
-    let mut name = all;
-    let mut rest = all;
-    while let [first, tail @ ..] = rest {
-        if *first == b'\\' as u16 {
-            name = tail;
-        }
-        rest = tail;
-    }
-    name
-}
-
-fn lower(c: u16) -> u16 {
-    if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c }
-}
-
-/// Same file name, without case as on FAT.
-fn same(name: &[u16], stored: &[u16; NAME_LEN + 1]) -> bool {
-    let mut a = stored.iter().take_while(|&&c| c != 0);
-    let mut b = name.iter();
-    loop {
-        match (a.next(), b.next()) {
-            (None, None) => return true,
-            (Some(&x), Some(&y)) if lower(x) == lower(y) => {}
-            _ => return false,
-        }
-    }
-}
-
-unsafe fn apply_scene(state: &State, scene: usize) {
-    let Some(names) = state.names.get(scene) else { return };
-    for (pad, wanted) in names.iter().enumerate() {
-        let pad = pad as u32;
-        if wanted[0] == UNTOUCHED {
-            continue;
-        }
-        let current = unsafe { basename(sound_pad_settings_path(pad)) };
-        if wanted[0] == 0 {
-            if !current.is_empty() {
-                // Clear the pad, as the editor does.
-                unsafe { sound_pad_assign_request(2, core::ptr::null(), pad, 0, 0, 0) };
-            }
-            continue;
-        }
-        if same(current, wanted) {
-            continue;
-        }
-        let index = unsafe { sound_pad_file_index(pad, wanted.as_ptr()) };
-        if index < 0 {
-            continue; // the file is not on the card any more
-        }
-        unsafe {
-            if sound_pad_playing(pad) != 0 {
-                sound_pad_stop(pad);
-            }
-            // The file path comes back in a shared buffer that the next pad
-            // reuses: keep it in the pad's settings slot and queue from there.
-            let path = sound_pad_file_path(pad, index as u32);
-            sound_pad_store_path(pad, path);
-            let count = sound_pad_file_count(pad);
-            sound_pad_assign_request(0, sound_pad_settings_path(pad), pad, index as u32, count as u32, 1);
-        }
-    }
-}
-
-unsafe fn remember_scene(state: &mut State, scene: usize) {
-    for pad in 0..PADS {
-        let name = unsafe { basename(sound_pad_settings_path(pad as u32)) };
-        let Some(slot) = slot(state, scene, pad) else { continue };
-        if name.len() > NAME_LEN {
-            slot[0] = UNTOUCHED;
-            continue;
-        }
-        let mut out = slot.iter_mut();
-        for &c in name {
-            if let Some(s) = out.next() {
-                *s = c;
-            }
-        }
-        if let Some(s) = out.next() {
-            *s = 0;
-        }
-    }
-}
+// ---------------------------------------------------------------- scenes
 
 #[function_entry_hook(scene_recall)]
 pub unsafe fn pad_per_scena_recall(index: u32) -> i32 {
@@ -353,12 +493,9 @@ pub unsafe fn pad_per_scena_recall(index: u32) -> i32 {
     let result = match &action {
         crate::rust::EntryHookAction::Continue(v) | crate::rust::EntryHookAction::Done(v) => *v,
     };
-    if result == 0 && (index as usize) < SCENES && enabled() && unsafe { fs_ready() } != 0 {
-        let state = unsafe { &mut *addr_of_mut!(STATE) };
-        unsafe {
-            load(state);
-            apply_scene(state, index as usize);
-        }
+    if result == 0 && (index as usize) < table::SCENES && enabled() && unsafe { fs_ready() } != 0 {
+        ensure_cache();
+        unsafe { wake_worker(index) };
     }
     action
 }
@@ -366,13 +503,86 @@ pub unsafe fn pad_per_scena_recall(index: u32) -> i32 {
 #[function_entry_hook(scene_save)]
 pub unsafe fn pad_per_scena_save(index: u32) {
     let action = hook_continue(index);
-    if (index as usize) < SCENES && enabled() && unsafe { fs_ready() } != 0 {
-        let state = unsafe { &mut *addr_of_mut!(STATE) };
-        unsafe {
-            load(state);
-            remember_scene(state, index as usize);
-            store(state);
-        }
+    if (index as usize) < table::SCENES && enabled() && unsafe { fs_ready() } != 0 {
+        unsafe { table::remember(index as usize) };
     }
     action
+}
+
+/// The pads change on a worker task, so fades never block the panel.
+unsafe fn wake_worker(scene: u32) {
+    PENDING_SCENE.store(scene, Release);
+    let mut wake = WAKE.load(Acquire);
+    if wake.is_null() {
+        let Some(semaphore) = (unsafe { Semaphore::new_empty() }) else {
+            unsafe { table::switch(scene as usize, CHANGE_STOP) };
+            return;
+        };
+        wake = unsafe { core::mem::transmute::<Semaphore, *mut u8>(semaphore) };
+        WAKE.store(wake, Release);
+        if unsafe { spawn_task(worker, c"PadScena", 1024, core::ptr::null_mut(), 10) }.is_err() {
+            WAKE.store(core::ptr::null_mut(), Release);
+            // No task: change the pads here, without fades.
+            unsafe { table::switch(scene as usize, CHANGE_STOP) };
+            return;
+        }
+    }
+    let semaphore = unsafe { core::mem::transmute::<*mut u8, Semaphore>(wake) };
+    unsafe { semaphore.give() };
+    core::mem::forget(semaphore);
+}
+
+unsafe extern "C" fn worker(_: *mut u8) {
+    loop {
+        let wake = WAKE.load(Acquire);
+        let semaphore = unsafe { core::mem::transmute::<*mut u8, Semaphore>(wake) };
+        let woke = unsafe { semaphore.take(u32::MAX) };
+        core::mem::forget(semaphore);
+        if !woke {
+            continue;
+        }
+        let scene = PENDING_SCENE.swap(u32::MAX, AcqRel);
+        if (scene as usize) < table::SCENES {
+            unsafe { table::switch(scene as usize, scene_change()) };
+        }
+    }
+}
+
+// ---------------------------------------------------------------- for table.rs
+
+pub(crate) fn pad_playing(pad: usize) -> bool {
+    state(pad) != 0 && phase(pad) != PAUSED
+}
+
+/// Fade the listed pads out and wait (at most the fade plus a margin).
+pub(crate) unsafe fn fade_out_and_wait(mask: u32) {
+    if mask == 0 {
+        return;
+    }
+    for pad in 0..PADS {
+        if mask & (1 << pad) != 0 {
+            start_fade_out(pad, FADING_TO_STOP);
+        }
+    }
+    let limit = FADE_OUT.load(Relaxed) + 300;
+    let mut waited = 0;
+    while waited < limit {
+        if (0..PADS).all(|pad| mask & (1 << pad) == 0 || state(pad) == 0) {
+            return;
+        }
+        unsafe { task_delay(5) };
+        waited += 5;
+    }
+}
+
+pub(crate) unsafe fn wait_assignments(mask: u32) {
+    let mut waited = 0;
+    while waited < 3000 {
+        let pending = unsafe { sound_pad_assignment_pending.read() };
+        if pending.iter().enumerate().all(|(pad, &p)| mask & (1 << pad) == 0 || p == 0) {
+            return;
+        }
+        unsafe { task_delay(10) };
+        waited += 10;
+    }
 }

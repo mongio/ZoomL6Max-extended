@@ -1,0 +1,400 @@
+# Scene change "sfuma e riparti": the playing pad fades out, the scene's
+# file is loaded and starts again with the fade in.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+card = "pad-sfuma"
+patches = ["pad-per-scena"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 1800
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 85, 0, 78, 0, 79, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Fade pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Fade pad"]
+title = "Fade in 300 ms"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Fade pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Fade pad"]
+title = "Fade out 300 ms"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad per scena"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad per scena"]
+title = "Cambio: sfuma e riparti"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+# Save scenes A and B with the switch off (the table stays as on the card).
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad per scena"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad per scena"]
+title = "Spento"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "hold"
+control = "scene-a"
+duration_ms = 3000
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "hold"
+control = "scene-b"
+duration_ms = 3000
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad per scena"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad per scena"]
+title = "Acceso"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+# Pad 1 plays UNO; scene A fades it out, loads DUE and starts it again.
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "press"
+control = "scene-a"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_path"
+bytes = [65, 0, 58, 0, 92, 0, 83, 0, 79, 0, 85, 0, 78, 0, 68, 0, 95, 0, 80, 0, 65, 0, 68, 0, 92, 0, 80, 0, 65, 0, 68, 0, 49, 0, 92, 0, 68, 0, 85, 0, 69, 0, 46, 0, 87, 0, 65, 0, 86, 0, 0, 0]
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "expect-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "scene-a-due"

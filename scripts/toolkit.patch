@@ -1,8 +1,8 @@
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928..c4cd191 100644
+index 71af928..b4716ff 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
-@@ -249,4 +249,16 @@ define_function_hooks! {
+@@ -249,4 +249,34 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
@@ -18,12 +18,30 @@ index 71af928..c4cd191 100644
 +        continuation: Linear,
 +        dynamic_dispatch: false,
 +    };
++    sound_pad_play {
++        displaced_len: 4,
++        guard_sha256: "e870477898290bf56e2b0accaf3846db508158ec31aca89d80cb5fef30d43a16",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    sound_pad_event {
++        displaced_len: 4,
++        guard_sha256: "ba42a0ffa6ad2f1fed1a57c4268d425270224d416926807254d0b9b20f921efc",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    sound_pad_halt {
++        displaced_len: 6,
++        guard_sha256: "dab4be161b103c581de4bb886444050eb12101c277715477daea46b6cf17c410",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
  }
 diff --git a/patches/api/firmware/l6max/rec.rs b/patches/api/firmware/l6max/rec.rs
-index 447bc5a..9e39ae4 100644
+index 447bc5a..2ee78e8 100644
 --- a/patches/api/firmware/l6max/rec.rs
 +++ b/patches/api/firmware/l6max/rec.rs
-@@ -93,6 +93,28 @@ firmware_functions! {
+@@ -93,6 +93,53 @@ firmware_functions! {
      pub unsafe fn pad_mixer_rate() -> u32, at 0x8000_afe8;
      /// Stores recorder source scan sample rate and frame-block size.
      pub unsafe fn rec_set_source_format(hz: u32, block: u32) at 0x8002_aac0;
@@ -49,20 +67,49 @@ index 447bc5a..9e39ae4 100644
 +    /// Queues a pad assignment on the stock worker, as the editor does:
 +    /// mode 0 = assign `path` (file `index` of `count`), flag 1.
 +    pub unsafe fn sound_pad_assign_request(mode: u32, path: *const u16, pad: u32, index: u32, count: u32, flag: u32) at 0x8000_d420;
++    // L6max Extended 0.4 (fade, modo Pausa, parametri per scena).
++    /// Starts (or restarts) the pad; it first stops a playing pad.
++    pub unsafe fn sound_pad_play(pad: u32, arg: u32) at 0x8000_4bb8;
++    /// Pad button events: event 1 = press, 0 = release.
++    pub unsafe fn sound_pad_event(pad: u32, arg: u32, event: u32) at 0x8005_5fd8;
++    /// Stop body (behind `sound_pad_stop`): 4 ms envelope ramp, waits, clears the state.
++    pub unsafe fn sound_pad_halt(pad: u32) at 0x8001_f608;
++    /// Pad level byte (0-59) and mode byte (0 one-shot, 1 loop, 2 hold) in the settings.
++    pub unsafe fn sound_pad_level(pad: u32) -> u8, at 0x8000_b4e8;
++    pub unsafe fn sound_pad_mode(pad: u32) -> u8, at 0x8000_b510;
++    pub unsafe fn sound_pad_store_level(pad: u32, level: u32) at 0x8000_c070;
++    pub unsafe fn sound_pad_store_mode(pad: u32, mode: u32) at 0x8000_c098;
++    /// What the editor's level and mode commands call after storing the byte.
++    pub unsafe fn sound_pad_apply_level(pad: u32, level: u32, flag: u32) at 0x8000_43c0;
++    pub unsafe fn sound_pad_apply_loop(pad: u32, looped: u32) at 0x8004_95e0;
++    pub unsafe fn sound_pad_apply_mode(pad: u32, mode: u32) at 0x8000_43d8;
++    /// FreeRTOS vTaskDelay (veneer).
++    pub unsafe fn task_delay(ticks: u32) at 0x8009_1f4e;
++}
++
++firmware_variables! {
++    /// Four sound-pad players, 0x48 bytes each: +0 state, +0x10 read index,
++    /// +0x18 frames played, +0x1c length, +0x20 loop, +0x24 envelope (f32,
++    /// applied per sample by the pad renderer), +0x28 envelope step (f32).
++    pub mut sound_pad_players: [u8; 0x120], at 0x2001_4b6c;
  }
  
  firmware_symbols! {
 diff --git a/patches/api/firmware/l6max/sys.rs b/patches/api/firmware/l6max/sys.rs
-index ddfc5fa..313103b 100644
+index ddfc5fa..cef5fdd 100644
 --- a/patches/api/firmware/l6max/sys.rs
 +++ b/patches/api/firmware/l6max/sys.rs
-@@ -24,6 +24,9 @@ firmware_variables! {
+@@ -24,6 +24,13 @@ firmware_variables! {
      pub factory_connected: u32, at 0x8046_2da8;
      /// Sound Pad 4's WAV path (UTF-16) in the active settings table.
      pub sound_pad4_path: u16, at 0x8046_1872;
 +    /// Sound Pad 1's WAV path (UTF-16) in the active settings table
 +    /// (L6max Extended tests; pads are 0x20a bytes apart).
 +    pub sound_pad1_path: u16, at 0x8046_1254;
++    /// Sound Pad 1's player state word (0 = stopped).
++    pub sound_pad1_state: u32, at 0x2001_4b6c;
++    /// Sound Pad 1's envelope (f32) and envelope step per sample (f32).
++    pub sound_pad1_envelope: u32, at 0x2001_4b90;
  }
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
@@ -127,6 +174,22 @@ index fd9cf28..c7462de 100644
      close_and_drain();
      unsafe { deactivate_editor_for_effect_change() };
      DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
+diff --git a/tests/emulator/fixtures/cards/pad-pausa.toml b/tests/emulator/fixtures/cards/pad-pausa.toml
+new file mode 100644
+index 0000000..3fcb7b9
+--- /dev/null
++++ b/tests/emulator/fixtures/cards/pad-pausa.toml
+@@ -0,0 +1,10 @@
++# A long WAV on pad 1 for the Pausa mode and the pad fades.
++version = 1
++
++[[file]]
++path = "SOUND_PAD/PAD1/LUNGO.WAV"
++tone = { hz = 220.0, seconds = 30.0, amplitude = 0.5 }
++
++[[sound_pad]]
++pad = 1
++file = "SOUND_PAD/PAD1/LUNGO.WAV"
 diff --git a/tests/emulator/fixtures/cards/pad-per-scena.toml b/tests/emulator/fixtures/cards/pad-per-scena.toml
 new file mode 100644
 index 0000000..ee045b1
@@ -152,6 +215,30 @@ index 0000000..ee045b1
 +[[file]]
 +path = "SOUND_PAD/SCENEPAD.TXT"
 +text = "A1=BBB.WAV\r\nB1=AAA.WAV\r\n"
+diff --git a/tests/emulator/fixtures/cards/pad-sfuma.toml b/tests/emulator/fixtures/cards/pad-sfuma.toml
+new file mode 100644
+index 0000000..51048b0
+--- /dev/null
++++ b/tests/emulator/fixtures/cards/pad-sfuma.toml
+@@ -0,0 +1,18 @@
++# Two long WAVs for pad 1; scene A puts DUE on pad 1, scene B puts UNO back.
++version = 1
++
++[[file]]
++path = "SOUND_PAD/PAD1/UNO.WAV"
++tone = { hz = 220.0, seconds = 30.0, amplitude = 0.5 }
++
++[[file]]
++path = "SOUND_PAD/PAD1/DUE.WAV"
++tone = { hz = 330.0, seconds = 30.0, amplitude = 0.5 }
++
++[[sound_pad]]
++pad = 1
++file = "SOUND_PAD/PAD1/UNO.WAV"
++
++[[file]]
++path = "SOUND_PAD/SCENEPAD.TXT"
++text = "A1=DUE.WAV\r\nB1=UNO.WAV\r\nA1 L=40\r\n"
 diff --git a/tests/emulator/patches.toml b/tests/emulator/patches.toml
 index c1500b2..72943ea 100644
 --- a/tests/emulator/patches.toml
@@ -162,3 +249,57 @@ index c1500b2..72943ea 100644
  version = 1
 -check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "looper", "midi-recorder"]
 +check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "midi-in-mixer", "pad-per-scena", "dump-rom", "menu-loader", "looper", "midi-recorder"]
+diff --git a/tools/patch-wasm/templates/manifest.json b/tools/patch-wasm/templates/manifest.json
+index 845b01e..7dbd9e6 100644
+--- a/tools/patch-wasm/templates/manifest.json
++++ b/tools/patch-wasm/templates/manifest.json
+@@ -1034,20 +1034,49 @@
+       "config-loader": 1916,
+       "din-mixer-control": 156,
+       "dump-rom": 3132,
++      "effects room=nebbia": 12084,
++      "effects room=nebbia spring=nebbia": 12136,
++      "effects room=nebbia spring=plateau": 22108,
++      "effects room=nebbia spring=scia": 18564,
++      "effects room=nebbia spring=timelag": 15724,
++      "effects room=nebbia spring=velvet": 17344,
+       "effects room=plateau": 17512,
++      "effects room=plateau spring=nebbia": 22108,
+       "effects room=plateau spring=plateau": 17568,
++      "effects room=plateau spring=scia": 23828,
++      "effects room=plateau spring=timelag": 21164,
+       "effects room=plateau spring=velvet": 22668,
++      "effects room=scia": 13836,
++      "effects room=scia spring=nebbia": 18560,
++      "effects room=scia spring=plateau": 23828,
++      "effects room=scia spring=scia": 13892,
++      "effects room=scia spring=timelag": 17460,
++      "effects room=scia spring=velvet": 19080,
++      "effects room=timelag": 10660,
++      "effects room=timelag spring=nebbia": 15724,
++      "effects room=timelag spring=plateau": 21148,
++      "effects room=timelag spring=scia": 17460,
++      "effects room=timelag spring=timelag": 10736,
++      "effects room=timelag spring=velvet": 16228,
+       "effects room=velvet": 12252,
++      "effects room=velvet spring=nebbia": 17304,
+       "effects room=velvet spring=plateau": 22668,
++      "effects room=velvet spring=scia": 19016,
++      "effects room=velvet spring=timelag": 16220,
+       "effects room=velvet spring=velvet": 12336,
++      "effects spring=nebbia": 12084,
+       "effects spring=plateau": 17512,
++      "effects spring=scia": 13836,
++      "effects spring=timelag": 10660,
+       "effects spring=velvet": 12252,
+       "knob-dialog": 2816,
+       "looper": 46512,
+       "looper+ui-preview": 14524,
+       "menu-loader": 1472,
++      "midi-in-mixer": 964,
+       "midi-recorder": 3376,
+       "midi-sync": 692,
++      "pad-per-scena": 11138,
+       "rate-44k1hz": 764,
+       "rate-44k1hz+selectable-native": 2760,
+       "rate-44k1hz+usb-host": 11104

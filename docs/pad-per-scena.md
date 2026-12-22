@@ -24,3 +24,10 @@ Dalla 0.3 i pad per scena stanno nel firmware: vedi
 premuto il tasto SCENE e si richiamano premendolo, senza computer.
 Con il firmware 0.3 lascia spenta la funzione dell'editor (le due farebbero
 lo stesso lavoro due volte).
+
+## Fade, modo Pausa, volume e modo per scena (0.4)
+
+La 0.4 aggiunge al firmware i fade in e out regolabili, la scelta di cosa fare al
+cambio scena (ferma, sfuma, sfuma e riparti), il modo Pausa e il volume e il modo
+di ogni pad salvati scena per scena. Istruzioni in
+[patches/pad-per-scena](../patches/pad-per-scena/README.md).
