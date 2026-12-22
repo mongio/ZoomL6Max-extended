@@ -6,12 +6,13 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 0.7, firmware 1.17)
+## Cosa c'è (versione 0.8, firmware 1.18)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
 | **TIMELAG** al posto di Room: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, ORBITAL + SCIA o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (ORBITAL + SCIA dalla 0.6), provato nell'emulatore (menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
+| **Due LFO** (Menu → Mixer → LFO 1 / LFO 2) su pan, livello, AUX 1, AUX 2 o EFX di un canale: 6 forme, 0,02–10 Hz o sync al clock MIDI, salvati con la scena | 0.8, provato nell'emulatore (guadagni in memoria) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **AUX stereo** (Menu → Mixer → Modo AUX): AUX 1 = sinistro, AUX 2 = destro; encoder AUX 1 = mandata, encoder AUX 2 = pan del canale nell'AUX (parte dal pan principale, salvato con le scene); canali stereo separati; un solo mute per AUX 1 e AUX 2. In mono tutto come di serie | 0.7, provato nell'emulatore (guadagni in memoria) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Fade e mandata pad) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
@@ -22,7 +23,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC | 0.1, da provare sul mixer | [`editor/l6max-editor.html`](editor/l6max-editor.html) |
 | **Pad diversi per ogni scena**, salvati sullo strumento (dalla 0.4 anche volume e modo) | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Fade in / fade out dei pad** regolabili, e al cambio scena: ferma, sfuma, sfuma e riparti | 0.4, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
-| **Modo Pausa** dei pad: clic parte, clic breve pausa/riprende, clic lungo spegne | 0.4, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| **Modo Pausa** dei pad: clic parte, pausa alla pressione, riprende al rilascio, 1,3 s premuto riavvolge | 0.4, rivisto nella 0.8, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Looper** di derekstavis: 4 parti audio/MIDI, progetti sulla microSD | 0.4, incluso; provato nell'emulatore insieme alle altre patch | [Looper](https://github.com/derekstavis/zoom-l6-hacks/tree/main/patches/looper) |
 | Uscendo dall'editor degli effetti con TAP l'effetto non si azzera più (code e loop restano) | 0.3, efx-loader modificato | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | NEBBIA (riverbero FDN della 0.1) | tolto dalla build, il codice resta | [`patches/efx-nebbia`](patches/efx-nebbia/README.md) |

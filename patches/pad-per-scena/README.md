@@ -33,7 +33,7 @@ Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, po
 | Per tutti i pad / Per il pad 1–4 | sceglie il bersaglio delle voci sotto (resta finché non lo cambi; all'accensione è "tutti") |
 | Fade in 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s | fade in del bersaglio |
 | Fade out 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s | fade out del bersaglio |
-| Mandata EFX 0 % / 50 % / 100 % | quanto il bersaglio va nell'effetto scelto sul mixer (Room, Spring, Hall, Delay…) |
+| Mandata EFX 0 / 25 / 50 / 75 / 100 % | quanto il bersaglio va nell'effetto scelto sul mixer (Room, Spring, Hall, Delay…) |
 
 - Il fade in vale per ogni partenza di un pad.
 - Il fade out vale quando fermi un pad dal suo tasto (Loop: secondo clic; Hold: rilascio;
@@ -44,8 +44,6 @@ Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, po
   non la cambia. Di serie i pad non vanno negli effetti.
 - Fade e mandata di ogni pad si salvano con la scena (tenendo premuto SCENE) e tornano
   al richiamo; restano anche dopo lo spegnimento.
-- I menu sono compatti perché il mixer ha posto per 128 testi in tutto e il Looper ne usa
-  già circa 78.
 
 ## Modo Pausa
 
@@ -54,9 +52,9 @@ Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, po
 | Gesto | Effetto |
 | --- | --- |
 | clic (pad fermo) | parte dall'inizio, con il fade in |
-| clic breve (pad che suona) | si mette in pausa, con il fade out |
-| clic breve (pad in pausa) | riparte da dove si era fermato, con il fade in |
-| clic lungo (almeno 0,6 s, conta al rilascio) | si spegne, con il fade out |
+| clic (pad che suona) | si mette in pausa appena premi, con il fade out |
+| clic (pad in pausa) | riparte quando rilasci, da dove si era fermato, con il fade in |
+| tenere premuto 1,3 s | si spegne e si riavvolge mentre lo tieni ancora premuto (dalla 0.8); se era in pausa lo fa senza suonare |
 
 Arrivato alla fine del campione il pad si ferma: non riparte da capo.
 Il modo Pausa si salva con la scena come gli altri modi (nel file `M=3`).

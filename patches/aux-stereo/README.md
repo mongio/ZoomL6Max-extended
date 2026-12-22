@@ -1,4 +1,47 @@
-# AUX stereo (L6max Extended 0.7)
+# AUX stereo e LFO
+
+Due aggiunte al mixer: due LFO (0.8) e l'AUX stereo (0.7).
+
+# I due LFO (0.8)
+
+**Menu → Mixer → LFO 1** (o **LFO 2**) apre la pagina dell'LFO sulla schermata
+principale. Gli encoder dei canali diventano:
+
+| Encoder | Parametro |
+| --- | --- |
+| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX. In AUX stereo: AUX (mandata) e PAN AUX |
+| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12 |
+| 3 | FORMA: seno, triangolo, rampa su, rampa giù, quadra, casuale |
+| 4 | VELOCITÀ: da 0,02 a 10 Hz |
+| 5 | SYNC: off, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
+| 6 | PROFONDITÀ: 0 = spento |
+
+Si esce con **TAP**, con un pulsante di modo (LEVEL, PAN, AUX…) o con MENU.
+L'LFO continua a girare.
+
+- L'LFO si muove **attorno al valore impostato** e non lo cambia: spento
+  l'LFO, il canale torna dov'era. A profondità piena si sposta di metà corsa in
+  su e metà in giù.
+- Una mandata o un livello **a zero restano a zero**: l'LFO non apre un canale
+  chiuso o in mute.
+- I due LFO possono lavorare sullo stesso canale; sulla stessa destinazione si
+  sommano.
+- **Scene**: tenendo premuto SCENE si salvano tutti e due gli LFO; al richiamo
+  tornano. Le scene salvate prima della 0.8 lasciano gli LFO come sono.
+- **Clock MIDI** da MIDI IN o dalla porta USB MIDI IN/OUT: Start rimette in
+  fase; se il clock si ferma l'LFO prosegue alla sua VELOCITÀ. Se arrivano due
+  clock insieme vale il primo.
+
+Un task calcola i guadagni ogni 16 ms con le curve di serie e li manda come
+rampe di serie da 16 ms (`l6max/src/lfo.rs`).
+
+Prove (emulatore, firmware completo, guadagni letti in memoria): le cinque
+destinazioni, canale mono e stereo, scene A/B, AUX stereo, riaccensione,
+ritorno esatto ai valori di partenza, byte di clock sui due ingressi. Forme e
+aggancio al clock provati al computer con lo stesso codice (120 BPM: errore di
+fase sotto 0,3 % del ciclo). Il suono in uscita è da provare sul mixer.
+
+# AUX stereo (0.7)
 
 Le due uscite AUX possono diventare un'unica mandata stereo.
 Si sceglie da **Menu → Mixer → Modo AUX → AUX stereo / AUX mono**. La scelta

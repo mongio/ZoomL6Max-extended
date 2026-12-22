@@ -10,8 +10,10 @@
 //!   and saved with each scene.
 //! - EFX send for each pad (0.6), saved with each scene: the pad goes into the
 //!   effect selected on the mixer, as the channels do.
-//! - "Pausa" mode: press starts, a short press pauses and resumes from the
-//!   same point (with the fades), a long press stops; no repeat at the end.
+//! - "Pausa" mode (0.8): press starts; the next press pauses at once; the
+//!   release of the press after that resumes from the same point (with the
+//!   fades). Holding the pad 1.3 s, playing or paused, stops and rewinds it
+//!   while it is still held; no repeat at the end.
 //!
 //! The pad renderer already multiplies every sample by a per-pad envelope
 //! with a per-sample step (the stock 4 ms stop ramp); this patch drives that
@@ -71,7 +73,9 @@ menu_items! {
     SUBMENU => "Fade out 1 s" => action(fade_out_1000);
     SUBMENU => "Fade out 2 s" => action(fade_out_2000);
     SUBMENU => "Mandata EFX 0 %" => action(send_0);
+    SUBMENU => "Mandata EFX 25 %" => action(send_25);
     SUBMENU => "Mandata EFX 50 %" => action(send_50);
+    SUBMENU => "Mandata EFX 75 %" => action(send_75);
     SUBMENU => "Mandata EFX 100 %" => action(send_100);
     SOUND_PAD => "Modo Pausa" => submenu;
     SUBMENU => "Pad 1 Pausa" => action(pause_1_on);
@@ -90,8 +94,11 @@ const NOTICE_ERROR: u32 = 0x14;
 pub(crate) const PADS: usize = 4;
 const BLOCK: f32 = 64.0;
 const RATE_PER_MS: u32 = 48;
-/// A press held this long (ms) stops a Pausa pad.
-const LONG_PRESS_TICKS: u32 = 600;
+/// A press held this long (ms) stops and rewinds a Pausa pad.
+const LONG_PRESS_TICKS: u32 = 1300;
+// What a Pausa pad's held press did, in PRESS_KIND.
+const PRESS_PAUSED: u32 = 2;
+const PRESS_RESUMES: u32 = 3;
 
 // Scene change behaviour.
 pub(crate) const CHANGE_STOP: u32 = 0;
@@ -117,7 +124,9 @@ static SAVED_INDEX: [AtomicU32; PADS] = [ZERO; PADS];
 static SAVED_FRAME: [AtomicU32; PADS] = [ZERO; PADS];
 #[unsafe(link_section = ".data.pad_per_scena")]
 static PRESS_TICK: [AtomicU32; PADS] = [ZERO; PADS];
-/// 1 = the press started the pad, 2 = the press was taken for pause/stop.
+/// 0 = nothing pending, PRESS_PAUSED = the press paused the pad,
+/// PRESS_RESUMES = the pad was paused and resumes on release. The audio hook
+/// takes it back to 0 when the press becomes a long one.
 #[unsafe(link_section = ".data.pad_per_scena")]
 static PRESS_KIND: [AtomicU32; PADS] = [ZERO; PADS];
 /// Cached preferences, so the audio hook never reads the settings.
@@ -246,11 +255,39 @@ fn start_fade_in_from_here(pad: usize) {
     }
 }
 
+/// Audio task: a Pausa press held long enough stops and rewinds the pad
+/// while the button is still down; its release then does nothing.
+fn long_press(pad: usize) {
+    let (Some(kind), Some(tick)) = (PRESS_KIND.get(pad), PRESS_TICK.get(pad)) else {
+        return;
+    };
+    let pending = kind.load(Acquire);
+    if pending == 0
+        || unsafe { xTickCount.read() }.wrapping_sub(tick.load(Relaxed)) < LONG_PRESS_TICKS
+        || kind.compare_exchange(pending, 0, AcqRel, Acquire).is_err()
+        || state(pad) == 0
+    {
+        return;
+    }
+    match phase(pad) {
+        PAUSED => {
+            set_step(pad, 0.0);
+            set_state(pad, 0);
+            set_phase(pad, NORMAL);
+        }
+        // Still going down to the pause: the same fade ends in the stop.
+        FADING_TO_PAUSE => set_phase(pad, FADING_TO_STOP),
+        FADING_TO_STOP => {}
+        _ => start_fade_out(pad, FADING_TO_STOP),
+    }
+}
+
 /// Audio task, once per 64-frame block, after the pads are rendered and
 /// before the mixer uses them.
 #[function_entry_hook(dsp_live_frame_mixer)]
 unsafe fn pad_extended_block() {
     for pad in 0..PADS {
+        long_press(pad);
         let current = phase(pad);
         if current == NORMAL {
             continue;
@@ -573,7 +610,9 @@ actions! {
     target_3 => set_target(3);
     target_4 => set_target(4);
     send_0 => menu_send(0);
+    send_25 => menu_send(25);
     send_50 => menu_send(50);
+    send_75 => menu_send(75);
     send_100 => menu_send(100);
     pause_1_on => notify(set_pause(0, true));
     pause_1_off => notify(set_pause(0, false));
@@ -640,32 +679,24 @@ unsafe fn pad_extended_event(pad: u32, arg: u32, event: u32) {
         match event {
             1 => {
                 if state(index) == 0 {
-                    kind.store(1, Relaxed);
+                    kind.store(0, Release);
                     IN_EVENT.fetch_add(1, AcqRel);
                     let action = hook_continue(pad, arg, event);
                     IN_EVENT.fetch_sub(1, AcqRel);
                     return action;
                 }
                 tick.store(now, Relaxed);
-                kind.store(2, Relaxed);
+                let current = phase(index);
+                if current == PAUSED || current == FADING_TO_PAUSE {
+                    kind.store(PRESS_RESUMES, Release);
+                } else {
+                    start_fade_out(index, FADING_TO_PAUSE);
+                    kind.store(PRESS_PAUSED, Release);
+                }
             }
             0 => {
-                if kind.swap(0, Relaxed) == 2 {
-                    let held = now.wrapping_sub(tick.load(Relaxed));
-                    let current = phase(index);
-                    if held >= LONG_PRESS_TICKS {
-                        if current == PAUSED {
-                            set_step(index, 0.0);
-                            set_state(index, 0);
-                            set_phase(index, NORMAL);
-                        } else {
-                            start_fade_out(index, FADING_TO_STOP);
-                        }
-                    } else if current == PAUSED || current == FADING_TO_PAUSE {
-                        start_fade_in_from_here(index);
-                    } else {
-                        start_fade_out(index, FADING_TO_PAUSE);
-                    }
+                if kind.swap(0, AcqRel) == PRESS_RESUMES && state(index) != 0 {
+                    start_fade_in_from_here(index);
                 }
             }
             _ => {}

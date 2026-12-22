@@ -5,6 +5,8 @@
 # 2 stereo:  AUX L 300+1100, AUX R 300+1300 (the pair stays apart).
 # 3 pan:     AUX 2 knob of ch 1 hard left: AUX R loses 300.
 # 4 mono:    back to mono: AUX 1 as in 1, AUX 2 none.
+# 5 lfo:     LFO 1 on the pan of ch 1, full depth: 300 Hz swings between the
+#            two master sides, the AUX sends keep still.
 # The shared mute (AUX 1/2 held + mute) was checked live with l6ctl and gdb:
 # see patches/aux-stereo/README.md.
 version = 1
@@ -17,7 +19,7 @@ state = "none"
 [case]
 suites = []
 wall_timeout_s = 2400
-environment = { L6_AUDIO_TDM_CAPTURE = "{logs}/tdm.s32" }
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32", L6_AUDIO_TDM_CAPTURE = "{logs}/tdm.s32" }
 
 [[audio_input]]
 channel = 1
@@ -40,8 +42,29 @@ action = "audio-input-transport"
 command = "play"
 
 [[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
 action = "analog"
 channel = 1
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 2
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 3
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 4
 steps = 16
 
 [[step]]
@@ -64,7 +87,7 @@ guest_ms = 500
 [[step]]
 action = "encoder"
 channel = 1
-steps = 90
+steps = -20
 
 [[step]]
 action = "delay"
@@ -73,7 +96,7 @@ guest_ms = 500
 [[step]]
 action = "encoder"
 channel = 5
-steps = 90
+steps = -20
 
 [[step]]
 action = "delay"
@@ -90,7 +113,7 @@ guest_ms = 500
 [[step]]
 action = "encoder"
 channel = 1
-steps = 100
+steps = -20
 
 [[step]]
 action = "delay"
@@ -99,7 +122,7 @@ guest_ms = 500
 [[step]]
 action = "encoder"
 channel = 5
-steps = 100
+steps = -20
 
 [[step]]
 action = "delay"
@@ -188,7 +211,7 @@ guest_ms = 500
 [[step]]
 action = "encoder"
 channel = 1
-steps = -100
+steps = 40
 
 [[step]]
 action = "delay"
@@ -266,3 +289,52 @@ wall_timeout_s = 300
 [[step]]
 action = "checkpoint"
 name = "4-mono"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Mixer"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer"]
+title = "LFO 1"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "encoder"
+channel = 6
+steps = -60
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 8000
+guest_timeout_ms = 40000
+wall_timeout_s = 400
+
+[[step]]
+action = "checkpoint"
+name = "5-lfo"

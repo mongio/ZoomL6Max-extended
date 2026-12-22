@@ -1,4 +1,4 @@
-//! AUX stereo (L6max Extended 0.7).
+//! AUX stereo (L6max Extended 0.7) and two LFOs (0.8, see lfo.rs).
 //!
 //! Mixer > "Modo AUX" > Stereo / Mono, saved in the preferences.
 //!
@@ -39,7 +39,12 @@ config_keys! {
     STEREO: bool = { id: 1, schema: 1, default: false };
 }
 
+#[path = "lfo.rs"]
+mod lfo;
+
 menu_items! {
+    MIXER => "LFO 1" => action(open_lfo_1);
+    MIXER => "LFO 2" => action(open_lfo_2);
     MIXER => "Modo AUX" => submenu;
     SUBMENU => "AUX stereo" => action(switch_stereo);
     SUBMENU => "AUX mono" => action(switch_mono);
@@ -169,6 +174,10 @@ unsafe fn update_stereo(lane: usize, ramp: u32) {
 
 #[function_entry_hook(mixer_update_lane_gain)]
 pub unsafe fn aux_stereo_update(lane: u32, row: u32, ramp: u32) {
+    if lfo::owns(lane as usize, row) {
+        // An LFO moves this gain: its next step takes the new values.
+        return hook_done();
+    }
     if (row == 1 || row == 2) && (lane as usize) < LANES && stereo() {
         unsafe { update_stereo(lane as usize, ramp) };
         return hook_done();
@@ -279,4 +288,12 @@ unsafe extern "C" fn switch_stereo() -> u32 {
 
 unsafe extern "C" fn switch_mono() -> u32 {
     switch(false)
+}
+
+unsafe extern "C" fn open_lfo_1() -> u32 {
+    unsafe { (lfo::OPEN[0])() }
+}
+
+unsafe extern "C" fn open_lfo_2() -> u32 {
+    unsafe { (lfo::OPEN[1])() }
 }

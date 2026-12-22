@@ -179,6 +179,84 @@ index ddfc5fa3..cef5fddb 100644
  }
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+diff --git a/patches/config-loader/src/bank.rs b/patches/config-loader/src/bank.rs
+index 1d43d881..e2187f57 100644
+--- a/patches/config-loader/src/bank.rs
++++ b/patches/config-loader/src/bank.rs
+@@ -9,9 +9,8 @@ pub const MARKER_LEN: usize = 4;
+ pub const STOCK_LEN: usize = 0x17e0;
+ pub const EXT_OFFSET: u32 = 0x1e00;
+ 
+-// Leave the last page free for a future extension without moving this one.
+ const _: () = assert!(EXT_OFFSET as usize >= MARKER_LEN + STOCK_LEN);
+-const _: () = assert!(EXT_OFFSET as usize + 2 * PAGE_LEN == BANK_LEN);
++const _: () = assert!(EXT_OFFSET as usize + PAGE_LEN == BANK_LEN);
+ 
+ pub trait BankIo {
+     fn erase(&mut self, offset: u32) -> bool;
+diff --git a/patches/config-loader/src/format.rs b/patches/config-loader/src/format.rs
+index 244846b4..c5004bb7 100644
+--- a/patches/config-loader/src/format.rs
++++ b/patches/config-loader/src/format.rs
+@@ -4,10 +4,15 @@ use core::mem::{offset_of, size_of};
+ #[cfg(not(target_endian = "little"))]
+ compile_error!("the settings page uses the little-endian firmware layout");
+ 
+-pub const PAGE_LEN: usize = 256;
+-pub const CAPACITY: usize = 20;
++/// L6max Extended: two 256-byte pages and 41 keys (was one page and 20). A
++/// page saved by the original loader (version 2) is still read.
++pub const PAGE_LEN: usize = 512;
++pub const CAPACITY: usize = 41;
++const OLD_PAGE_LEN: usize = 256;
++const OLD_CAPACITY: usize = 20;
++const OLD_VERSION: u16 = 2;
+ const MAGIC: [u8; 4] = *b"L6CF";
+-const VERSION: u16 = 2;
++const VERSION: u16 = 3;
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+ #[repr(C)]
+@@ -35,6 +40,7 @@ pub struct Page {
+     crc: u32,
+     reserved: u32,
+     entries: [Entry; CAPACITY],
++    padding: u32,
+ }
+ 
+ const HEADER_LEN: usize = 16;
+@@ -61,6 +67,7 @@ impl Page {
+             crc: 0,
+             reserved: 0,
+             entries: [Entry::EMPTY; CAPACITY],
++            padding: 0,
+         }
+     }
+ 
+@@ -88,15 +95,20 @@ impl Page {
+         self.version = VERSION;
+         self.reserved = 0;
+         self.entries[self.count as usize..].fill(Entry::EMPTY);
++        self.padding = 0;
+         self.crc = checksum(&self.as_bytes()[HEADER_LEN..]);
+     }
+ 
+     pub fn validated_entries(&self) -> Option<&[Entry]> {
+-        let (entries, tail) = self.entries.split_at_checked(self.count as usize)?;
++        let (capacity, length) = match self.version {
++            VERSION => (CAPACITY, PAGE_LEN),
++            OLD_VERSION => (OLD_CAPACITY, OLD_PAGE_LEN),
++            _ => return None,
++        };
++        let (entries, tail) = self.entries[..capacity].split_at_checked(self.count as usize)?;
+         if self.magic != MAGIC
+-            || self.version != VERSION
+             || self.reserved != 0
+-            || self.crc != checksum(&self.as_bytes()[HEADER_LEN..])
++            || self.crc != checksum(&self.as_bytes()[HEADER_LEN..length])
+             || tail.iter().any(|entry| *entry != Entry::EMPTY)
+         {
+             return None;
 diff --git a/patches/efx-loader/l6max/src/controls.rs b/patches/efx-loader/l6max/src/controls.rs
 index f40eaaf0..5f26ef80 100644
 --- a/patches/efx-loader/l6max/src/controls.rs
@@ -240,7 +318,7 @@ index f40eaaf0..5f26ef80 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..bb7a2f18 100644
+index fd9cf285..15c82a75 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -404,7 +482,55 @@ index fd9cf285..bb7a2f18 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -364,7 +435,7 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -328,6 +399,36 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+     continuation
+ }
+ 
++/// L6max Extended: patches linked on their own (the mixer LFOs) reach the
++/// knob dialog of this unit by calling `mixer_apply_channel_parameter` with
++/// this channel: title pointer and length, value pointer and length. Title
++/// length 0 says that a page of theirs opened (value 1) or closed (0): while
++/// it is open TAP is theirs and the effect editor stays closed.
++const DIALOG_MAGIC: u32 = 0x4c46_4f31;
++static OTHER_PAGE_OPEN: AtomicU32 = AtomicU32::new(0);
++
++unsafe fn dialog_message(title: u32, title_len: u32, value: u32, value_len: u32) {
++    if title_len == 0 {
++        OTHER_PAGE_OPEN.store(value_len, Ordering::Release);
++        if value_len != 0 && DUAL_EFFECT_PARAMETER_EDIT_MODE.swap(0, Ordering::AcqRel) != 0 {
++            PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
++            unsafe { set_parameter_edit_mode(mixer_get_efx_type(0), false) };
++        }
++        return;
++    }
++    if title_len >= 24 || value_len >= 24 {
++        return;
++    }
++    let (title, value) = unsafe {
++        (
++            core::slice::from_raw_parts(title as *const u8, title_len as usize),
++            core::slice::from_raw_parts(value as *const u8, value_len as usize),
++        )
++    };
++    let _ = crate::knob_dialog::prepare_external_text();
++    let _ = crate::knob_dialog::show_external_text(title, value);
++}
++
+ #[function_entry_hook(mixer_apply_channel_parameter)]
+ pub unsafe fn effect_replacements_encoder_event(
+     channel: u32,
+@@ -336,6 +437,10 @@ pub unsafe fn effect_replacements_encoder_event(
+     delta: i32,
+     value: u32,
+ ) {
++    if channel == DIALOG_MAGIC {
++        unsafe { dialog_message(mode, absolute, delta as u32, value) };
++        return hook_done();
++    }
+     let slot = unsafe { mixer_get_efx_type(0) };
+     let count = parameter_count(slot);
+     if unsafe { current_window.read() } != RECORDER_WINDOW
+@@ -364,7 +469,7 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -413,7 +539,18 @@ index fd9cf285..bb7a2f18 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -458,11 +529,15 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -379,7 +484,9 @@ pub unsafe fn effect_replacements_encoder_event(
+ 
+ #[function_entry_hook(l6max_tap_press_handler)]
+ pub unsafe fn effect_replacements_tap_event() {
+-    if unsafe { current_window.read() } != RECORDER_WINDOW {
++    if unsafe { current_window.read() } != RECORDER_WINDOW
++        || OTHER_PAGE_OPEN.load(Ordering::Acquire) != 0
++    {
+         return hook_continue();
+     }
+     let slot = unsafe { mixer_get_efx_type(0) };
+@@ -458,11 +565,15 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -433,7 +570,7 @@ index fd9cf285..bb7a2f18 100644
          if DUAL_EFFECT_SELECTION_PENDING.load(Ordering::Acquire) == 0
              && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot
          {
-@@ -487,8 +562,20 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +598,20 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -455,7 +592,7 @@ index fd9cf285..bb7a2f18 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -585,10 +672,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +708,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -669,8 +806,82 @@ index 38d16026..ce0c8aec 100644
  }
  
  /// What tapping the effect's slot does.
+diff --git a/tools/patch-core/tests/config_loader_bank.rs b/tools/patch-core/tests/config_loader_bank.rs
+index aac3ce09..ecc4c0d1 100644
+--- a/tools/patch-core/tests/config_loader_bank.rs
++++ b/tools/patch-core/tests/config_loader_bank.rs
+@@ -174,11 +174,11 @@ fn stock_save_carries_the_current_patch_preference_through_both_slots() {
+ }
+ 
+ #[test]
+-fn extension_uses_the_penultimate_page_and_leaves_the_last_page_erased() {
++fn extension_uses_the_last_two_pages() {
+     let mut nor = Nor::new(Fault::None);
+     assert!(save(&mut nor, 48_000));
+     let bank = &nor.banks[1];
+     assert!(bank[4 + STOCK_LEN..0x1e00].iter().all(|&byte| byte == 0xff));
+     assert_eq!(&bank[0x1e00..0x1e04], b"L6CF");
+-    assert!(bank[0x1f00..].iter().all(|&byte| byte == 0xff));
++    assert_eq!(bank[0x1e00..].len(), PAGE_LEN);
+ }
+diff --git a/tools/patch-core/tests/config_loader_format.rs b/tools/patch-core/tests/config_loader_format.rs
+index dab959a6..bc42fa95 100644
+--- a/tools/patch-core/tests/config_loader_format.rs
++++ b/tools/patch-core/tests/config_loader_format.rs
+@@ -44,7 +44,7 @@ fn config_page_uses_twelve_byte_little_endian_records() {
+     ];
+     let page = page(&entries);
+     let bytes = page.as_bytes();
+-    assert_eq!(&bytes[..8], b"L6CF\x02\x00\x02\x00");
++    assert_eq!(&bytes[..8], b"L6CF\x03\x00\x02\x00");
+     assert_eq!(&bytes[12..16], &[0; 4]);
+     assert_eq!(&bytes[16..20], &B.namespace.to_le_bytes());
+     assert_eq!(&bytes[20..28], &[1, 0, 1, 0, 0x78, 0x56, 0x34, 0x12]);
+@@ -54,14 +54,14 @@ fn config_page_uses_twelve_byte_little_endian_records() {
+ }
+ 
+ #[test]
+-fn page_holds_twenty_entries_and_sealing_clears_retired_records() {
++fn page_holds_forty_one_entries_and_sealing_clears_retired_records() {
+     let entries = core::array::from_fn::<_, CAPACITY, _>(|index| Entry {
+         key: ConfigKey::new("test-patch", (index + 1) as u16, 1),
+         value: index as u32,
+     });
+     let mut page = page(&entries);
+-    assert_eq!(page.validated_entries().unwrap().len(), 20);
+-    assert_eq!(&page.as_bytes()[252..], &19u32.to_le_bytes());
++    assert_eq!(page.validated_entries().unwrap().len(), 41);
++    assert_eq!(&page.as_bytes()[504..508], &40u32.to_le_bytes());
+     page.snapshot(&entries, 1);
+     page.seal();
+     assert!(page.validated_entries() == Some(&entries[..1]));
+@@ -135,3 +135,24 @@ fn live_table_updates_a_full_table_and_reuses_removed_slots() {
+     assert_eq!(table.get(&key(CAPACITY)), None);
+     assert_eq!(table.set(&key(0), 99), Some(true));
+ }
++
++#[test]
++fn reads_a_page_of_the_original_loader() {
++    // Version 2: 256 bytes and 20 keys; the second page is erased NOR.
++    let entries = [Entry { key: B, value: 7 }, Entry { key: A, value: 9 }];
++    let mut old = page(&entries);
++    let bytes = old.as_bytes_mut();
++    bytes[4] = 2;
++    let mut crc = !0u32;
++    for &byte in &bytes[16..256] {
++        crc ^= byte as u32;
++        for _ in 0..8 {
++            crc = (crc >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(crc & 1));
++        }
++    }
++    bytes[8..12].copy_from_slice(&(!crc).to_le_bytes());
++    bytes[256..].fill(0xff);
++    assert!(old.validated_entries() == Some(entries.as_slice()));
++    old.as_bytes_mut()[20] ^= 1;
++    assert!(old.validated_entries().is_none());
++}
 diff --git a/tools/patch-wasm/templates/manifest.json b/tools/patch-wasm/templates/manifest.json
-index 845b01ef..42be2f07 100644
+index 845b01ef..68202de5 100644
 --- a/tools/patch-wasm/templates/manifest.json
 +++ b/tools/patch-wasm/templates/manifest.json
 @@ -1034,20 +1034,78 @@
@@ -745,7 +956,7 @@ index 845b01ef..42be2f07 100644
        "looper+ui-preview": 14524,
        "menu-loader": 1472,
 +      "midi-in-mixer": 964,
-+      "aux-stereo": 4000,
++      "aux-stereo": 12000,
        "midi-recorder": 3376,
        "midi-sync": 692,
 +      "pad-per-scena": 11138,
