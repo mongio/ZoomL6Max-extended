@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>L6max Extended 0.5 – Editor</title>
+<title>L6max Extended 0.6 – Editor</title>
 <style>
 :root{
   --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
@@ -57,7 +57,7 @@ td select{max-width:220px}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 0.5 (il mixer mostra 1.15; base Zoom 1.10)</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 0.6 (il mixer mostra 1.16; base Zoom 1.10)</small></h1>
   <button id="btnConnect" class="primary">Connetti</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -119,7 +119,7 @@ td select{max-width:220px}
   <div class="card">
     <h2>Pad diversi per ogni scena</h2>
     <div class="hint">
-      <b>Dal firmware Extended 0.3 i pad per scena li fa il mixer da solo</b>: salvi la scena tenendo premuto SCENE e i pad la seguono. Con la 0.4 il fade dei pad e il modo Pausa si regolano dal menu del mixer (Sound Pad); un pad in Pausa resta in Pausa anche se qui gli cambi modo, finché non lo rimetti su "normale" dal mixer.
+      <b>Dal firmware Extended 0.3 i pad per scena li fa il mixer da solo</b>: salvi la scena tenendo premuto SCENE e i pad la seguono. Con la 0.4 il fade dei pad e il modo Pausa si regolano dal menu del mixer (Sound Pad); dalla 0.6 fade e mandata EFX anche per singolo pad (Sound Pad → Fade e mandata pad), salvati con la scena; un pad in Pausa resta in Pausa anche se qui gli cambi modo, finché non lo rimetti su "normale" dal mixer.
       Questa scheda serve solo con il firmware di serie: sceglie i campioni per ogni scena e li riassegna quando cambi scena dall'editor.
     </div>
     <table id="scenePadTable">
@@ -142,7 +142,7 @@ td select{max-width:220px}
 <section id="tab-fx">
   <div class="card">
     <h2>Parametri degli effetti di serie</h2>
-    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e dal Banco Spring (SCIA, ORBITAL o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena): i loro parametri si regolano dal mixer (sotto).</div>
+    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e dal Banco Spring (SCIA, ORBITAL, ORBITAL + SCIA o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena): i loro parametri si regolano dal mixer (sotto).</div>
     <div class="fxgrid" id="fxGrid"></div>
   </div>
   <div class="grid2">
@@ -186,6 +186,20 @@ td select{max-width:220px}
         <tr><td>6</td><td>DEPTH</td><td>respiro delle bande, Doppler; XPHASER: stadi 4–16</td></tr>
         <tr><td>7</td><td>SWEEP</td><td>escursione delle campane (modi X: centro o ritardo)</td></tr>
         <tr><td>8</td><td>PEAK EQ</td><td>quantità delle campane EQ</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>ORBITAL + SCIA (Banco Spring)</h2>
+      <div class="hint">ORBITAL in serie a delay e riverbero di SCIA. Menu → Mixer → Effetto Spring → ORBITAL + SCIA, poi seleziona Spring e premi <b>TAP</b>. Il suono di ORBITAL esce sempre.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>MODO</td><td>come ORBITAL (parte da XPHASER)</td></tr>
+        <tr><td>2</td><td>VELOCITA</td><td>velocità del movimento</td></tr>
+        <tr><td>3</td><td>RISONANZA</td><td>modi X: retroazione; altri modi: Q delle campane</td></tr>
+        <tr><td>4</td><td>MOTION</td><td>quanto si muovono le bande / escursione dello sweep</td></tr>
+        <tr><td>5</td><td>TEMPO</td><td>20–2000 ms</td></tr>
+        <tr><td>6</td><td>RIPETIZIONI</td><td>0–100 %</td></tr>
+        <tr><td>7</td><td>DECADIMENTO</td><td>coda del riverbero</td></tr>
+        <tr><td>8</td><td>SPAZIO</td><td>0 = solo ORBITAL, metà = echi, fine = riverbero</td></tr>
       </tbody></table>
     </div>
   </div>
@@ -320,7 +334,7 @@ const DEFAULT_CC = (() => {
 })();
 const EFX_TYPES = [
   { v: 0, name: 'AI NR' }, { v: 21, name: 'Hall' }, { v: 43, name: 'Room → TIMELAG' },
-  { v: 64, name: 'Spring → Banco (SCIA / ORBITAL / Spring)' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
+  { v: 64, name: 'Spring → Banco (SCIA / ORBITAL / ORB+SCIA / Spring)' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
 ];
 const FX_PARAMS = [
   { name: 'Hall', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },

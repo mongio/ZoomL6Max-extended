@@ -1,6 +1,6 @@
 # Pad Extended (pad-per-scena)
 
-Patch per la L6max 1.10 di L6max Extended (dalla 0.3; fade e modo Pausa dalla 0.4).
+Patch per la L6max 1.10 di L6max Extended (dalla 0.3; fade e modo Pausa dalla 0.4; fade per pad e mandata EFX dei pad dalla 0.6).
 Tutto si regola da **Menu → Sound Pad** e resta salvato sul mixer.
 
 ## Pad diversi per ogni scena
@@ -24,14 +24,28 @@ ogni pad legge un solo file alla volta. "Sfuma e riparti" ci va vicino.
 
 Un pad a cui la scena non cambia né campione né modo continua a suonare (il volume si adegua).
 
-## Fade in e fade out
+## Fade e mandata EFX dei pad
 
-**Fade pad** → Fade in 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s, e Fade out con gli stessi tempi.
+Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, poi il valore:
+
+| Voce | Cosa fa |
+| --- | --- |
+| Per tutti i pad / Per il pad 1–4 | sceglie il bersaglio delle voci sotto (resta finché non lo cambi; all'accensione è "tutti") |
+| Fade in 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s | fade in del bersaglio |
+| Fade out 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s | fade out del bersaglio |
+| Mandata EFX 0 % / 50 % / 100 % | quanto il bersaglio va nell'effetto scelto sul mixer (Room, Spring, Hall, Delay…) |
 
 - Il fade in vale per ogni partenza di un pad.
 - Il fade out vale quando fermi un pad dal suo tasto (Loop: secondo clic; Hold: rilascio;
   Pausa) e al cambio scena con "sfuma".
 - Con 0 il pad parte o si ferma come di serie (la rampa di serie è di 4 ms, senza click).
+- Un fade scelto "per tutti i pad" rimette tutti i pad allo stesso valore.
+- La mandata prende il pad dopo il suo fade e prima del suo volume: il volume del pad
+  non la cambia. Di serie i pad non vanno negli effetti.
+- Fade e mandata di ogni pad si salvano con la scena (tenendo premuto SCENE) e tornano
+  al richiamo; restano anche dopo lo spegnimento.
+- I menu sono compatti perché il mixer ha posto per 128 testi in tutto e il Looper ne usa
+  già circa 78.
 
 ## Modo Pausa
 
@@ -53,12 +67,14 @@ Il modo Pausa si salva con la scena come gli altri modi (nel file `M=3`).
 
 ```
 A1=PIOGGIA.WAV          scena A, pad 1: il file (nella cartella PAD1)
-A1 L=49 M=1             scena A, pad 1: livello 0-59, modo 0 one-shot 1 loop 2 hold 3 pausa
+A1 L=49 M=1 I=0100 O=0300 E=050
+                        scena A, pad 1: livello 0-59, modo 0 one-shot 1 loop 2 hold 3 pausa,
+                        fade in e fade out 0-5000 ms, mandata EFX 0-100 %
 B2=-                    '-' = non cambiare quel pad in quella scena
 ```
 
-Le tabelle scritte dalla 0.3 (solo le righe `A1=NOME.WAV`) vanno bene: volume e modo
-restano quelli del momento finché non risalvi la scena.
+Le tabelle scritte dalla 0.3 (solo le righe `A1=NOME.WAV`) e dalla 0.4–0.5 (senza I, O
+ed E) vanno bene: quello che manca resta com'è finché non risalvi la scena.
 
 ## Come funziona
 
@@ -66,7 +82,9 @@ Il motore dei pad del firmware moltiplica già ogni campione per un inviluppo co
 passo per campione (è la rampa di 4 ms dello stop di serie). La patch guida quell'inviluppo:
 avvia le rampe e, all'inizio del mixer live (subito dopo che i pad sono stati calcolati),
 le porta a fine, ferma il pad quando arriva a zero e tiene ferma la posizione di lettura
-dei pad in pausa. I cambi di scena girano in un task a parte ("PadScena"), così i fade
+dei pad in pausa. La mandata EFX somma ogni pad (dal buffer stereo che il motore dei pad
+scrive per ciascuno) al bus mono della mandata EFX del mixer, subito prima che passi
+all'effetto. I cambi di scena girano in un task a parte ("PadScena"), così i fade
 non bloccano il pannello.
 
 ## Prove nell'emulatore
@@ -74,6 +92,8 @@ non bloccano il pannello.
 - `pad-per-scena-recall`: scene, interruttore, salvataggio e riavvio;
 - `pad-pausa`: fade 100 ms, partenza, pausa (resta muto 2 s), ripresa, clic lungo che spegne;
 - `pad-sfuma`: "sfuma e riparti" al cambio scena con il nuovo file e la ripartenza;
+- `pad-mandata-efx`: senza ingressi l'effetto (SCIA) resta muto finché il pad 1, con la
+  mandata al 100 %, non ci arriva; poi un fade out solo per il pad 1;
 - `extended-looper`: il caso audio del Looper con questa patch e Mixer da MIDI IN insieme.
 
 [Note di sviluppo](docs/development.md)

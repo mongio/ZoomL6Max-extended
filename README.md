@@ -6,12 +6,13 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 0.5, firmware 1.15)
+## Cosa c'è (versione 0.6, firmware 1.16)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
 | **TIMELAG** al posto di Room: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
-| **Banco Spring**: nello slot Spring SCIA, ORBITAL o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5, provato nell'emulatore (menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
+| **Banco Spring**: nello slot Spring SCIA, ORBITAL, ORBITAL + SCIA o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (ORBITAL + SCIA dalla 0.6), provato nell'emulatore (menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
+| **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Fade e mandata pad) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
 | **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
@@ -50,6 +51,7 @@ I valori restano finché il mixer è acceso; alla riaccensione si riparte dai va
 | 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) | PEAK EQ |
 
 ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
+ORBITAL + SCIA: vedi [`patches/efx-banco`](patches/efx-banco/README.md).
 
 **Effetto Spring per scena**: tenendo premuto un tasto SCENE si salva anche
 l'effetto Spring scelto; richiamando la scena torna quello (anche se lo slot
@@ -124,7 +126,10 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
 - L'inoltro dal jack MIDI IN non è provato nell'emulatore (serve ALSA): va provato sul mixer.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
-- ORBITAL: CPU non misurata sul mixer (sul computer costa meno di SCIA).
+- ORBITAL e ORBITAL + SCIA: CPU non misurata sul mixer. Sul computer ORBITAL costa come SCIA
+  e ORBITAL + SCIA circa il doppio (NEBBIA della 0.1, che non dava scatti, costava come SCIA).
+- Il caso `extended-looper` dell'emulatore (Looper con pad per scena) a volte fallisce sui
+  mute delle parti con i tasti SCENE, anche con il codice della 0.5: da guardare.
 - I fade e la pausa dei pad sono provati nell'emulatore, l'ascolto vero va fatto sul mixer.
 - Telefono Android (Samsung A53) come registratore: funziona, ma bisogna alzare l'output generale, altrimenti registra muto.
 

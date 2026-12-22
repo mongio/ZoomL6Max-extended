@@ -1,4 +1,5 @@
-//! The scene table: per scene and pad, the file name, level and mode, kept
+//! The scene table: per scene and pad, the file name, level and mode, and
+//! (0.6) the pad's fade in, fade out and EFX send, kept
 //! in `A:\SOUND_PAD\SCENEPAD.TXT` (fixed-size text) and applied on recall.
 //!
 //! Written without slicing or indexing that could panic: the payload may not
@@ -7,8 +8,8 @@
 use core::ptr::addr_of_mut;
 
 use super::{
-    CHANGE_FADE, CHANGE_RESTART, PADS, fade_out_and_wait, pad_playing, paused_mode, set_pause,
-    wait_assignments,
+    CHANGE_FADE, CHANGE_RESTART, PADS, fade_in_ms, fade_out_and_wait, fade_out_ms, pad_playing,
+    paused_mode, recall_pad_params, send_percent, set_pause, wait_assignments,
 };
 use crate::rust::prelude::*;
 
@@ -17,16 +18,19 @@ pub(crate) const SCENES: usize = 4;
 const NAME_LEN: usize = 60;
 /// Marks a slot that leaves the pad untouched.
 const UNTOUCHED: u16 = 0xffff;
-/// Level/mode "leave as it is".
+/// Level/mode/send "leave as it is".
 const KEEP: u8 = 0xff;
+/// Fade "leave as it is".
+const KEEP16: u16 = 0xffff;
+const MAX_FADE_MS: u32 = 5000;
 /// Mode 3 = Pausa (stock one-shot underneath).
 const MODE_PAUSE: u8 = 3;
 
-const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4. '-' = non cambiare. L = livello 0-59, M = modo 0 one-shot 1 loop 2 hold 3 pausa\r\n";
+const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4. '-' = non cambiare. L = livello 0-59, M = modo 0 one-shot 1 loop 2 hold 3 pausa, I/O = fade in/out 0-5000 ms, E = mandata EFX 0-100 %\r\n";
 /// "A1=" + name + CR LF.
 const LINE_LEN: usize = 3 + NAME_LEN + 2;
-/// "A1 L=49 M=1" + CR LF.
-const PARAM_LEN: usize = 11 + 2;
+/// "A1 L=49 M=1 I=0100 O=0300 E=050" + CR LF.
+const PARAM_LEN: usize = 31 + 2;
 const FILE_LEN: usize = HEADER.len() + SCENES * PADS * (LINE_LEN + PARAM_LEN);
 
 const fn utf16<const N: usize>(text: &[u8]) -> [u16; N] {
@@ -45,9 +49,19 @@ struct Slot {
     name: [u16; NAME_LEN + 1],
     level: u8,
     mode: u8,
+    fade_in: u16,
+    fade_out: u16,
+    send: u8,
 }
 
-const EMPTY: Slot = Slot { name: [UNTOUCHED; NAME_LEN + 1], level: KEEP, mode: KEEP };
+const EMPTY: Slot = Slot {
+    name: [UNTOUCHED; NAME_LEN + 1],
+    level: KEEP,
+    mode: KEEP,
+    fade_in: KEEP16,
+    fade_out: KEEP16,
+    send: KEEP,
+};
 
 #[repr(C)]
 struct Table {
@@ -161,7 +175,25 @@ fn number(text: &[u8]) -> u8 {
     if any { value as u8 } else { KEEP }
 }
 
-/// Value after `key` ("L=" or "M=") in a parameter line.
+/// A decimal number up to 9999, or `KEEP16` for "-" / nothing.
+fn number16(text: &[u8]) -> u16 {
+    let mut value: u32 = 0;
+    let mut any = false;
+    for &b in text {
+        if b.is_ascii_digit() {
+            value = value * 10 + (b - b'0') as u32;
+            any = true;
+            if value > 9999 {
+                return KEEP16;
+            }
+        } else {
+            break;
+        }
+    }
+    if any { value as u16 } else { KEEP16 }
+}
+
+/// Value after `key` ("L=", "M=", "I=", "O=" or "E=") in a parameter line.
 fn field<'a>(mut text: &'a [u8], key: u8) -> &'a [u8] {
     while let [first, second, rest @ ..] = text {
         if *first == key && *second == b'=' {
@@ -211,6 +243,13 @@ unsafe fn load(table: &mut Table) {
                 let mode = number(field(rest, b'M'));
                 slot.level = if level <= 59 { level } else { KEEP };
                 slot.mode = if mode <= MODE_PAUSE { mode } else { KEEP };
+                // 0.6 fields; tables of the 0.3-0.5 lack them (left as they are).
+                let fade_in = number16(field(rest, b'I'));
+                let fade_out = number16(field(rest, b'O'));
+                let send = number(field(rest, b'E'));
+                slot.fade_in = if (fade_in as u32) <= MAX_FADE_MS { fade_in } else { KEEP16 };
+                slot.fade_out = if (fade_out as u32) <= MAX_FADE_MS { fade_out } else { KEEP16 };
+                slot.send = if send <= 100 { send } else { KEEP };
             }
             _ => {}
         }
@@ -223,6 +262,18 @@ fn put(out: &mut core::slice::IterMut<'_, u8>, bytes: &[u8]) {
             *slot = b;
         }
     }
+}
+
+fn digits<const N: usize>(v: u32, keep: bool) -> [u8; N] {
+    let mut out = [b'-'; N];
+    if !keep {
+        let mut v = v;
+        for b in out.iter_mut().rev() {
+            *b = b'0' + (v % 10) as u8;
+            v /= 10;
+        }
+    }
+    out
 }
 
 fn two_digits(v: u8) -> [u8; 2] {
@@ -261,6 +312,9 @@ unsafe fn store(table: &mut Table) -> bool {
         for (pad, slot) in pads.iter().enumerate() {
             let level = two_digits(slot.level);
             let mode = if slot.mode == KEEP { b'-' } else { b'0' + slot.mode };
+            let fade_in: [u8; 4] = digits(slot.fade_in as u32, slot.fade_in == KEEP16);
+            let fade_out: [u8; 4] = digits(slot.fade_out as u32, slot.fade_out == KEEP16);
+            let send: [u8; 3] = digits(slot.send as u32, slot.send == KEEP);
             let line: [u8; PARAM_LEN] = [
                 b'A' + scene as u8,
                 b'1' + pad as u8,
@@ -273,6 +327,26 @@ unsafe fn store(table: &mut Table) -> bool {
                 b'M',
                 b'=',
                 mode,
+                b' ',
+                b'I',
+                b'=',
+                fade_in[0],
+                fade_in[1],
+                fade_in[2],
+                fade_in[3],
+                b' ',
+                b'O',
+                b'=',
+                fade_out[0],
+                fade_out[1],
+                fade_out[2],
+                fade_out[3],
+                b' ',
+                b'E',
+                b'=',
+                send[0],
+                send[1],
+                send[2],
                 b'\r',
                 b'\n',
             ];
@@ -423,6 +497,13 @@ pub(crate) unsafe fn switch(scene: usize, change: u32) {
             }
             unsafe { apply_mode(pad, if pause { 0 } else { slot.mode }) };
         }
+        // After the fade out of the old scene: its own fades are used for it.
+        recall_pad_params(
+            pad,
+            (slot.fade_in != KEEP16).then_some(slot.fade_in as u32),
+            (slot.fade_out != KEEP16).then_some(slot.fade_out as u32),
+            (slot.send != KEEP).then_some(slot.send as u32),
+        );
         if changing & (1 << pad) != 0 && unsafe { apply_file(slot, pad) } {
             queued |= 1 << pad;
         }
@@ -451,6 +532,9 @@ pub(crate) unsafe fn remember(scene: usize) {
         let Some(slot) = slot(table, scene, pad) else { continue };
         slot.level = if level <= 59 { level } else { KEEP };
         slot.mode = if mode <= MODE_PAUSE { mode } else { KEEP };
+        slot.fade_in = fade_in_ms(pad).min(MAX_FADE_MS) as u16;
+        slot.fade_out = fade_out_ms(pad).min(MAX_FADE_MS) as u16;
+        slot.send = send_percent(pad).min(100) as u8;
         if name.len() > NAME_LEN {
             slot.name[0] = UNTOUCHED;
             continue;

@@ -5,7 +5,11 @@
 //!   SCENE to save the scene stores them; recalling the scene puts them back.
 //! - Changing scene can stop the pads at once, fade them out, or fade them
 //!   out and start the new sample with a fade in ("sfuma e riparti").
-//! - Fade in and fade out on the pads, set from the Sound Pad menu.
+//! - Fade in and fade out on the pads, set from Sound Pad > "Fade e mandata
+//!   pad" for all pads or (0.6) for the pad chosen with "Per il pad N",
+//!   and saved with each scene.
+//! - EFX send for each pad (0.6), saved with each scene: the pad goes into the
+//!   effect selected on the mixer, as the channels do.
 //! - "Pausa" mode: press starts, a short press pauses and resumes from the
 //!   same point (with the fades), a long press stops; no repeat at the end.
 //!
@@ -31,6 +35,14 @@ config_keys! {
     FADE_OUT_MS: u32 = { id: 3, schema: 1, default: 0 };
     SCENE_CHANGE: u32 = { id: 4, schema: 1, default: 0 };
     PAUSE_MASK: u32 = { id: 5, schema: 1, default: 0 };
+    // 0.6: per pad, fade in and out in tens of ms ((in << 16) | out);
+    // all ones = the fades of all pads (FADE_IN_MS / FADE_OUT_MS).
+    PAD_FADES_1: u32 = { id: 6, schema: 1, default: 0xffff_ffff };
+    PAD_FADES_2: u32 = { id: 7, schema: 1, default: 0xffff_ffff };
+    PAD_FADES_3: u32 = { id: 8, schema: 1, default: 0xffff_ffff };
+    PAD_FADES_4: u32 = { id: 9, schema: 1, default: 0xffff_ffff };
+    // 0.6: EFX send of pads 1-4, one byte each (0-100 %), pad 1 lowest.
+    PAD_SENDS: u32 = { id: 10, schema: 1, default: 0 };
 }
 
 menu_items! {
@@ -40,7 +52,12 @@ menu_items! {
     SUBMENU => "Cambio: ferma" => action(change_stop);
     SUBMENU => "Cambio: sfuma" => action(change_fade);
     SUBMENU => "Cambio: sfuma e riparti" => action(change_restart);
-    SOUND_PAD => "Fade pad" => submenu;
+    SOUND_PAD => "Fade e mandata pad" => submenu;
+    SUBMENU => "Per tutti i pad" => action(target_all);
+    SUBMENU => "Per il pad 1" => action(target_1);
+    SUBMENU => "Per il pad 2" => action(target_2);
+    SUBMENU => "Per il pad 3" => action(target_3);
+    SUBMENU => "Per il pad 4" => action(target_4);
     SUBMENU => "Fade in 0" => action(fade_in_0);
     SUBMENU => "Fade in 20 ms" => action(fade_in_20);
     SUBMENU => "Fade in 100 ms" => action(fade_in_100);
@@ -53,6 +70,9 @@ menu_items! {
     SUBMENU => "Fade out 300 ms" => action(fade_out_300);
     SUBMENU => "Fade out 1 s" => action(fade_out_1000);
     SUBMENU => "Fade out 2 s" => action(fade_out_2000);
+    SUBMENU => "Mandata EFX 0 %" => action(send_0);
+    SUBMENU => "Mandata EFX 50 %" => action(send_50);
+    SUBMENU => "Mandata EFX 100 %" => action(send_100);
     SOUND_PAD => "Modo Pausa" => submenu;
     SUBMENU => "Pad 1 Pausa" => action(pause_1_on);
     SUBMENU => "Pad 1 normale" => action(pause_1_off);
@@ -107,6 +127,19 @@ static FADE_IN: AtomicU32 = ZERO;
 static FADE_OUT: AtomicU32 = ZERO;
 #[unsafe(link_section = ".data.pad_per_scena")]
 static PAUSE_PADS: AtomicU32 = ZERO;
+/// 0.6: fades (ms) and EFX send (0-100 %) of each pad, as they are now.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PAD_IN: [AtomicU32; PADS] = [ZERO; PADS];
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PAD_OUT: [AtomicU32; PADS] = [ZERO; PADS];
+#[unsafe(link_section = ".data.pad_per_scena")]
+static PAD_SEND: [AtomicU32; PADS] = [ZERO; PADS];
+/// Menu target of "Fade e mandata pad": 0 = all pads, 1-4 = that pad.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static TARGET: AtomicU32 = ZERO;
+/// Set when the pads of a live block are rendered; the effect stream takes it.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static SEND_READY: AtomicU32 = ZERO;
 #[unsafe(link_section = ".data.pad_per_scena")]
 static CACHED: AtomicU32 = ZERO;
 /// Nonzero while a pad button event, or a pad start, runs the stock code.
@@ -166,9 +199,19 @@ fn set_phase(pad: usize, v: u32) {
     }
 }
 
+pub(crate) fn fade_in_ms(pad: usize) -> u32 {
+    PAD_IN.get(pad).map_or(0, |v| v.load(Relaxed))
+}
+pub(crate) fn fade_out_ms(pad: usize) -> u32 {
+    PAD_OUT.get(pad).map_or(0, |v| v.load(Relaxed))
+}
+pub(crate) fn send_percent(pad: usize) -> u32 {
+    PAD_SEND.get(pad).map_or(0, |v| v.load(Relaxed))
+}
+
 /// Fade the pad out from where its envelope is now.
 fn start_fade_out(pad: usize, then: u32) {
-    let ms = FADE_OUT.load(Relaxed);
+    let ms = fade_out_ms(pad);
     // No fade out set: a short ramp (~1.3 ms) instead of a click.
     let length = if ms == 0 { BLOCK } else { frames(ms) };
     let level = env(pad).max(0.001);
@@ -178,7 +221,7 @@ fn start_fade_out(pad: usize, then: u32) {
 
 /// Bring the pad in from silence (start of a sample).
 fn start_fade_in(pad: usize) {
-    let ms = FADE_IN.load(Relaxed);
+    let ms = fade_in_ms(pad);
     if ms == 0 {
         set_env(pad, 1.0);
         set_step(pad, 0.0);
@@ -192,7 +235,7 @@ fn start_fade_in(pad: usize) {
 
 /// Resume: fade in from the current envelope without moving the position.
 fn start_fade_in_from_here(pad: usize) {
-    let ms = FADE_IN.load(Relaxed);
+    let ms = fade_in_ms(pad);
     let level = env(pad).max(0.0);
     if ms == 0 {
         set_step(pad, ((1.0 - level) / BLOCK).max(0.0));
@@ -260,6 +303,45 @@ unsafe fn pad_extended_block() {
             _ => set_phase(pad, NORMAL),
         }
     }
+    SEND_READY.store(1, Release);
+    hook_continue()
+}
+
+/// Audio task, right before the effect stream copies the mixer's EFX send
+/// bus into the effect: add each pad, at its send, to the bus. Once per live
+/// block (the stream helper is also used by an offline path).
+#[function_entry_hook(dsp_stream_callback)]
+unsafe fn pad_extended_send() {
+    if SEND_READY.swap(0, AcqRel) != 0 {
+        let mut gains = [0.0f32; PADS];
+        let mut any = false;
+        for (pad, gain) in gains.iter_mut().enumerate() {
+            let percent = send_percent(pad);
+            if percent != 0 && state(pad) != 0 {
+                // Mono bus: half of left plus right, so 100 % keeps the level.
+                *gain = percent.min(100) as f32 * 0.005;
+                any = true;
+            }
+        }
+        if any {
+            let planes = dsp_pad_planes.address() as *const f32;
+            let bus = dsp_effect_send_bus.address() as *mut f32;
+            for frame in 0..64 {
+                let mut sum = 0.0f32;
+                for (pad, &gain) in gains.iter().enumerate() {
+                    if gain != 0.0 {
+                        let left = unsafe { planes.add(pad * 128 + frame).read_volatile() };
+                        let right = unsafe { planes.add(pad * 128 + 64 + frame).read_volatile() };
+                        sum += gain * (left + right);
+                    }
+                }
+                unsafe {
+                    let at = bus.add(frame);
+                    at.write_volatile(at.read_volatile() + sum);
+                }
+            }
+        }
+    }
     hook_continue()
 }
 
@@ -276,7 +358,75 @@ fn refresh_cache() {
     if let Ok(v) = PAUSE_MASK.read(&config) {
         PAUSE_PADS.store(v & 0xf, Relaxed);
     }
+    for pad in 0..PADS {
+        let packed = pad_fades_key(pad).read(&config).unwrap_or(u32::MAX);
+        let (fade_in, fade_out) = if packed == u32::MAX {
+            (FADE_IN.load(Relaxed), FADE_OUT.load(Relaxed))
+        } else {
+            (((packed >> 16) * 10).min(5000), ((packed & 0xffff) * 10).min(5000))
+        };
+        PAD_IN[pad].store(fade_in, Relaxed);
+        PAD_OUT[pad].store(fade_out, Relaxed);
+    }
+    if let Ok(v) = PAD_SENDS.read(&config) {
+        for pad in 0..PADS {
+            PAD_SEND[pad].store(((v >> (8 * pad)) & 0xff).min(100), Relaxed);
+        }
+    }
     CACHED.store(1, Release);
+}
+
+fn pad_fades_key(pad: usize) -> crate::rust::config::Preference<u32> {
+    match pad {
+        0 => PAD_FADES_1,
+        1 => PAD_FADES_2,
+        2 => PAD_FADES_3,
+        _ => PAD_FADES_4,
+    }
+}
+
+fn packed_fades(pad: usize) -> u32 {
+    ((fade_in_ms(pad) / 10) << 16) | (fade_out_ms(pad) / 10)
+}
+
+fn packed_sends() -> u32 {
+    (0..PADS).fold(0, |acc, pad| acc | (send_percent(pad).min(100) << (8 * pad)))
+}
+
+/// Recall of a scene (scene worker): the pad's fades and send, not saved as
+/// the pad's own preference. `None` leaves the value as it is.
+pub(crate) fn recall_pad_params(pad: usize, fade_in: Option<u32>, fade_out: Option<u32>, send: Option<u32>) {
+    if pad >= PADS {
+        return;
+    }
+    ensure_cache();
+    if let Some(v) = fade_in {
+        PAD_IN[pad].store(v.min(5000), Relaxed);
+    }
+    if let Some(v) = fade_out {
+        PAD_OUT[pad].store(v.min(5000), Relaxed);
+    }
+    if let Some(v) = send {
+        PAD_SEND[pad].store(v.min(100), Relaxed);
+    }
+}
+
+fn save_pad_fade(pad: usize, fade_in: Option<u32>, fade_out: Option<u32>) -> u32 {
+    recall_pad_params(pad, fade_in, fade_out, None);
+    let result = unsafe { Config::connect() }.and_then(|config| {
+        pad_fades_key(pad).stage(&config, packed_fades(pad))?;
+        config.request_save()
+    });
+    notify(result.is_ok())
+}
+
+fn save_pad_send(pad: usize, percent: u32) -> u32 {
+    recall_pad_params(pad, None, None, Some(percent));
+    let result = unsafe { Config::connect() }.and_then(|config| {
+        PAD_SENDS.stage(&config, packed_sends())?;
+        config.request_save()
+    });
+    notify(result.is_ok())
 }
 
 fn ensure_cache() {
@@ -302,9 +452,13 @@ fn notify(ok: bool) -> u32 {
     0
 }
 
+/// "Fade tutti i pad": the value for every pad (per-pad fades start over).
 fn save_fade_in(v: u32) -> u32 {
     let result = unsafe { Config::connect() }.and_then(|config| {
         FADE_IN_MS.stage(&config, v)?;
+        for pad in 0..PADS {
+            pad_fades_key(pad).reset(&config)?;
+        }
         config.request_save()
     });
     refresh_cache();
@@ -314,10 +468,42 @@ fn save_fade_in(v: u32) -> u32 {
 fn save_fade_out(v: u32) -> u32 {
     let result = unsafe { Config::connect() }.and_then(|config| {
         FADE_OUT_MS.stage(&config, v)?;
+        for pad in 0..PADS {
+            pad_fades_key(pad).reset(&config)?;
+        }
         config.request_save()
     });
     refresh_cache();
     notify(result.is_ok())
+}
+
+fn set_target(target: u32) -> u32 {
+    TARGET.store(target, Relaxed);
+    notify(true)
+}
+
+/// Fade values from the menu: for all pads, or for the pad chosen above.
+fn menu_fade(fade_in: Option<u32>, fade_out: Option<u32>) -> u32 {
+    match TARGET.load(Relaxed) {
+        pad @ 1..=4 => save_pad_fade(pad as usize - 1, fade_in, fade_out),
+        _ => match (fade_in, fade_out) {
+            (Some(v), _) => save_fade_in(v),
+            (_, Some(v)) => save_fade_out(v),
+            _ => notify(false),
+        },
+    }
+}
+
+fn menu_send(percent: u32) -> u32 {
+    match TARGET.load(Relaxed) {
+        pad @ 1..=4 => save_pad_send(pad as usize - 1, percent),
+        _ => {
+            for pad in 0..PADS {
+                recall_pad_params(pad, None, None, Some(percent));
+            }
+            save_pad_send(0, percent)
+        }
+    }
 }
 
 fn save_change(v: u32) -> u32 {
@@ -369,18 +555,26 @@ actions! {
     change_stop => save_change(CHANGE_STOP);
     change_fade => save_change(CHANGE_FADE);
     change_restart => save_change(CHANGE_RESTART);
-    fade_in_0 => save_fade_in(0);
-    fade_in_20 => save_fade_in(20);
-    fade_in_100 => save_fade_in(100);
-    fade_in_300 => save_fade_in(300);
-    fade_in_1000 => save_fade_in(1000);
-    fade_in_2000 => save_fade_in(2000);
-    fade_out_0 => save_fade_out(0);
-    fade_out_20 => save_fade_out(20);
-    fade_out_100 => save_fade_out(100);
-    fade_out_300 => save_fade_out(300);
-    fade_out_1000 => save_fade_out(1000);
-    fade_out_2000 => save_fade_out(2000);
+    fade_in_0 => menu_fade(Some(0), None);
+    fade_in_20 => menu_fade(Some(20), None);
+    fade_in_100 => menu_fade(Some(100), None);
+    fade_in_300 => menu_fade(Some(300), None);
+    fade_in_1000 => menu_fade(Some(1000), None);
+    fade_in_2000 => menu_fade(Some(2000), None);
+    fade_out_0 => menu_fade(None, Some(0));
+    fade_out_20 => menu_fade(None, Some(20));
+    fade_out_100 => menu_fade(None, Some(100));
+    fade_out_300 => menu_fade(None, Some(300));
+    fade_out_1000 => menu_fade(None, Some(1000));
+    fade_out_2000 => menu_fade(None, Some(2000));
+    target_all => set_target(0);
+    target_1 => set_target(1);
+    target_2 => set_target(2);
+    target_3 => set_target(3);
+    target_4 => set_target(4);
+    send_0 => menu_send(0);
+    send_50 => menu_send(50);
+    send_100 => menu_send(100);
     pause_1_on => notify(set_pause(0, true));
     pause_1_off => notify(set_pause(0, false));
     pause_2_on => notify(set_pause(1, true));
@@ -419,7 +613,7 @@ unsafe fn pad_extended_halt(pad: u32) {
         let current = phase(index);
         let deferred = IN_EVENT.load(Acquire) != 0
             && IN_PLAY.load(Acquire) == 0
-            && FADE_OUT.load(Relaxed) != 0
+            && fade_out_ms(index) != 0
             && state(index) != 0
             && current != PAUSED;
         if deferred {
@@ -564,7 +758,8 @@ pub(crate) unsafe fn fade_out_and_wait(mask: u32) {
             start_fade_out(pad, FADING_TO_STOP);
         }
     }
-    let limit = FADE_OUT.load(Relaxed) + 300;
+    let longest = (0..PADS).filter(|pad| mask & (1 << pad) != 0).map(fade_out_ms).max().unwrap_or(0);
+    let limit = longest + 300;
     let mut waited = 0;
     while waited < limit {
         if (0..PADS).all(|pad| mask & (1 << pad) == 0 || state(pad) == 0) {

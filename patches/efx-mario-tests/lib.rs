@@ -9,6 +9,8 @@ pub mod nebbia;
 pub mod scia;
 #[path = "../efx-orbital/l6max/src/orbital.rs"]
 pub mod orbital;
+#[path = "../efx-banco/l6max/src/orbscia.rs"]
+pub mod orbscia;
 
 /// Workspace available to an effect: 0xBB800 bytes minus the router's 0x100.
 pub const WORKSPACE: usize = 0x000b_b800 - 0x100;
@@ -300,5 +302,90 @@ mod scia_tests {
                 assert!(energy > 1.0, "mode {mode} silent");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod orbscia_tests {
+    use super::*;
+
+    #[test]
+    fn orbscia_fits_and_stays_bounded() {
+        let size = std::mem::size_of::<orbscia::OrbScia>();
+        println!("orbscia {size} bytes (workspace {WORKSPACE})");
+        assert!(size <= WORKSPACE);
+        let mut seed = 11u32;
+        for mode in 0..orbital::M_NUM {
+            for space in [0.0f32, 0.3, 0.75, 1.0] {
+                let mut o = zeroed::<orbscia::OrbScia>();
+                o.init(scia::Parameters::default());
+                o.orbital.set_mode(mode);
+                o.resonance = 1.0;
+                o.apply_resonance();
+                o.space = space;
+                o.apply_space();
+                let mut energy = 0.0f32;
+                for i in 0..48000 {
+                    let x = if i < 24000 { noise(&mut seed) * 0.5 } else { 0.0 };
+                    let (l, r) = o.process_sample(x, -x);
+                    assert!(l.is_finite() && r.is_finite() && l.abs() < 6.0 && r.abs() < 6.0, "mode {mode} space {space}");
+                    energy += l * l + r * r;
+                }
+                assert!(energy > 1.0, "mode {mode} silent");
+            }
+        }
+    }
+
+    #[test]
+    fn orbscia_space_zero_is_orbital_alone() {
+        // SPAZIO 0: no echoes or reverb after the input stops (beyond ORBITAL's own lines).
+        let mut o = zeroed::<orbscia::OrbScia>();
+        o.init(scia::Parameters::default());
+        o.space = 0.0;
+        o.apply_space();
+        let mut seed = 3u32;
+        let mut tail = 0.0f32;
+        for i in 0..96000 {
+            let x = if i < 24000 { noise(&mut seed) * 0.5 } else { 0.0 };
+            let (l, r) = o.process_sample(x, x);
+            if i > 72000 { tail += l * l + r * r; }
+        }
+        assert!(tail < 1e-3, "tail {tail}");
+        // SPAZIO 1: the reverb keeps ringing.
+        let mut o = zeroed::<orbscia::OrbScia>();
+        o.init(scia::Parameters::default());
+        o.space = 1.0;
+        o.apply_space();
+        let mut tail = 0.0f32;
+        for i in 0..96000 {
+            let x = if i < 24000 { noise(&mut seed) * 0.5 } else { 0.0 };
+            let (l, r) = o.process_sample(x, x);
+            if i > 36000 && i < 48000 { tail += l * l + r * r; }
+        }
+        assert!(tail > 1e-2, "tail {tail}");
+    }
+
+    #[test]
+    fn cost_scia_orbital_orbscia() {
+        let frames = 48000 * 5;
+        let mut seed = 9u32;
+        let mut sc = zeroed::<scia::Scia>();
+        sc.init(scia::Parameters::default());
+        let t0 = std::time::Instant::now();
+        let mut acc = 0.0;
+        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += sc.process_sample(x, x).0; }
+        let a = t0.elapsed().as_nanos() as f64 / frames as f64;
+        let mut or = zeroed::<orbital::Orbital>();
+        or.init();
+        or.set_mode(orbital::M_XPHASER);
+        let t0 = std::time::Instant::now();
+        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += or.process_sample(x, x).0; }
+        let b = t0.elapsed().as_nanos() as f64 / frames as f64;
+        let mut os = zeroed::<orbscia::OrbScia>();
+        os.init(scia::Parameters::default());
+        let t0 = std::time::Instant::now();
+        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += os.process_sample(x, x).0; }
+        let c = t0.elapsed().as_nanos() as f64 / frames as f64;
+        println!("host ns/frame: scia {a:.1}, orbital {b:.1}, orbital+scia {c:.1} ({acc})");
     }
 }

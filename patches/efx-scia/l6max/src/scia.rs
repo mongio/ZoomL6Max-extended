@@ -159,6 +159,13 @@ const _: () = assert!(((AP1_R + EXCURSION) * RATE_SCALE * MAX_SIZE) as usize + 6
 const _: () = assert!((IN_DIFF[2] * RATE_SCALE) as usize + 4 < 1024);
 const _: () = assert!((IN_DIFF[0] * RATE_SCALE) as usize + 4 < 512);
 
+/// One smoothing step towards `target`, landing on it when close.
+#[inline(always)]
+fn glide(current: f32, target: f32, k: f32) -> f32 {
+    let d = target - current;
+    if d > -1e-6 && d < 1e-6 { target } else { current + d * k }
+}
+
 #[inline(always)]
 fn to_i16(x: f32) -> i16 {
     let v = clamp(x, -1.0, 1.0) * I16_SCALE;
@@ -203,11 +210,12 @@ impl Scia {
         let right = audio_input(right);
         let p = self.current;
 
-        // Smoothing.
-        self.delay_len += (Self::delay_samples(p.time_ms) - self.delay_len) * 0.0002;
-        self.feedback += (clamp(p.feedback, 0.0, 1.0) - self.feedback) * 0.001;
-        self.mix += (clamp(p.mix, 0.0, 1.0) - self.mix) * 0.001;
-        self.size += (clamp(p.size, MIN_SIZE, MAX_SIZE) - self.size) * 0.0002;
+        // Smoothing (it lands on the target, so a knob at 0 never leaves
+        // denormal values behind: on the computer they tripled the cost).
+        self.delay_len = glide(self.delay_len, Self::delay_samples(p.time_ms), 0.0002);
+        self.feedback = glide(self.feedback, clamp(p.feedback, 0.0, 1.0), 0.001);
+        self.mix = glide(self.mix, clamp(p.mix, 0.0, 1.0), 0.001);
+        self.size = glide(self.size, clamp(p.size, MIN_SIZE, MAX_SIZE), 0.0002);
 
         // ---- Delay ----
         let echo_l = Self::dl_read(&self.dl_l, self.dl_write, self.delay_len);

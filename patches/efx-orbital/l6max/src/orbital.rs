@@ -7,7 +7,8 @@
 //! XJET. Stesse formule e stesse approssimazioni del C (seno di 9° grado,
 //! 2^x polinomiale), stesso controllo ogni 32 campioni.
 //!
-//! Differenze dovute alla L6max:
+//! Differenze dovute alla L6max (e una piccolissima: la levigatura dei
+//! parametri si ferma sul valore quando manca meno di 1e-6):
 //! - è un effetto di mandata: esce solo il segnale trattato (MIX fisso al
 //!   100%), il diretto resta sul canale;
 //! - 8 encoder invece di 10 parametri: MIX non serve e Q resta al valore di
@@ -182,7 +183,10 @@ impl Orbital {
         let mode = self.mode;
         let dop = mode == M_DOPPLER || mode == M_ROTARY;
         for i in 0..P_NUM {
-            self.sm[i] += (self.p[i] - self.sm[i]) * 0.002;
+            // Lands on the value: no denormals left behind with a knob at 0
+            // (the only difference from the C, below 1e-6).
+            let d = self.p[i] - self.sm[i];
+            self.sm[i] = if d > -1e-6 && d < 1e-6 { self.p[i] } else { self.sm[i] + d * 0.002 };
         }
         let s = self.sm;
         let (speed, width, amount, motion, mix, depth) =

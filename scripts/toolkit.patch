@@ -1,3 +1,23 @@
+diff --git a/patches/api/firmware/l6max/dsp.rs b/patches/api/firmware/l6max/dsp.rs
+index 1de76621..410d4778 100644
+--- a/patches/api/firmware/l6max/dsp.rs
++++ b/patches/api/firmware/l6max/dsp.rs
+@@ -52,6 +52,15 @@ firmware_variables! {
+     /// Fixed shared DSP state region cleared and reused by the stock effect selector.
+     /// Use `.address()` to access it in place; reading this variable would copy 768 KB.
+     pub mut dsp_effect_workspace: [u8; DSP_EFFECT_WORKSPACE_BYTES], at 0x80d0_0000;
++    /// L6max Extended: per-pad stereo planes written by the sound-pad renderer
++    /// (0x202219e8 in OCRAM) every block, after the pad envelope and before the
++    /// pad level: pad `p` left at `p * 128`, right at `p * 128 + 64`, 64 frames
++    /// each. Use `.address()` to read them in place.
++    pub dsp_pad_planes: [f32; 512], at 0x2001_0810;
++    /// L6max Extended: mono EFX send bus of the live mixer, 64 frames. The live
++    /// mixer clears and accumulates it every block; the effect stream copies it
++    /// into both channels of the effect buffer right after `dsp_stream_callback`.
++    pub mut dsp_effect_send_bus: [f32; 64], at 0x2001_0210;
+     /// The EQ coefficients the audio task applies between blocks, three `f32`;
+     /// the identity filter at neutral.
+     pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
 index 71af928f..b4716ff3 100644
 --- a/patches/api/firmware/l6max/hooks.rs

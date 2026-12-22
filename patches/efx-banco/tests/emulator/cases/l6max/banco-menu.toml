@@ -1,6 +1,6 @@
 # Banco Spring: SCIA di partenza, poi ORBITAL e lo Spring originale scelti dal
 # menu mentre lo slot Spring è acceso (processore 2 per gli effetti nuovi, 0 per
-# lo Spring originale), poi di nuovo ORBITAL. Nel primo avvio la mandata del
+# lo Spring originale), poi di nuovo ORBITAL e infine ORBITAL + SCIA (0.6). Nel primo avvio la mandata del
 # canale resta a zero, quindi dopo il menu si controlla solo il processore.
 version = 1
 models = ["l6max"]
@@ -205,6 +205,58 @@ guest_ms = 1500
 [[step]]
 action = "checkpoint"
 name = "di-nuovo-orbital"
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 2
+expected_processor_type = 2
+require_output = false
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 2
+
+[[step]]
+action = "expect-effect-processor"
+value = 2
+
+[[step]]
+action = "effect-state-end"
+
+# Il menu resta aperto su Effetto Spring; il primo tasto chiude l'avviso
+# "fatto" (select-menu-item parte dalla riga in cui si trova).
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "press"
+control = "recorder.down"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Effetto Spring"]
+title = "ORBITAL + SCIA"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "checkpoint"
+name = "orbital-piu-scia"
 
 [[step]]
 action = "wait-effect-slot"

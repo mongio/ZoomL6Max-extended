@@ -43,7 +43,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Fade pad"
+title = "Fade e mandata pad"
 
 [[step]]
 action = "press"
@@ -55,7 +55,7 @@ action = "expect-display-after-press"
 [[step]]
 action = "select-menu-item"
 menu = "main"
-path = ["Sound Pad", "Fade pad"]
+path = ["Sound Pad", "Fade e mandata pad"]
 title = "Fade in 300 ms"
 
 [[step]]
@@ -109,7 +109,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Fade pad"
+title = "Fade e mandata pad"
 
 [[step]]
 action = "press"
@@ -121,7 +121,7 @@ action = "expect-display-after-press"
 [[step]]
 action = "select-menu-item"
 menu = "main"
-path = ["Sound Pad", "Fade pad"]
+path = ["Sound Pad", "Fade e mandata pad"]
 title = "Fade out 300 ms"
 
 [[step]]
