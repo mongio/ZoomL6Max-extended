@@ -8,7 +8,7 @@ Stato al 22/12/2026, dopo la 0.4 (il mixer mostra 1.14). Le cose fatte sono nel 
 - **Crossfade vero** al cambio scena (vecchio e nuovo campione insieme): c'è un solo flusso
   per pad. Strade: leggere il vecchio file durante il fade, oppure usare il flusso di un pad fermo.
 - **Clic lungo** del modo Pausa: oggi conta al rilascio; si può far spegnere il pad mentre lo tieni ancora premuto.
-- **"Sfuma e riparti" sequenziale** (da pensare): al cambio scena i pad che cambiano ripartono tutti insieme (come nella 0.4) oppure uno alla volta, forse con i fade in/out regolabili.
+- **Pad "uno alla volta" per scena** (da pensare): opzione della singola scena. *Tutti insieme* come oggi, oppure *uno a turno*: premendo un pad, quello che suona sfuma ed entra il nuovo (fade regolabili). Al cambio scena ripartono con i campioni nuovi i pad che erano in play.
 - **Revisione dei modi dei pad**: avvio, retrigger, loop, spegnimento. Mario deve ancora studiarla.
 
 ## Effetti
