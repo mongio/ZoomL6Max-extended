@@ -1,0 +1,32 @@
+[[effects]]
+controls = ["encoder-parameters", "variants"]
+id = "banco"
+tap_action = "toggle-editor"
+title = "BANCO SPRING"
+
+[package]
+author = "mongio"
+category = "effects"
+description = "Spring slot bank: SCIA, ORBITAL or the stock Spring, chosen from Mixer > Effetto Spring and saved with each scene."
+emulator_gui = false
+emulator_order = 90
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "efx-banco"
+order = 90
+readme = "README.md"
+sd_card_models = []
+summary = "SCIA, ORBITAL or stock Spring in the Spring slot."
+title = "Banco Spring"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 90
+website_sd_models = []
+
+[[package.requires]]
+name = "knob-dialog"
+version = "1.0.0"

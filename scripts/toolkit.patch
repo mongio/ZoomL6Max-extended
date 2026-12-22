@@ -1,5 +1,5 @@
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928..b4716ff 100644
+index 71af928f..b4716ff3 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
 @@ -249,4 +249,34 @@ define_function_hooks! {
@@ -38,7 +38,7 @@ index 71af928..b4716ff 100644
 +    };
  }
 diff --git a/patches/api/firmware/l6max/rec.rs b/patches/api/firmware/l6max/rec.rs
-index 447bc5a..2ee78e8 100644
+index 447bc5a5..2ee78e89 100644
 --- a/patches/api/firmware/l6max/rec.rs
 +++ b/patches/api/firmware/l6max/rec.rs
 @@ -93,6 +93,53 @@ firmware_functions! {
@@ -96,7 +96,7 @@ index 447bc5a..2ee78e8 100644
  
  firmware_symbols! {
 diff --git a/patches/api/firmware/l6max/sys.rs b/patches/api/firmware/l6max/sys.rs
-index ddfc5fa..cef5fdd 100644
+index ddfc5fa3..cef5fddb 100644
 --- a/patches/api/firmware/l6max/sys.rs
 +++ b/patches/api/firmware/l6max/sys.rs
 @@ -24,6 +24,13 @@ firmware_variables! {
@@ -113,11 +113,80 @@ index ddfc5fa..cef5fdd 100644
  }
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+diff --git a/patches/efx-loader/l6max/src/controls.rs b/patches/efx-loader/l6max/src/controls.rs
+index f40eaaf0..5f26ef80 100644
+--- a/patches/efx-loader/l6max/src/controls.rs
++++ b/patches/efx-loader/l6max/src/controls.rs
+@@ -32,6 +32,9 @@ pub enum Kind {
+         ring_min: f32,
+         ring_max: f32,
+     },
++    /// L6max Extended: one of `names`, stored as its index (0.0, 1.0, ...),
++    /// stepped one name per detent.
++    Choice { names: &'static [&'static [u8]] },
+     /// Turning right sets it, turning left clears it.
+     Toggle {
+         on: &'static [u8],
+@@ -119,6 +122,10 @@ impl Effect {
+             Kind::Toggle { on, off } => {
+                 show_external_text(parameter.title, if applied != 0.0 { on } else { off })
+             }
++            Kind::Choice { names } => {
++                let at = choice_index(applied, names.len());
++                show_external_text(parameter.title, names[at]);
++            }
+         }
+         unsafe { self.ring_position(state, index) }
+     }
+@@ -141,6 +148,11 @@ impl Effect {
+                     0.0
+                 }
+             }
++            Kind::Choice { names } => {
++                let current = unsafe { (self.value)(state, index) };
++                let step = if delta > 0 { 1.0 } else { -1.0 };
++                clamp(choice_index(current, names.len()) as f32 + step, 0.0, (names.len() - 1) as f32)
++            }
+         }
+     }
+ 
+@@ -158,6 +170,10 @@ impl Effect {
+                 Some(ring_q16(shown, ring_min, ring_max))
+             }
+             Kind::Toggle { .. } => Some(if value != 0.0 { 44 << 16 } else { 0 }),
++            Kind::Choice { names } => {
++                let last = (names.len().max(2) - 1) as f32;
++                Some(ring_q16(choice_index(value, names.len()) as f32, 0.0, last))
++            }
+         }
+     }
+ }
+@@ -167,6 +183,11 @@ fn show_external_text(title: &[u8], value: &[u8]) {
+     let _ = crate::knob_dialog::show_external_text(title, value);
+ }
+ 
++fn choice_index(value: f32, count: usize) -> usize {
++    let index = if value > 0.0 { (value + 0.5) as usize } else { 0 };
++    index.min(count.saturating_sub(1))
++}
++
+ fn ring_q16(value: f32, min: f32, max: f32) -> u32 {
+     (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
+ }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf28..c7462de 100644
+index fd9cf285..bb7a2f18 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
-@@ -53,6 +53,11 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
+@@ -5,6 +5,8 @@ use crate::effect_replacement_config;
+ pub mod math;
+ #[path = "controls.rs"]
+ pub mod controls;
++#[path = "variants.rs"]
++pub mod variants;
+ 
+ use core::sync::atomic::{AtomicU32, Ordering};
+ 
+@@ -53,6 +55,21 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
  pub static DUAL_EFFECT_CALLBACK_GATE: AtomicU32 = AtomicU32::new(CALLBACK_CLOSED);
  #[unsafe(no_mangle)]
  pub static DUAL_EFFECT_SELECTION_PENDING: AtomicU32 = AtomicU32::new(1);
@@ -126,10 +195,83 @@ index fd9cf28..c7462de 100644
 +/// refresh clears the workspace and the effect restarts from silence, losing
 +/// delay lines and reverb tails.
 +pub static DUAL_EFFECT_KEEP_STATE: AtomicU32 = AtomicU32::new(0);
++/// L6max Extended: nonzero once a replacement has written its state into the
++/// shared workspace. Stock Delay and Echo do not clear their lines when
++/// selected, and a replacement's 16-bit data read as floats holds NaNs that
++/// silence them for good, so the state is scrubbed before a stock effect
++/// takes the workspace.
++pub static DUAL_EFFECT_WORKSPACE_DIRTY: AtomicU32 = AtomicU32::new(0);
++#[unsafe(no_mangle)]
++pub static DUAL_EFFECT_STOCK_FORWARDS: AtomicU32 = AtomicU32::new(0);
++#[unsafe(no_mangle)]
++pub static DUAL_EFFECT_SCRUBS: AtomicU32 = AtomicU32::new(0);
  #[unsafe(no_mangle)]
  pub static DUAL_EFFECT_PROCESSOR_TYPE: AtomicU32 = AtomicU32::new(0);
  /// The effect ID running in the selected slot, as a pointer and byte length,
-@@ -180,7 +185,9 @@ unsafe fn set_parameter_edit_mode(slot: u32, enabled: bool) {
+@@ -104,23 +121,52 @@ const EFX_PARAMETER_MODE: u32 = 6;
+ const PARAMETER_RING_PATTERN: u32 = 0;
+ 
+ fn replacement_for(slot: u32) -> Option<&'static str> {
++    if variants::stock_selected(slot) {
++        return None;
++    }
+     effect_replacement_config::effect_for_stock_slot(slot)
+ }
+ 
++/// The encoder controls of the effect running in `slot`, following the
++/// selected variant when the slot has several.
++fn slot_controls(slot: u32) -> Option<&'static controls::Effect> {
++    variants::controls(slot).or_else(|| effect_replacement_config::controls(slot))
++}
++
++/// Zero the state a replacement left in the workspace before a stock effect
++/// (or the stock variant of a slot) takes it over. Task context only.
++fn scrub_before_stock(effect_type: u32) {
++    if replacement_for(effect_type).is_some()
++        || DUAL_EFFECT_WORKSPACE_DIRTY.load(Ordering::Acquire) == 0
++    {
++        return;
++    }
++    close_and_drain();
++    unsafe {
++        core::ptr::write_bytes(
++            EFFECT_STATE as *mut u8,
++            0,
++            effect_replacement_config::MAX_EFFECT_STATE_BYTES,
++        )
++    };
++    DUAL_EFFECT_WORKSPACE_DIRTY.store(0, Ordering::Release);
++    DUAL_EFFECT_SCRUBS.fetch_add(1, Ordering::Relaxed);
++}
++
+ fn ring_pattern_row(position_q16: u32) -> u32 {
+     (position_q16.saturating_add(0x8000) >> 16).min(44)
+ }
+ 
+ /// The number of encoder parameters the effect in `slot` exposes.
+ fn parameter_count(slot: u32) -> usize {
+-    effect_replacement_config::controls(slot).map_or(0, |controls| controls.parameters.len())
++    slot_controls(slot).map_or(0, |controls| controls.parameters.len())
+ }
+ 
+ fn refresh_parameter_positions(slot: u32) {
+     let count = parameter_count(slot);
+     for encoder in 0..8 {
+         let position = if encoder < count {
+-            effect_replacement_config::controls(slot)
++            slot_controls(slot)
+                 .and_then(|controls| unsafe {
+                     controls.ring_position(EFFECT_STATE as *mut u8, encoder)
+                 })
+@@ -173,14 +219,16 @@ unsafe fn set_tap_edit_indicator(enabled: bool) {
+ 
+ unsafe fn set_parameter_edit_mode(slot: u32, enabled: bool) {
+     DUAL_EFFECT_PARAMETER_EDIT_MODE.store(u32::from(enabled), Ordering::Release);
+-    if let Some(controls) = effect_replacement_config::controls(slot) {
++    if let Some(controls) = slot_controls(slot) {
+         controls.show_editor_state(enabled);
+     }
+     if enabled {
          unsafe { set_tap_edit_indicator(true) };
          unsafe { draw_parameter_rings(slot) };
      } else {
@@ -139,7 +281,7 @@ index fd9cf28..c7462de 100644
          unsafe { restore_stock_parameter_rings() };
          unsafe { set_tap_edit_indicator(false) };
      }
-@@ -218,10 +225,23 @@ fn initialize_effect(slot: u32) -> bool {
+@@ -218,11 +266,25 @@ fn initialize_effect(slot: u32) -> bool {
      unsafe { effect_replacement_config::initialize(slot, EFFECT_STATE as *mut u8) }
  }
  
@@ -161,12 +303,15 @@ index fd9cf28..c7462de 100644
 +        return;
 +    }
      if initialize_effect(slot) {
++        DUAL_EFFECT_WORKSPACE_DIRTY.store(1, Ordering::Release);
          let id = replacement_for(slot).unwrap_or("");
          DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
-@@ -289,6 +309,10 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+         DUAL_EFFECT_ACTIVE_EFFECT_LEN.store(id.len() as u32, Ordering::Relaxed);
+@@ -289,6 +351,11 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
  #[function_entry_hook(dsp_effect_workspace_clear)]
  pub unsafe fn effect_replacements_workspace_clear() {
      EFFECT_WORKSPACE_CLEAR_HITS.fetch_add(1, Ordering::Relaxed);
++    variants::prepare_all();
 +    // Closing the editor refreshes the same replacement: keep its workspace.
 +    if keeping_state(unsafe { mixer_get_efx_type(0) }) {
 +        return hook_done();
@@ -174,9 +319,151 @@ index fd9cf28..c7462de 100644
      close_and_drain();
      unsafe { deactivate_editor_for_effect_change() };
      DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
+@@ -309,7 +376,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+     if bus != 0 {
+         return hook_continue(bus, effect_type);
+     }
++    variants::prepare_all();
+     close_and_drain();
++    scrub_before_stock(effect_type);
+     if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
+         unsafe { deactivate_editor_for_effect_change() };
+     }
+@@ -320,6 +389,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+ 
+ #[function_entry_hook(mixer_apply_effect_type)]
+ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
++    variants::prepare_all();
++    scrub_before_stock(effect_type);
+     if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
+         unsafe { deactivate_editor_for_effect_change() };
+     }
+@@ -364,7 +435,7 @@ pub unsafe fn effect_replacements_encoder_event(
+         DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
+     } else if preview_gate {
+         let ring = (channel & 0x7) as usize;
+-        if let Some(position) = effect_replacement_config::controls(slot).and_then(|controls| unsafe {
++        if let Some(position) = slot_controls(slot).and_then(|controls| unsafe {
+             controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
+         }) {
+             PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
+@@ -458,11 +529,15 @@ pub unsafe fn effect_replacements_stream_entry() {
+     DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
+     let continuation = hook_continue();
+     let slot = unsafe { mixer_get_efx_type(0) };
++    // L6max Extended: always remember the last callback stock installed. A
++    // selection can land here while the mixer still reports the old slot,
++    // leaving this router installed over another stock effect (Delay after
++    // SCIA went silent); the router then hands those blocks back to it.
++    let stock = unsafe { core::ptr::read_volatile(ACTIVE_CALLBACK) };
++    if stock != callback_address() {
++        DUAL_EFFECT_CALLBACK_ORIGINAL.store(stock, Ordering::Release);
++    }
+     if replacement_for(slot).is_some() {
+-        let stock = unsafe { core::ptr::read_volatile(ACTIVE_CALLBACK) };
+-        if stock != callback_address() {
+-            DUAL_EFFECT_CALLBACK_ORIGINAL.store(stock, Ordering::Release);
+-        }
+         if DUAL_EFFECT_SELECTION_PENDING.load(Ordering::Acquire) == 0
+             && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot
+         {
+@@ -487,8 +562,20 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+         SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
+         2
+     } else {
+-        unsafe { mixer_get_efx_type(0) }
++        0
+     };
++    // L6max Extended: a stock effect (Delay, Echo, Hall, or the stock variant
++    // of a slot) runs its own callback.
++    if (slot == 0 || replacement_for(slot).is_none())
++        && original != 0
++        && original != callback_address()
++    {
++        DUAL_EFFECT_STOCK_FORWARDS.fetch_add(1, Ordering::Relaxed);
++        let stock: unsafe extern "C" fn(*mut u8, *mut u8) =
++            unsafe { core::mem::transmute(original as usize) };
++        unsafe { stock(context, descriptor) };
++        return;
++    }
+     if replacement_for(slot).is_none() || !callback_enter() {
+         unsafe { clear_callback_output(descriptor) };
+         return;
+@@ -585,10 +672,26 @@ fn process_control_event(slot: u32) {
+     }
+     let encoder = ((event >> 1) & 0x7) as usize;
+     let delta = ((event >> 8) as u16 as i16) as i32;
+-    if let Some(position) = effect_replacement_config::controls(slot)
++    if let Some(position) = slot_controls(slot)
+         .and_then(|controls| unsafe { controls.edit(EFFECT_STATE as *mut u8, encoder, delta) })
+     {
+         PARAMETER_RING_POSITIONS[encoder].store(position, Ordering::Release);
+         DUAL_EFFECT_EDIT_APPLIED.fetch_add(1, Ordering::Relaxed);
+     }
+ }
++
++/// L6max Extended: the selected variant of `slot` changed (task context).
++/// When the slot is on, close its editor and reselect it, so the new variant
++/// (or the stock effect) starts from a clean workspace.
++pub unsafe fn variant_changed(slot: u32) {
++    if unsafe { mixer_get_efx_type(0) } != slot {
++        return;
++    }
++    unsafe { deactivate_editor_for_effect_change() };
++    // Not a TAP-out refresh: the state must not be kept.
++    DUAL_EFFECT_KEEP_STATE.store(0, Ordering::Release);
++    close_and_drain();
++    DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
++    DUAL_EFFECT_PROCESSOR_TYPE.store(0, Ordering::Release);
++    unsafe { mixer_apply_effect_type_from_mixer(1) };
++}
+diff --git a/patches/efx-loader/l6max/src/variants.rs b/patches/efx-loader/l6max/src/variants.rs
+new file mode 100644
+index 00000000..71fb28d0
+--- /dev/null
++++ b/patches/efx-loader/l6max/src/variants.rs
+@@ -0,0 +1,38 @@
++//! L6max Extended: slots that hold several effects (variants), chosen at run
++//! time. One of them may be the slot's own stock effect.
++//!
++//! The effect package of such a slot exports a `VARIANTS` table (control
++//! `variants` in its package.toml); the router asks it which variant runs,
++//! whose encoder controls to use, and lets it refresh its saved choice from
++//! task context before every effect selection.
++use super::controls::Effect;
++
++pub struct Variants {
++    /// Task context only: refresh the cached selection (reads the settings
++    /// once). Called before every effect selection.
++    pub prepare: unsafe fn(),
++    /// The selected variant is the slot's stock effect. Audio-safe.
++    pub stock: fn() -> bool,
++    /// Encoder controls of the selected variant, when it has them. Audio-safe.
++    pub controls: fn() -> Option<&'static Effect>,
++}
++
++fn get(slot: u32) -> Option<&'static Variants> {
++    crate::effect_replacement_config::variants(slot)
++}
++
++pub fn stock_selected(slot: u32) -> bool {
++    get(slot).is_some_and(|variants| (variants.stock)())
++}
++
++pub fn controls(slot: u32) -> Option<&'static Effect> {
++    get(slot).and_then(|variants| (variants.controls)())
++}
++
++pub fn prepare_all() {
++    for slot in 1..=2 {
++        if let Some(variants) = get(slot) {
++            unsafe { (variants.prepare)() };
++        }
++    }
++}
 diff --git a/tests/emulator/fixtures/cards/pad-pausa.toml b/tests/emulator/fixtures/cards/pad-pausa.toml
 new file mode 100644
-index 0000000..3fcb7b9
+index 00000000..3fcb7b95
 --- /dev/null
 +++ b/tests/emulator/fixtures/cards/pad-pausa.toml
 @@ -0,0 +1,10 @@
@@ -192,7 +479,7 @@ index 0000000..3fcb7b9
 +file = "SOUND_PAD/PAD1/LUNGO.WAV"
 diff --git a/tests/emulator/fixtures/cards/pad-per-scena.toml b/tests/emulator/fixtures/cards/pad-per-scena.toml
 new file mode 100644
-index 0000000..ee045b1
+index 00000000..ee045b1c
 --- /dev/null
 +++ b/tests/emulator/fixtures/cards/pad-per-scena.toml
 @@ -0,0 +1,19 @@
@@ -217,7 +504,7 @@ index 0000000..ee045b1
 +text = "A1=BBB.WAV\r\nB1=AAA.WAV\r\n"
 diff --git a/tests/emulator/fixtures/cards/pad-sfuma.toml b/tests/emulator/fixtures/cards/pad-sfuma.toml
 new file mode 100644
-index 0000000..51048b0
+index 00000000..51048b09
 --- /dev/null
 +++ b/tests/emulator/fixtures/cards/pad-sfuma.toml
 @@ -0,0 +1,18 @@
@@ -239,8 +526,24 @@ index 0000000..51048b0
 +[[file]]
 +path = "SOUND_PAD/SCENEPAD.TXT"
 +text = "A1=DUE.WAV\r\nB1=UNO.WAV\r\nA1 L=40\r\n"
+diff --git a/tests/emulator/fixtures/states/l6max-effects-delay.toml b/tests/emulator/fixtures/states/l6max-effects-delay.toml
+new file mode 100644
+index 00000000..9d1534d8
+--- /dev/null
++++ b/tests/emulator/fixtures/states/l6max-effects-delay.toml
+@@ -0,0 +1,10 @@
++# L6max setup-complete state with the stock Delay effect selected
++# (L6max Extended: Delay after a replacement effect).
++version = 1
++model = "l6max"
++extends = "tests/emulator/fixtures/states/l6max-setup-complete.toml"
++
++[settings.values]
++"mixer.current.efx_type" = 3
++"mixer.current.channel[0].efx[0]" = 64
++"mixer.current.level[0]" = 30
 diff --git a/tests/emulator/patches.toml b/tests/emulator/patches.toml
-index c1500b2..72943ea 100644
+index c1500b23..948eef53 100644
 --- a/tests/emulator/patches.toml
 +++ b/tests/emulator/patches.toml
 @@ -5,4 +5,4 @@
@@ -248,46 +551,109 @@ index c1500b2..72943ea 100644
  # last. Every patch a case can place needs a tests/emulator/checks.toml.
  version = 1
 -check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "looper", "midi-recorder"]
-+check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "midi-in-mixer", "pad-per-scena", "dump-rom", "menu-loader", "looper", "midi-recorder"]
++check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "midi-in-mixer", "pad-per-scena", "efx-banco", "dump-rom", "menu-loader", "looper", "midi-recorder"]
+diff --git a/tools/patch-compile/src/lib.rs b/tools/patch-compile/src/lib.rs
+index 573514e3..32e1df93 100644
+--- a/tools/patch-compile/src/lib.rs
++++ b/tools/patch-compile/src/lib.rs
+@@ -713,6 +713,16 @@ fn composed_crate_source(
+             }
+         }
+         source_text.push_str("_ => None, } }\n");
++        source_text.push_str("pub fn variants(slot: u32) -> Option<&'static crate::efx_loader::variants::Variants> { match slot {\n");
++        for (slot, _, module_name, _, controls, _) in &selected_effects {
++            if controls.contains(&patch_core::EffectControl::Variants) {
++                let stock_type = if *slot == "room" { 1 } else { 2 };
++                source_text.push_str(&format!(
++                    "{stock_type} => Some(&crate::{module_name}::VARIANTS),\n"
++                ));
++            }
++        }
++        source_text.push_str("_ => None, } }\n");
+     }
+     source_text.push_str("pub unsafe fn tap_tempo(slot: u32, state: *mut u8) { match slot {\n");
+     for (slot, _, module_name, _, controls, _) in &selected_effects {
+diff --git a/tools/patch-core/src/catalog.rs b/tools/patch-core/src/catalog.rs
+index 38d16026..ce0c8aec 100644
+--- a/tools/patch-core/src/catalog.rs
++++ b/tools/patch-core/src/catalog.rs
+@@ -188,6 +188,9 @@ pub struct EffectLink {
+ pub enum EffectControl {
+     EncoderParameters,
+     TapTempo,
++    /// L6max Extended: the package holds several effects for one slot and
++    /// exports a `VARIANTS` table for efx-loader.
++    Variants,
+ }
+ 
+ /// What tapping the effect's slot does.
 diff --git a/tools/patch-wasm/templates/manifest.json b/tools/patch-wasm/templates/manifest.json
-index 845b01e..7dbd9e6 100644
+index 845b01ef..f98d828e 100644
 --- a/tools/patch-wasm/templates/manifest.json
 +++ b/tools/patch-wasm/templates/manifest.json
-@@ -1034,20 +1034,49 @@
+@@ -1034,20 +1034,77 @@
        "config-loader": 1916,
        "din-mixer-control": 156,
        "dump-rom": 3132,
++      "effects room=banco": 30000,
++      "effects room=banco spring=banco": 30000,
++      "effects room=banco spring=nebbia": 30000,
++      "effects room=banco spring=orbital": 30000,
++      "effects room=banco spring=plateau": 30000,
++      "effects room=banco spring=scia": 30000,
++      "effects room=banco spring=timelag": 30000,
++      "effects room=banco spring=velvet": 30000,
 +      "effects room=nebbia": 12084,
++      "effects room=nebbia spring=banco": 30000,
 +      "effects room=nebbia spring=nebbia": 12136,
++      "effects room=nebbia spring=orbital": 30000,
 +      "effects room=nebbia spring=plateau": 22108,
 +      "effects room=nebbia spring=scia": 18564,
 +      "effects room=nebbia spring=timelag": 15724,
 +      "effects room=nebbia spring=velvet": 17344,
++      "effects room=orbital": 30000,
++      "effects room=orbital spring=banco": 30000,
++      "effects room=orbital spring=nebbia": 30000,
++      "effects room=orbital spring=orbital": 30000,
++      "effects room=orbital spring=plateau": 30000,
++      "effects room=orbital spring=scia": 30000,
++      "effects room=orbital spring=timelag": 30000,
++      "effects room=orbital spring=velvet": 30000,
        "effects room=plateau": 17512,
++      "effects room=plateau spring=banco": 30000,
 +      "effects room=plateau spring=nebbia": 22108,
++      "effects room=plateau spring=orbital": 30000,
        "effects room=plateau spring=plateau": 17568,
 +      "effects room=plateau spring=scia": 23828,
 +      "effects room=plateau spring=timelag": 21164,
        "effects room=plateau spring=velvet": 22668,
 +      "effects room=scia": 13836,
++      "effects room=scia spring=banco": 30000,
 +      "effects room=scia spring=nebbia": 18560,
++      "effects room=scia spring=orbital": 30000,
 +      "effects room=scia spring=plateau": 23828,
 +      "effects room=scia spring=scia": 13892,
 +      "effects room=scia spring=timelag": 17460,
 +      "effects room=scia spring=velvet": 19080,
 +      "effects room=timelag": 10660,
++      "effects room=timelag spring=banco": 30000,
 +      "effects room=timelag spring=nebbia": 15724,
++      "effects room=timelag spring=orbital": 30000,
 +      "effects room=timelag spring=plateau": 21148,
 +      "effects room=timelag spring=scia": 17460,
 +      "effects room=timelag spring=timelag": 10736,
 +      "effects room=timelag spring=velvet": 16228,
        "effects room=velvet": 12252,
++      "effects room=velvet spring=banco": 30000,
 +      "effects room=velvet spring=nebbia": 17304,
++      "effects room=velvet spring=orbital": 30000,
        "effects room=velvet spring=plateau": 22668,
 +      "effects room=velvet spring=scia": 19016,
 +      "effects room=velvet spring=timelag": 16220,
        "effects room=velvet spring=velvet": 12336,
++      "effects spring=banco": 30000,
 +      "effects spring=nebbia": 12084,
++      "effects spring=orbital": 30000,
        "effects spring=plateau": 17512,
 +      "effects spring=scia": 13836,
 +      "effects spring=timelag": 10660,

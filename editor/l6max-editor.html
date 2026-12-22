@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>L6max Extended 0.4 – Editor</title>
+<title>L6max Extended 0.5 – Editor</title>
 <style>
 :root{
   --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
@@ -57,7 +57,7 @@ td select{max-width:220px}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 0.4 (il mixer mostra 1.14; base Zoom 1.10)</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 0.5 (il mixer mostra 1.15; base Zoom 1.10)</small></h1>
   <button id="btnConnect" class="primary">Connetti</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -142,7 +142,7 @@ td select{max-width:220px}
 <section id="tab-fx">
   <div class="card">
     <h2>Parametri degli effetti di serie</h2>
-    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e SCIA: i loro parametri si regolano dal mixer (sotto).</div>
+    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da TIMELAG e dal Banco Spring (SCIA, ORBITAL o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena): i loro parametri si regolano dal mixer (sotto).</div>
     <div class="fxgrid" id="fxGrid"></div>
   </div>
   <div class="grid2">
@@ -161,8 +161,8 @@ td select{max-width:220px}
       </tbody></table>
     </div>
     <div class="card">
-      <h2>SCIA (slot Spring)</h2>
-      <div class="hint">Delay che entra nel riverbero. Seleziona Spring e premi <b>TAP</b>.</div>
+      <h2>SCIA (Banco Spring)</h2>
+      <div class="hint">Delay che entra nel riverbero. Menu → Mixer → Effetto Spring → SCIA, poi seleziona Spring e premi <b>TAP</b>.</div>
       <table class="knobtable"><tbody>
         <tr><td>1</td><td>TEMPO</td><td>20–2000 ms</td></tr>
         <tr><td>2</td><td>RIPETIZIONI</td><td>0–100 %</td></tr>
@@ -172,6 +172,20 @@ td select{max-width:220px}
         <tr><td>6</td><td>DIMENSIONE</td><td>50–150 %</td></tr>
         <tr><td>7</td><td>MODULAZIONE</td><td>0–100 %</td></tr>
         <tr><td>8</td><td>ECO &gt; RIV</td><td>0 = solo delay, metà = echi nel riverbero, 100 = solo riverbero</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>ORBITAL (Banco Spring)</h2>
+      <div class="hint">SUPERORBITAL di Mario Texture. Menu → Mixer → Effetto Spring → ORBITAL, poi seleziona Spring e premi <b>TAP</b>. MIX fisso al 100%, Q fisso a 650.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>MODO</td><td>DEEP, ORBIT, GALAXY, QUANT, EQ WAVE, EQ RAND, DOPPLER, ROTARY, XPHASER, XFLANGE, XJET</td></tr>
+        <tr><td>2</td><td>VELOCITA</td><td>0,012–32 Hz (ROTARY: sotto il 50% lento, sopra veloce)</td></tr>
+        <tr><td>3</td><td>SPREAD</td><td>ampiezza stereo</td></tr>
+        <tr><td>4</td><td>EQ AMT</td><td>guadagno di bande e campane (modi X: risonanza)</td></tr>
+        <tr><td>5</td><td>MOTION</td><td>ampiezza del movimento (modi X: escursione dello sweep)</td></tr>
+        <tr><td>6</td><td>DEPTH</td><td>respiro delle bande, Doppler; XPHASER: stadi 4–16</td></tr>
+        <tr><td>7</td><td>SWEEP</td><td>escursione delle campane (modi X: centro o ritardo)</td></tr>
+        <tr><td>8</td><td>PEAK EQ</td><td>quantità delle campane EQ</td></tr>
       </tbody></table>
     </div>
   </div>
@@ -306,7 +320,7 @@ const DEFAULT_CC = (() => {
 })();
 const EFX_TYPES = [
   { v: 0, name: 'AI NR' }, { v: 21, name: 'Hall' }, { v: 43, name: 'Room → TIMELAG' },
-  { v: 64, name: 'Spring → SCIA' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
+  { v: 64, name: 'Spring → Banco (SCIA / ORBITAL / Spring)' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
 ];
 const FX_PARAMS = [
   { name: 'Hall', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },

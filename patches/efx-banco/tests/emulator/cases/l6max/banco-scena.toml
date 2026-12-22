@@ -1,0 +1,257 @@
+# Banco Spring per scena: ORBITAL salvato nella scena A (tenendo premuto
+# SCENE A), poi Spring originale dal menu, poi il richiamo della scena A
+# rimette l'effetto nuovo (processore 2).
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+state = "none"
+card = "empty"
+effect_replacements = { room = "timelag", spring = "banco" }
+effect_placement = "firmware"
+# Preferenze e menu vengono da config-loader e menu-loader, portati qui da
+# midi-in-mixer come nel firmware vero (non dentro l'unità degli effetti).
+patches = ["midi-in-mixer", "pad-per-scena", "looper"]
+
+[case]
+suites = ["effect-replacement-matrix"]
+wall_timeout_s = 1500
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 440.0, seconds = 1.0, amplitude = 0.1 }
+
+[[step]]
+action = "include"
+path = "patches/efx-banco/tests/emulator/fragments/prepare.toml"
+
+[[step]]
+action = "press"
+control = "efx-select"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "press"
+control = "efx-select"
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 2
+expected_processor_type = 2
+require_output = false
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 2
+
+[[step]]
+action = "expect-effect-processor"
+value = 2
+
+[[step]]
+action = "effect-state-end"
+
+[[step]]
+action = "include"
+path = "patches/efx-banco/tests/emulator/fragments/menu-spring.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Effetto Spring"]
+title = "ORBITAL"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "checkpoint"
+name = "scelto-orbital"
+
+# Quattro MENU per tornare alla schermata del registratore (il primo chiude
+# l'avviso).
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 2
+expected_processor_type = 2
+require_output = false
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 2
+
+[[step]]
+action = "expect-effect-processor"
+value = 2
+
+[[step]]
+action = "effect-state-end"
+
+[[step]]
+action = "hold"
+control = "scene-a"
+duration_ms = 3000
+
+# L'avviso "Scene A saved!" si chiude da solo.
+[[step]]
+action = "delay"
+guest_ms = 6000
+
+[[step]]
+action = "checkpoint"
+name = "scena-a-salvata"
+
+[[step]]
+action = "include"
+path = "patches/efx-banco/tests/emulator/fragments/menu-spring.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Effetto Spring"]
+title = "Spring originale"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "checkpoint"
+name = "scelto-spring"
+
+# Quattro MENU per tornare alla schermata del registratore (il primo chiude
+# l'avviso).
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 800
+
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 2
+expected_processor_type = 0
+require_output = false
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 2
+
+[[step]]
+action = "expect-effect-processor"
+value = 0
+
+[[step]]
+action = "effect-state-end"
+
+[[step]]
+action = "press"
+control = "scene-a"
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "wait-effect-slot"
+expected_effect_type = 2
+expected_processor_type = 2
+require_output = false
+
+[[step]]
+action = "capture-effect-state"
+
+[[step]]
+action = "expect-effect-type"
+value = 2
+
+[[step]]
+action = "expect-effect-processor"
+value = 2
+
+[[step]]
+action = "effect-state-end"
+
+[[step]]
+action = "checkpoint"
+name = "scena-a-richiamata"

@@ -6,16 +6,17 @@
 # Scarica (una volta) il toolkit di derekstavis/zoom-l6-hacks alla versione
 # provata, ci copia dentro gli effetti di questo repository, prova il DSP sul
 # computer e scrive L6max.bin pronto per l'aggiornamento.
-# Variabili utili: ROOM=timelag SPRING=scia (anche nebbia; stock = effetto di serie),
-# VERSION=0114 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena looper" (patch
+# Variabili utili: ROOM=timelag SPRING=banco (banco = SCIA / ORBITAL / Spring originale
+# scelti da menu; anche scia, orbital, nebbia; stock = effetto di serie),
+# VERSION=0115 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena looper" (patch
 # in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
 FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-timelag}
-SPRING=${SPRING:-scia}
-VERSION=${VERSION:-0114}
+SPRING=${SPRING:-banco}
+VERSION=${VERSION:-0115}
 PATCHES=${PATCHES-midi-in-mixer pad-per-scena looper}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,8 +35,12 @@ if [ ! -d "$TOOLKIT/.git" ]; then
 fi
 git -C "$TOOLKIT" fetch -q origin "$TOOLKIT_COMMIT" 2>/dev/null || true
 git -C "$TOOLKIT" checkout -q -f "$TOOLKIT_COMMIT"
+# File nuovi di una costruzione precedente (toolkit.patch li ricrea).
+git -C "$TOOLKIT" clean -fdq -- patches tests tools
 # Modifiche al toolkit (efx-loader: lo stato degli effetti resta all'uscita
-# dall'editor con TAP; dichiarazioni firmware per i pad per scena).
+# dall'editor con TAP, area di lavoro ripulita prima di un effetto di serie,
+# slot con più effetti e parametri a scelta; dichiarazioni firmware per i pad
+# per scena).
 git -C "$TOOLKIT" apply --whitespace=nowarn "$HERE/scripts/toolkit.patch" 2>/dev/null \
   || git -C "$TOOLKIT" apply --check -R "$HERE/scripts/toolkit.patch" 2>/dev/null \
   || { echo "toolkit.patch non si applica" >&2; exit 1; }

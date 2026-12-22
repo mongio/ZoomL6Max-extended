@@ -1,0 +1,47 @@
+# Controllo: il Delay di serie acceso subito, senza effetti sostitutivi prima.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+state = "effects-delay"
+effect_replacements = { room = "timelag", spring = "scia" }
+effect_placement = "firmware"
+
+[case]
+suites = ["effect-replacement-matrix"]
+wall_timeout_s = 900
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 440.0, seconds = 1.0, amplitude = 0.1 }
+
+[[step]]
+action = "include"
+path = "patches/efx-loader/tests/emulator/fragments/effect-replacement-ready.toml"
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 3000
+guest_timeout_ms = 20000
+wall_timeout_s = 300
+
+[[step]]
+action = "audio-input-transport"
+command = "pause"
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 3000
+guest_timeout_ms = 20000
+wall_timeout_s = 300
+
+# Gli echi del Delay continuano dopo la fine dell'ingresso (senza la
+# correzione 0.5 l'uscita andava a zero, sotto -100 dB).
+[[step]]
+action = "expect-output-tone"
+hz = 440.0
+left_db = -90.0
+right_db = -90.0
+tolerance_db = 8.0

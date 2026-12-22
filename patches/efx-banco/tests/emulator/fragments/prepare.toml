@@ -1,0 +1,61 @@
+# Primo avvio (le patch con config-loader partono da uno stato vuoto), mandata
+# EFX del canale 1 alzata, ingresso in play e slot Room (TIMELAG) acceso.
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+[[step]]
+action = "select-mode"
+mode = "level"
+guest_timeout_ms = 30000
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 30
+
+[[step]]
+action = "select-mode"
+mode = "efx"
+guest_timeout_ms = 30000
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 40
+
+# Manopole analogiche come nel caso audio-input di serie (EFX RTN 4, MASTER 5).
+[[step]]
+action = "analog"
+channel = 1
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 2
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 3
+steps = 8
+
+[[step]]
+action = "analog"
+channel = 4
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 5
+steps = 16
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999

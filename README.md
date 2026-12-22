@@ -6,12 +6,15 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 0.4, firmware 1.14)
+## Cosa c'è (versione 0.5, firmware 1.15)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
 | **TIMELAG** al posto di Room: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
-| **SCIA** al posto di Spring: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
+| **Banco Spring**: nello slot Spring SCIA, ORBITAL o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5, provato nell'emulatore (menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
+| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
+| **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
+| **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
 | **Valori grandi sul display** (knob-dialog di derekstavis) | incluso | toolkit |
 | **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC | 0.1, da provare sul mixer | [`editor/l6max-editor.html`](editor/l6max-editor.html) |
@@ -27,23 +30,30 @@ Hall, Delay, Echo e AI NR restano quelli di serie.
 
 ## Usare gli effetti sul mixer
 
-1. Premi **EFX** e scegli **Room** (TIMELAG) o **Spring** (SCIA).
+1. Premi **EFX** e scegli **Room** (TIMELAG) o **Spring** (l'effetto scelto in
+   Menu → Mixer → Effetto Spring: SCIA, ORBITAL o Spring originale).
 2. Premi **TAP**: gli 8 encoder dei canali diventano i parametri dell'effetto,
    il display mostra nome e valore mentre giri.
 3. Premi di nuovo **TAP** per tornare agli encoder normali.
 
 I valori restano finché il mixer è acceso; alla riaccensione si riparte dai valori iniziali.
 
-| Encoder | TIMELAG | SCIA |
-| --- | --- | --- |
-| 1 | TEMPO 20–3400 ms | TEMPO 20–2000 ms |
-| 2 | RIPETIZIONI 0–100 % | RIPETIZIONI 0–100 % |
-| 3 | TONO | TONO ECO |
-| 4 | USURA (wow/flutter) | DECADIMENTO |
-| 5 | SATURAZIONE | SMORZAMENTO |
-| 6 | STEREO: DRITTO / PING-PONG | DIMENSIONE 50–150 % |
-| 7 | LARGHEZZA 0–50 % | MODULAZIONE |
-| 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) |
+| Encoder | TIMELAG | SCIA | ORBITAL |
+| --- | --- | --- | --- |
+| 1 | TEMPO 20–3400 ms | TEMPO 20–2000 ms | MODO (DEEP … XJET) |
+| 2 | RIPETIZIONI 0–100 % | RIPETIZIONI 0–100 % | VELOCITA |
+| 3 | TONO | TONO ECO | SPREAD |
+| 4 | USURA (wow/flutter) | DECADIMENTO | EQ AMT |
+| 5 | SATURAZIONE | SMORZAMENTO | MOTION |
+| 6 | STEREO: DRITTO / PING-PONG | DIMENSIONE 50–150 % | DEPTH |
+| 7 | LARGHEZZA 0–50 % | MODULAZIONE | SWEEP |
+| 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) | PEAK EQ |
+
+ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
+
+**Effetto Spring per scena**: tenendo premuto un tasto SCENE si salva anche
+l'effetto Spring scelto; richiamando la scena torna quello (anche se lo slot
+Spring è già acceso). Le scene salvate prima della 0.5 non cambiano l'effetto.
 
 ## Pad per scena, fade e modo Pausa
 
@@ -114,6 +124,7 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
 - L'inoltro dal jack MIDI IN non è provato nell'emulatore (serve ALSA): va provato sul mixer.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
+- ORBITAL: CPU non misurata sul mixer (sul computer costa meno di SCIA).
 - I fade e la pausa dei pad sono provati nell'emulatore, l'ascolto vero va fatto sul mixer.
 - Telefono Android (Samsung A53) come registratore: funziona, ma bisogna alzare l'output generale, altrimenti registra muto.
 

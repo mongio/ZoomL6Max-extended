@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 22/12/2026, dopo la 0.4 (il mixer mostra 1.14). Le cose fatte sono nel [README](../README.md).
+Stato al 22/12/2026, dopo la 0.5 (il mixer mostra 1.15). Le cose fatte sono nel [README](../README.md).
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,
@@ -8,13 +8,15 @@ Stato al 22/12/2026, dopo la 0.4 (il mixer mostra 1.14). Le cose fatte sono nel 
 - **Crossfade vero** al cambio scena (vecchio e nuovo campione insieme): c'è un solo flusso
   per pad. Strade: leggere il vecchio file durante il fade, oppure usare il flusso di un pad fermo.
 - **Clic lungo** del modo Pausa: oggi conta al rilascio; si può far spegnere il pad mentre lo tieni ancora premuto.
-- **Fade più flessibili** (da scegliere al momento): (a) fade in/out per ogni pad di ogni scena, salvati come livello e modo; (b) fade solo per il cambio scena, separati da quelli usati suonando i pad (es. solo fade out al cambio, nuovo campione senza fade in).
+- **Fade per pad e per scena** (scelto da Mario il 22/12, prossima versione): fade in e fade out di ogni pad di ogni scena, salvati come livello e modo (es. `A1 L=49 M=1 I=100 O=300`).
 - **Pad nell'effetto interno**: mandata EFX per ogni pad (da Menu → Sound Pad, salvata per scena), verso l'effetto selezionato. Di serie i pad non passano per gli effetti: da verificare nel firmware dove si forma l'ingresso EFX.
 - **Pad "uno alla volta" per scena** (da pensare): opzione della singola scena. *Tutti insieme* come oggi, oppure *uno a turno*: premendo un pad, quello che suona sfuma ed entra il nuovo (fade regolabili). Al cambio scena ripartono con i campioni nuovi i pad che erano in play.
 - **Revisione dei modi dei pad**: avvio, retrigger, loop, spegnimento. Mario deve ancora studiarla.
 
 ## Effetti
 - SCIA: sull'encoder 6 DIMENSIONE oppure PREDELAY (da decidere).
+- ORBITAL: Q è fisso a 650 (8 encoder per 10 parametri); da decidere se scambiarlo con un altro.
+- Banco Spring: fatto nella 0.5 (SCIA / ORBITAL / Spring originale, per scena).
 
 ## Mixer e MIDI
 - **AUX stereo** come fredguile: AUX 1 = L, AUX 2 = R, pan del canale, limiter collegati.

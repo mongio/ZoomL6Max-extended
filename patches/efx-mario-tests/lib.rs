@@ -7,6 +7,8 @@ pub mod timelag;
 pub mod nebbia;
 #[path = "../efx-scia/l6max/src/scia.rs"]
 pub mod scia;
+#[path = "../efx-orbital/l6max/src/orbital.rs"]
+pub mod orbital;
 
 /// Workspace available to an effect: 0xBB800 bytes minus the router's 0x100.
 pub const WORKSPACE: usize = 0x000b_b800 - 0x100;
@@ -269,5 +271,34 @@ mod scia_tests {
         let mut acc = 0.0;
         for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += s.process_sample(x, x).0; }
         println!("host ns/frame: scia {:.1} ({acc})", t0.elapsed().as_nanos() as f64 / frames as f64);
+    }
+
+    #[test]
+    fn orbital_fits_and_stays_bounded_in_every_mode() {
+        let size = std::mem::size_of::<orbital::Orbital>();
+        println!("orbital {size} bytes");
+        assert!(size <= WORKSPACE);
+        let mut seed = 7u32;
+        for mode in 0..orbital::M_NUM {
+            for extreme in [false, true] {
+                let mut o = zeroed::<orbital::Orbital>();
+                o.init();
+                o.set_mode(mode);
+                if extreme {
+                    for v in o.p.iter_mut() { *v = 1.0; }
+                }
+                let mut peak = 0.0f32;
+                let mut energy = 0.0f32;
+                for _ in 0..96000 {
+                    let x = noise(&mut seed) * 0.5;
+                    let (l, r) = o.process_sample(x, -x);
+                    assert!(l.is_finite() && r.is_finite(), "mode {mode} not finite");
+                    peak = peak.max(l.abs()).max(r.abs());
+                    energy += l * l + r * r;
+                }
+                assert!(peak <= 1.0, "mode {mode} peak {peak}");
+                assert!(energy > 1.0, "mode {mode} silent");
+            }
+        }
     }
 }
