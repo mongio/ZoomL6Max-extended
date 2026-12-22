@@ -8,7 +8,7 @@
 # computer e scrive L6max.bin pronto per l'aggiornamento.
 # Variabili utili: ROOM=timelag SPRING=banco (banco = SCIA / ORBITAL / Spring originale
 # scelti da menu; anche scia, orbital, nebbia; stock = effetto di serie),
-# VERSION=0115 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena looper" (patch
+# VERSION=0117 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena aux-stereo looper" (patch
 # in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
@@ -16,8 +16,8 @@ FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-timelag}
 SPRING=${SPRING:-banco}
-VERSION=${VERSION:-0116}
-PATCHES=${PATCHES-midi-in-mixer pad-per-scena looper}
+VERSION=${VERSION:-0117}
+PATCHES=${PATCHES-midi-in-mixer pad-per-scena aux-stereo looper}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 TOOLKIT=${TOOLKIT:-$HERE/.toolkit}
@@ -40,10 +40,13 @@ git -C "$TOOLKIT" clean -fdq -- patches tests tools
 # Modifiche al toolkit (efx-loader: lo stato degli effetti resta all'uscita
 # dall'editor con TAP, area di lavoro ripulita prima di un effetto di serie,
 # slot con più effetti e parametri a scelta; dichiarazioni firmware per i pad
-# per scena).
+# per scena; AUX stereo; 192 testi di menu invece di 128).
 git -C "$TOOLKIT" apply --whitespace=nowarn "$HERE/scripts/toolkit.patch" 2>/dev/null \
   || git -C "$TOOLKIT" apply --check -R "$HERE/scripts/toolkit.patch" 2>/dev/null \
   || { echo "toolkit.patch non si applica" >&2; exit 1; }
+# I file nuovi della patch restano visibili a `git diff` (per rigenerarla).
+new_files=$(git -C "$TOOLKIT" ls-files --others --exclude-standard -- patches tests tools)
+[ -z "$new_files" ] || git -C "$TOOLKIT" add -N $new_files
 
 # Gli effetti di questo repository dentro il toolkit.
 for p in "$HERE"/patches/*/; do

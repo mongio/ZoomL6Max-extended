@@ -6,12 +6,13 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 0.6, firmware 1.16)
+## Cosa c'è (versione 0.7, firmware 1.17)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
 | **TIMELAG** al posto di Room: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, ORBITAL + SCIA o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (ORBITAL + SCIA dalla 0.6), provato nell'emulatore (menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
+| **AUX stereo** (Menu → Mixer → Modo AUX): AUX 1 = sinistro, AUX 2 = destro; encoder AUX 1 = mandata, encoder AUX 2 = pan del canale nell'AUX (parte dal pan principale, salvato con le scene); canali stereo separati; un solo mute per AUX 1 e AUX 2. In mono tutto come di serie | 0.7, provato nell'emulatore (guadagni in memoria) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Fade e mandata pad) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |

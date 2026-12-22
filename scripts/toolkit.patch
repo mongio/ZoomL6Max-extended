@@ -19,10 +19,10 @@ index 1de76621..410d4778 100644
      /// the identity filter at neutral.
      pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928f..b4716ff3 100644
+index 71af928f..62105975 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
-@@ -249,4 +249,34 @@ define_function_hooks! {
+@@ -249,4 +249,46 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
@@ -56,7 +56,53 @@ index 71af928f..b4716ff3 100644
 +        continuation: Linear,
 +        dynamic_dispatch: false,
 +    };
++    mixer_update_lane_gain {
++        displaced_len: 6,
++        guard_sha256: "dff2e645263d01e62894837195d057ad12e8035e8cafa294351e3d4a029d5517",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    mixer_aux_mute_toggle {
++        displaced_len: 4,
++        guard_sha256: "cfa045938b57940b57930f97cd7cdf3e1a8c3b1ddb72c2609b95b97c1b1921ed",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
  }
+diff --git a/patches/api/firmware/l6max/menu.rs b/patches/api/firmware/l6max/menu.rs
+index aaec50db..7e9004d6 100644
+--- a/patches/api/firmware/l6max/menu.rs
++++ b/patches/api/firmware/l6max/menu.rs
+@@ -61,7 +61,8 @@ pub const MENU_TEXT_CANCEL: u16 = 174;
+ 
+ /// menu-loader's language-0 heap block: header, pointers, then lengths.
+ pub const MENU_TEXT_MAGIC: u32 = 0x4d4c_4452;
+-pub const MENU_TEXT_CAPACITY: usize = GUI_TEXT_RESOURCE_COUNT + 128;
++// L6max Extended: 192 (was 128); the patches of the full build need more than 128.
++pub const MENU_TEXT_CAPACITY: usize = GUI_TEXT_RESOURCE_COUNT + 192;
+ pub const MENU_TEXT_POINTERS_OFFSET: usize = 16;
+ pub const MENU_TEXT_LENGTHS_OFFSET: usize = MENU_TEXT_POINTERS_OFFSET + MENU_TEXT_CAPACITY * 4;
+ 
+diff --git a/patches/api/firmware/l6max/mixer.rs b/patches/api/firmware/l6max/mixer.rs
+index 02fba91c..31b9d61c 100644
+--- a/patches/api/firmware/l6max/mixer.rs
++++ b/patches/api/firmware/l6max/mixer.rs
+@@ -42,3 +42,15 @@ firmware_functions! {
+     /// Selects a stock audio PLL preset and runs the audio clock setup.
+     pub unsafe fn native_audio_clock_select(hz: u32, mode: u32) at 0x8002_1240;
+ }
++
++firmware_functions! {
++    /// Recomputes the gain of one lane (0-11) for one row (0 master, 1 AUX 1,
++    /// 2 AUX 2, 3-4 other buses); ramped (16 ms) when `ramp` is not 0.
++    pub unsafe fn mixer_update_lane_gain(lane: u32, row: u32, ramp: u32) at 0x8005_fec0;
++    /// Every lane gain again (calls `mixer_update_lane_gain` for each); ramped when not 0.
++    pub unsafe fn mixer_recompute_gains(ramp: u32) at 0x8001_0bf0;
++    /// Posts a gain ramp request to the audio task.
++    pub unsafe fn mixer_gain_ramp(target: *mut f32, ms: u32, state: *mut u8, value: f32) -> u32, at 0x8001_4000;
++    /// AUX send mute toggle (AUX n + mute): bus 0/1, panel channel.
++    pub unsafe fn mixer_aux_mute_toggle(bus: u32, channel: u32) at 0x8005_3640;
++}
 diff --git a/patches/api/firmware/l6max/rec.rs b/patches/api/firmware/l6max/rec.rs
 index 447bc5a5..2ee78e89 100644
 --- a/patches/api/firmware/l6max/rec.rs
@@ -572,6 +618,22 @@ index c1500b23..948eef53 100644
  version = 1
 -check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "looper", "midi-recorder"]
 +check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "midi-in-mixer", "pad-per-scena", "efx-banco", "dump-rom", "menu-loader", "looper", "midi-recorder"]
+diff --git a/tools/l6test/src/patch_matrix.rs b/tools/l6test/src/patch_matrix.rs
+index 05e7d909..376832bb 100644
+--- a/tools/l6test/src/patch_matrix.rs
++++ b/tools/l6test/src/patch_matrix.rs
+@@ -1682,6 +1682,11 @@ fn patches_screen_images(scenario: &str) -> Vec<String> {
+ 
+ /// Every generated case, for both models.
+ pub fn generate() -> Result<Vec<GeneratedCase>, String> {
++    // L6max Extended: with its packages the matrix is too large to enumerate;
++    // L6TEST_NO_MATRIX=1 runs only the written cases.
++    if std::env::var_os("L6TEST_NO_MATRIX").is_some() {
++        return Ok(Vec::new());
++    }
+     let all = Checks::load()?;
+     let mut cases = Vec::new();
+     for model in [Model::L6, Model::L6max] {
 diff --git a/tools/patch-compile/src/lib.rs b/tools/patch-compile/src/lib.rs
 index 573514e3..32e1df93 100644
 --- a/tools/patch-compile/src/lib.rs
@@ -608,10 +670,10 @@ index 38d16026..ce0c8aec 100644
  
  /// What tapping the effect's slot does.
 diff --git a/tools/patch-wasm/templates/manifest.json b/tools/patch-wasm/templates/manifest.json
-index 845b01ef..f98d828e 100644
+index 845b01ef..42be2f07 100644
 --- a/tools/patch-wasm/templates/manifest.json
 +++ b/tools/patch-wasm/templates/manifest.json
-@@ -1034,20 +1034,77 @@
+@@ -1034,20 +1034,78 @@
        "config-loader": 1916,
        "din-mixer-control": 156,
        "dump-rom": 3132,
@@ -683,6 +745,7 @@ index 845b01ef..f98d828e 100644
        "looper+ui-preview": 14524,
        "menu-loader": 1472,
 +      "midi-in-mixer": 964,
++      "aux-stereo": 4000,
        "midi-recorder": 3376,
        "midi-sync": 692,
 +      "pad-per-scena": 11138,

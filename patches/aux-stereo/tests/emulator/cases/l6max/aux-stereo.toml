@@ -1,0 +1,268 @@
+# AUX stereo (0.7), in phases; tools/aux_check.py reads the TDM capture
+# (every output slot) and prints the tones per slot per second.
+# Tones: ch 1 300 Hz (mono), ch 5/6 1100/1300 Hz (stereo pair), pans centred.
+# 1 mono:    AUX 1 sends up (ch 1, ch 5/6). AUX 1 has 300/1100/1300, AUX 2 none.
+# 2 stereo:  AUX L 300+1100, AUX R 300+1300 (the pair stays apart).
+# 3 pan:     AUX 2 knob of ch 1 hard left: AUX R loses 300.
+# 4 mono:    back to mono: AUX 1 as in 1, AUX 2 none.
+# The shared mute (AUX 1/2 held + mute) was checked live with l6ctl and gdb:
+# see patches/aux-stereo/README.md.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+card = "pad-sfuma"
+patches = ["aux-stereo"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 2400
+environment = { L6_AUDIO_TDM_CAPTURE = "{logs}/tdm.s32" }
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 300.0, seconds = 1.0, amplitude = 0.05 }
+
+[[audio_input]]
+channel = 5
+loop-tone = { hz = 1100.0, seconds = 1.0, amplitude = 0.05 }
+
+[[audio_input]]
+channel = 6
+loop-tone = { hz = 1300.0, seconds = 1.0, amplitude = 0.05 }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "analog"
+channel = 1
+steps = 16
+
+[[step]]
+action = "analog"
+channel = 5
+steps = 16
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "press"
+control = "mode.level"
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 90
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "encoder"
+channel = 5
+steps = 90
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "press"
+control = "mode.aux1"
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 100
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "encoder"
+channel = 5
+steps = 100
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 4000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "checkpoint"
+name = "1-mono"
+
+[[step]]
+action = "include"
+path = "patches/aux-stereo/tests/emulator/fragments/menu.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Modo AUX"]
+title = "AUX stereo"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 4000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "checkpoint"
+name = "2-stereo"
+
+[[step]]
+action = "press"
+control = "mode.aux2"
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = -100
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 4000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "checkpoint"
+name = "3-pan"
+
+
+[[step]]
+action = "include"
+path = "patches/aux-stereo/tests/emulator/fragments/menu.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer", "Modo AUX"]
+title = "AUX mono"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "observe-duration"
+activity = "audio-output"
+guest_ms = 4000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "checkpoint"
+name = "4-mono"

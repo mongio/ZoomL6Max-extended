@@ -1,0 +1,30 @@
+[package]
+author = "mongio"
+category = "system"
+description = "AUX stereo/mono switch in the Mixer menu (saved). In stereo AUX SEND 1 is left and AUX SEND 2 right: the AUX 1 knob sets each channel's send, the AUX 2 knob its position in the stereo AUX (starts from the channel pan)."
+emulator_gui = false
+emulator_order = 90
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "aux-stereo"
+order = 90
+readme = "README.md"
+sd_card_models = []
+summary = "Stereo AUX with its own pan."
+title = "AUX stereo"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 90
+website_sd_models = []
+
+[[package.requires]]
+name = "config-loader"
+version = "0.1.0"
+
+[[package.requires]]
+name = "menu-loader"
+version = "1.0.0"
