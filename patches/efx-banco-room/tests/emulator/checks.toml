@@ -1,0 +1,4 @@
+# Quello che la suite generata `patches` controlla con il Banco Room:
+# il firmware parte e resta acceso; il banco è provato dai casi in cases/l6max.
+version = 1
+check = "patches/midi-in-mixer/tests/emulator/fragments/check.toml"

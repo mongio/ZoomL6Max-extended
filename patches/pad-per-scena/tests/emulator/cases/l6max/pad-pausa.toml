@@ -41,20 +41,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Fade e mandata pad"
-
-[[step]]
-action = "press"
-control = "recorder.confirm"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
-action = "select-menu-item"
-menu = "main"
-path = ["Sound Pad", "Fade e mandata pad"]
-title = "Fade in 100 ms"
+title = "Pad EFX e fade"
 
 [[step]]
 action = "press"
@@ -62,27 +49,42 @@ control = "recorder.confirm"
 
 [[step]]
 action = "delay"
-guest_ms = 3000
+guest_ms = 2000
 
 [[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "press"
-control = "recorder.menu"
+action = "encoder"
+channel = 6
+steps = 1
 
 [[step]]
 action = "delay"
-guest_ms = 1500
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 6
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 6
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
 
 [[step]]
 action = "press"
@@ -107,20 +109,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Fade e mandata pad"
-
-[[step]]
-action = "press"
-control = "recorder.confirm"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
-action = "select-menu-item"
-menu = "main"
-path = ["Sound Pad", "Fade e mandata pad"]
-title = "Fade out 100 ms"
+title = "Pad EFX e fade"
 
 [[step]]
 action = "press"
@@ -128,27 +117,42 @@ control = "recorder.confirm"
 
 [[step]]
 action = "delay"
-guest_ms = 3000
+guest_ms = 2000
 
 [[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "press"
-control = "recorder.menu"
+action = "encoder"
+channel = 7
+steps = 1
 
 [[step]]
 action = "delay"
-guest_ms = 1500
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
 
 [[step]]
 action = "press"
@@ -173,7 +177,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Modo Pausa"
+title = "Play Mode"
 
 [[step]]
 action = "press"
@@ -185,8 +189,21 @@ action = "expect-display-after-press"
 [[step]]
 action = "select-menu-item"
 menu = "main"
-path = ["Sound Pad", "Modo Pausa"]
-title = "Pad 1 Pausa"
+path = ["Sound Pad", "Play Mode"]
+title = "Sound Pad 1"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Play Mode", "Sound Pad 1"]
+title = "Pausa"
 
 [[step]]
 action = "press"

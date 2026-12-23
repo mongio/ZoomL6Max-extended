@@ -5,12 +5,15 @@
 //!   SCENE to save the scene stores them; recalling the scene puts them back.
 //! - Changing scene can stop the pads at once, fade them out, or fade them
 //!   out and start the new sample with a fade in ("sfuma e riparti").
-//! - Fade in and fade out on the pads, set from Sound Pad > "Fade e mandata
-//!   pad" for all pads or (0.6) for the pad chosen with "Per il pad N",
-//!   and saved with each scene.
+//! - Fade in and fade out on the pads, set from the page for all pads or
+//!   for one, and saved with each scene.
 //! - EFX send for each pad (0.6), saved with each scene: the pad goes into the
 //!   effect selected on the mixer, as the channels do.
-//! - "Pausa" mode (0.8): press starts; the next press pauses at once; the
+//! - One list of samples for the four pads (0.9, files.rs): the common folder
+//!   SOUND_PAD/COMUNE and the four pad folders together.
+//! - Page "Pad EFX e fade" (0.9): the channel encoders set the EFX sends and
+//!   the fades.
+//! - "Pausa" mode (0.8; in the stock Play Mode menu since 0.9): press starts; the next press pauses at once; the
 //!   release of the press after that resumes from the same point (with the
 //!   fades). Holding the pad 1.3 s, playing or paused, stops and rewinds it
 //!   while it is still held; no repeat at the end.
@@ -29,6 +32,12 @@ use crate::rust::prelude::*;
 
 #[path = "table.rs"]
 mod table;
+#[path = "files.rs"]
+mod files;
+#[path = "play_mode.rs"]
+mod play_mode;
+#[path = "../../../comune/page.rs"]
+mod page;
 
 config_keys! {
     namespace "pad-per-scena";
@@ -54,38 +63,8 @@ menu_items! {
     SUBMENU => "Cambio: ferma" => action(change_stop);
     SUBMENU => "Cambio: sfuma" => action(change_fade);
     SUBMENU => "Cambio: sfuma e riparti" => action(change_restart);
-    SOUND_PAD => "Fade e mandata pad" => submenu;
-    SUBMENU => "Per tutti i pad" => action(target_all);
-    SUBMENU => "Per il pad 1" => action(target_1);
-    SUBMENU => "Per il pad 2" => action(target_2);
-    SUBMENU => "Per il pad 3" => action(target_3);
-    SUBMENU => "Per il pad 4" => action(target_4);
-    SUBMENU => "Fade in 0" => action(fade_in_0);
-    SUBMENU => "Fade in 20 ms" => action(fade_in_20);
-    SUBMENU => "Fade in 100 ms" => action(fade_in_100);
-    SUBMENU => "Fade in 300 ms" => action(fade_in_300);
-    SUBMENU => "Fade in 1 s" => action(fade_in_1000);
-    SUBMENU => "Fade in 2 s" => action(fade_in_2000);
-    SUBMENU => "Fade out 0" => action(fade_out_0);
-    SUBMENU => "Fade out 20 ms" => action(fade_out_20);
-    SUBMENU => "Fade out 100 ms" => action(fade_out_100);
-    SUBMENU => "Fade out 300 ms" => action(fade_out_300);
-    SUBMENU => "Fade out 1 s" => action(fade_out_1000);
-    SUBMENU => "Fade out 2 s" => action(fade_out_2000);
-    SUBMENU => "Mandata EFX 0 %" => action(send_0);
-    SUBMENU => "Mandata EFX 25 %" => action(send_25);
-    SUBMENU => "Mandata EFX 50 %" => action(send_50);
-    SUBMENU => "Mandata EFX 75 %" => action(send_75);
-    SUBMENU => "Mandata EFX 100 %" => action(send_100);
-    SOUND_PAD => "Modo Pausa" => submenu;
-    SUBMENU => "Pad 1 Pausa" => action(pause_1_on);
-    SUBMENU => "Pad 1 normale" => action(pause_1_off);
-    SUBMENU => "Pad 2 Pausa" => action(pause_2_on);
-    SUBMENU => "Pad 2 normale" => action(pause_2_off);
-    SUBMENU => "Pad 3 Pausa" => action(pause_3_on);
-    SUBMENU => "Pad 3 normale" => action(pause_3_off);
-    SUBMENU => "Pad 4 Pausa" => action(pause_4_on);
-    SUBMENU => "Pad 4 normale" => action(pause_4_off);
+    SOUND_PAD => "Pad EFX e fade" => action(open_page);
+    TEXT => "Pausa" => info;
 }
 
 const NOTICE_DONE: u32 = 0x0f;
@@ -143,7 +122,7 @@ static PAD_IN: [AtomicU32; PADS] = [ZERO; PADS];
 static PAD_OUT: [AtomicU32; PADS] = [ZERO; PADS];
 #[unsafe(link_section = ".data.pad_per_scena")]
 static PAD_SEND: [AtomicU32; PADS] = [ZERO; PADS];
-/// Menu target of "Fade e mandata pad": 0 = all pads, 1-4 = that pad.
+/// Whose fades the page sets: 0 = all pads, 1-4 = that pad.
 #[unsafe(link_section = ".data.pad_per_scena")]
 static TARGET: AtomicU32 = ZERO;
 /// Set when the pads of a live block are rendered; the effect stream takes it.
@@ -448,22 +427,17 @@ pub(crate) fn recall_pad_params(pad: usize, fade_in: Option<u32>, fade_out: Opti
     }
 }
 
-fn save_pad_fade(pad: usize, fade_in: Option<u32>, fade_out: Option<u32>) -> u32 {
-    recall_pad_params(pad, fade_in, fade_out, None);
-    let result = unsafe { Config::connect() }.and_then(|config| {
-        pad_fades_key(pad).stage(&config, packed_fades(pad))?;
-        config.request_save()
-    });
-    notify(result.is_ok())
-}
-
-fn save_pad_send(pad: usize, percent: u32) -> u32 {
-    recall_pad_params(pad, None, None, Some(percent));
-    let result = unsafe { Config::connect() }.and_then(|config| {
-        PAD_SENDS.stage(&config, packed_sends())?;
-        config.request_save()
-    });
-    notify(result.is_ok())
+/// The page closed: fades and sends of every pad into the preferences.
+fn save_pad_params() -> bool {
+    unsafe { Config::connect() }
+        .and_then(|config| {
+            for pad in 0..PADS {
+                pad_fades_key(pad).stage(&config, packed_fades(pad))?;
+            }
+            PAD_SENDS.stage(&config, packed_sends())?;
+            config.request_save()
+        })
+        .is_ok()
 }
 
 fn ensure_cache() {
@@ -487,60 +461,6 @@ pub(crate) fn scene_change() -> u32 {
 fn notify(ok: bool) -> u32 {
     unsafe { gui_notification_show(if ok { NOTICE_DONE } else { NOTICE_ERROR }) };
     0
-}
-
-/// "Fade tutti i pad": the value for every pad (per-pad fades start over).
-fn save_fade_in(v: u32) -> u32 {
-    let result = unsafe { Config::connect() }.and_then(|config| {
-        FADE_IN_MS.stage(&config, v)?;
-        for pad in 0..PADS {
-            pad_fades_key(pad).reset(&config)?;
-        }
-        config.request_save()
-    });
-    refresh_cache();
-    notify(result.is_ok())
-}
-
-fn save_fade_out(v: u32) -> u32 {
-    let result = unsafe { Config::connect() }.and_then(|config| {
-        FADE_OUT_MS.stage(&config, v)?;
-        for pad in 0..PADS {
-            pad_fades_key(pad).reset(&config)?;
-        }
-        config.request_save()
-    });
-    refresh_cache();
-    notify(result.is_ok())
-}
-
-fn set_target(target: u32) -> u32 {
-    TARGET.store(target, Relaxed);
-    notify(true)
-}
-
-/// Fade values from the menu: for all pads, or for the pad chosen above.
-fn menu_fade(fade_in: Option<u32>, fade_out: Option<u32>) -> u32 {
-    match TARGET.load(Relaxed) {
-        pad @ 1..=4 => save_pad_fade(pad as usize - 1, fade_in, fade_out),
-        _ => match (fade_in, fade_out) {
-            (Some(v), _) => save_fade_in(v),
-            (_, Some(v)) => save_fade_out(v),
-            _ => notify(false),
-        },
-    }
-}
-
-fn menu_send(percent: u32) -> u32 {
-    match TARGET.load(Relaxed) {
-        pad @ 1..=4 => save_pad_send(pad as usize - 1, percent),
-        _ => {
-            for pad in 0..PADS {
-                recall_pad_params(pad, None, None, Some(percent));
-            }
-            save_pad_send(0, percent)
-        }
-    }
 }
 
 fn save_change(v: u32) -> u32 {
@@ -580,6 +500,98 @@ pub(crate) fn paused_mode(pad: usize) -> bool {
     PAUSE_PADS.load(Relaxed) & (1 << pad) != 0
 }
 
+// ---------------------------------------------------------------- page
+
+const PAGES: usize = 1;
+/// Fade times the encoders go through, in ms.
+const FADES: [u32; 15] =
+    [0, 20, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
+
+fn fade_step(ms: u32) -> u32 {
+    FADES.iter().take_while(|&&f| f < ms).count().min(FADES.len() - 1) as u32
+}
+
+/// The pad whose fades the page shows (pad 1 for all of them).
+fn shown_pad() -> usize {
+    (TARGET.load(Relaxed) as usize).saturating_sub(1).min(PADS - 1)
+}
+
+fn page_row(_: usize, encoder: u32) -> u32 {
+    match encoder {
+        0..=3 => page::row(send_percent(encoder as usize), 100),
+        4 => page::row(TARGET.load(Relaxed), PADS as u32),
+        5 => page::row(fade_step(fade_in_ms(shown_pad())), FADES.len() as u32 - 1),
+        6 => page::row(fade_step(fade_out_ms(shown_pad())), FADES.len() as u32 - 1),
+        _ => 0,
+    }
+}
+
+fn target_text(text: page::Text) -> page::Text {
+    match TARGET.load(Relaxed) {
+        0 => text.put(b"TUTTI"),
+        pad => text.put(b"PAD ").number(pad),
+    }
+}
+
+fn fade_text(ms: u32) -> page::Text {
+    let text = page::Text::new();
+    if ms < 1000 {
+        text.number(ms).put(b" ms")
+    } else {
+        text.number(ms / 1000).put(&[b'.', page::digit(ms / 100)]).put(b" s")
+    }
+}
+
+fn page_turn(_: usize, encoder: u32, delta: i32) {
+    match encoder {
+        0..=3 => {
+            let pad = encoder as usize;
+            let percent = page::slide(send_percent(pad), delta.saturating_mul(2), 100);
+            recall_pad_params(pad, None, None, Some(percent));
+            let title = page::Text::new().put(b"EFX PAD ").number(encoder + 1);
+            page::dialog(title.get(), page::Text::new().number(percent).put(b" %").get());
+        }
+        4 => {
+            TARGET.store(page::choose(TARGET.load(Relaxed), delta, PADS as u32 + 1), Relaxed);
+            page::dialog(b"FADE DI", target_text(page::Text::new()).get());
+            // The fade rings follow the pad.
+            unsafe { page::draw_rings() };
+        }
+        5 | 6 => {
+            let shown = shown_pad();
+            let now = if encoder == 5 { fade_in_ms(shown) } else { fade_out_ms(shown) };
+            let step = page::choose(fade_step(now), delta, FADES.len() as u32);
+            let ms = FADES.get(step as usize).copied().unwrap_or(0);
+            let target = TARGET.load(Relaxed) as usize;
+            for pad in 0..PADS {
+                if target == 0 || target == pad + 1 {
+                    if encoder == 5 {
+                        recall_pad_params(pad, Some(ms), None, None);
+                    } else {
+                        recall_pad_params(pad, None, Some(ms), None);
+                    }
+                }
+            }
+            let title = page::Text::new().put(if encoder == 5 { b"FADE IN " } else { b"FADE OUT " });
+            page::dialog(target_text(title).get(), fade_text(ms).get());
+        }
+        _ => page::dialog(b"PAD", b"EFX E FADE"),
+    }
+}
+
+fn page_touch() {}
+
+fn page_closed() {
+    save_pad_params();
+}
+
+unsafe extern "C" fn open_page() -> u32 {
+    ensure_cache();
+    unsafe { page::open(0) };
+    page::dialog(b"PAD", b"EFX E FADE");
+    0
+}
+
 macro_rules! actions {
     ($($name:ident => $body:expr;)*) => {
         $(unsafe extern "C" fn $name() -> u32 { $body })*
@@ -592,36 +604,6 @@ actions! {
     change_stop => save_change(CHANGE_STOP);
     change_fade => save_change(CHANGE_FADE);
     change_restart => save_change(CHANGE_RESTART);
-    fade_in_0 => menu_fade(Some(0), None);
-    fade_in_20 => menu_fade(Some(20), None);
-    fade_in_100 => menu_fade(Some(100), None);
-    fade_in_300 => menu_fade(Some(300), None);
-    fade_in_1000 => menu_fade(Some(1000), None);
-    fade_in_2000 => menu_fade(Some(2000), None);
-    fade_out_0 => menu_fade(None, Some(0));
-    fade_out_20 => menu_fade(None, Some(20));
-    fade_out_100 => menu_fade(None, Some(100));
-    fade_out_300 => menu_fade(None, Some(300));
-    fade_out_1000 => menu_fade(None, Some(1000));
-    fade_out_2000 => menu_fade(None, Some(2000));
-    target_all => set_target(0);
-    target_1 => set_target(1);
-    target_2 => set_target(2);
-    target_3 => set_target(3);
-    target_4 => set_target(4);
-    send_0 => menu_send(0);
-    send_25 => menu_send(25);
-    send_50 => menu_send(50);
-    send_75 => menu_send(75);
-    send_100 => menu_send(100);
-    pause_1_on => notify(set_pause(0, true));
-    pause_1_off => notify(set_pause(0, false));
-    pause_2_on => notify(set_pause(1, true));
-    pause_2_off => notify(set_pause(1, false));
-    pause_3_on => notify(set_pause(2, true));
-    pause_3_off => notify(set_pause(2, false));
-    pause_4_on => notify(set_pause(3, true));
-    pause_4_off => notify(set_pause(3, false));
 }
 
 // ---------------------------------------------------------------- pad hooks

@@ -1,4 +1,4 @@
-//! AUX stereo (L6max Extended 0.7) and two LFOs (0.8, see lfo.rs).
+//! AUX stereo (L6max Extended 0.7) and two LFOs (0.8-0.9, see lfo.rs).
 //!
 //! Mixer > "Modo AUX" > Stereo / Mono, saved in the preferences.
 //!
@@ -41,6 +41,23 @@ config_keys! {
 
 #[path = "lfo.rs"]
 mod lfo;
+#[path = "../../../comune/page.rs"]
+mod page;
+
+// What the page asks (one page per LFO).
+const PAGES: usize = 2;
+fn page_row(n: usize, encoder: u32) -> u32 {
+    lfo::ring_row(n, encoder)
+}
+fn page_turn(n: usize, encoder: u32, delta: i32) {
+    lfo::turn(n, encoder, delta)
+}
+fn page_touch() {
+    lfo::ensure_task()
+}
+fn page_closed() {
+    lfo::save_live();
+}
 
 menu_items! {
     MIXER => "LFO 1" => action(open_lfo_1);
@@ -53,6 +70,7 @@ menu_items! {
 const NOTICE_DONE: u32 = 0x0f;
 const NOTICE_ERROR: u32 = 0x14;
 
+const AUX2_MODE: u32 = 5;
 const LANES: usize = 12;
 const CHANNELS: usize = 8;
 
@@ -291,9 +309,27 @@ unsafe extern "C" fn switch_mono() -> u32 {
 }
 
 unsafe extern "C" fn open_lfo_1() -> u32 {
-    unsafe { (lfo::OPEN[0])() }
+    unsafe { lfo::open(0) }
 }
 
 unsafe extern "C" fn open_lfo_2() -> u32 {
-    unsafe { (lfo::OPEN[1])() }
+    unsafe { lfo::open(1) }
+}
+
+/// In stereo the AUX 2 knob is a pan: show it as the main PAN shows
+/// (0.9). Mode 5 = AUX 2.
+#[function_entry_hook(mixer_apply_channel_parameter)]
+pub unsafe fn aux_stereo_pan_text(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) {
+    let action = hook_continue(channel, mode, absolute, delta, value);
+    if mode == AUX2_MODE && (channel as usize) < CHANNELS && delta != 0 && stereo() && page::PAGE.load(Acquire) == 0 {
+        let pan = aux2_of(channel as usize) as u32;
+        let text = page::Text::new();
+        let text = match pan {
+            63 | 64 => text.put(b"CENTER"),
+            0..63 => text.put(b"L ").number(((63 - pan) * 100 + 31) / 63).put(b"%"),
+            _ => text.put(b"R ").number(((pan - 64) * 100 + 31) / 63).put(b"%"),
+        };
+        page::dialog(b"PAN AUX", text.get());
+    }
+    action
 }

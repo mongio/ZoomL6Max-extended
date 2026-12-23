@@ -1,0 +1,32 @@
+[[effects]]
+controls = ["encoder-parameters", "variants"]
+id = "banco-room"
+tap_action = "toggle-editor"
+title = "BANCO ROOM"
+
+[package]
+author = "mongio"
+category = "effects"
+description = "Room slot bank: TIMELAG, CORALE (chorus + plate) or the stock Room, chosen from Mixer > Effetto Room and saved with each scene."
+emulator_gui = false
+emulator_order = 91
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "efx-banco-room"
+order = 91
+readme = "README.md"
+sd_card_models = []
+summary = "TIMELAG, CORALE or stock Room in the Room slot."
+title = "Banco Room"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 91
+website_sd_models = []
+
+[[package.requires]]
+name = "knob-dialog"
+version = "1.0.0"

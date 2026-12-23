@@ -1,20 +1,21 @@
 # AUX stereo e LFO
 
-Due aggiunte al mixer: due LFO (0.8) e l'AUX stereo (0.7).
+Due aggiunte al mixer: due LFO (0.8, ampliati nella 0.9) e l'AUX stereo (0.7).
 
-# I due LFO (0.8)
+# I due LFO
 
 **Menu → Mixer → LFO 1** (o **LFO 2**) apre la pagina dell'LFO sulla schermata
 principale. Gli encoder dei canali diventano:
 
 | Encoder | Parametro |
 | --- | --- |
-| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX. In AUX stereo: AUX (mandata) e PAN AUX |
-| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12 |
+| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX |
+| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT |
 | 3 | FORMA: seno, triangolo, rampa su, rampa giù, quadra, casuale |
 | 4 | VELOCITÀ: da 0,02 a 10 Hz |
 | 5 | SYNC: off, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
 | 6 | PROFONDITÀ: 0 = spento |
+| 8 | passa da LFO 1 a LFO 2 e viceversa |
 
 Si esce con **TAP**, con un pulsante di modo (LEVEL, PAN, AUX…) o con MENU.
 L'LFO continua a girare.
@@ -28,9 +29,37 @@ L'LFO continua a girare.
   sommano.
 - **Scene**: tenendo premuto SCENE si salvano tutti e due gli LFO; al richiamo
   tornano. Le scene salvate prima della 0.8 lasciano gli LFO come sono.
+- **MASTER e SUB OUT** (0.9): solo *livello* (tremolo di tutta l'uscita: dal volume
+  impostato in giù) e *pan* (bilanciamento).
+  - Il LFO sul MASTER si sente anche nel MONITOR e finisce nella **traccia MASTER**
+    registrata; le tracce dei singoli canali non cambiano.
+  - Con l'interruttore del SUB OUT su MASTER, il SUB OUT segue il LFO del MASTER; il *pan*
+    del SUB OUT funziona solo con l'interruttore su SUB-MIX (il display lo ricorda).
 - **Clock MIDI** da MIDI IN o dalla porta USB MIDI IN/OUT: Start rimette in
   fase; se il clock si ferma l'LFO prosegue alla sua VELOCITÀ. Se arrivano due
   clock insieme vale il primo.
+
+## Quattro casse: QUAD SUB e QUAD AUX (0.9)
+
+Il canale gira in cerchio su quattro casse: davanti a sinistra → davanti a destra →
+dietro a destra → dietro a sinistra.
+
+| Destinazione | Davanti | Dietro | Da alzare sul canale |
+| --- | --- | --- | --- |
+| QUAD SUB | MASTER L/R | SUB OUT L/R (interruttore su SUB-MIX) | LEVEL e SUB-MIX |
+| QUAD AUX | MASTER L/R | AUX SEND 1/2, con AUX stereo acceso | LEVEL e AUX 1 |
+
+Se manca qualcosa il display lo dice al posto del titolo (ALZA SUB-MIX, ALZA AUX 1,
+SERVE AUX STEREO).
+
+- FORMA è il percorso: RAMPA SU gira sempre nello stesso verso, RAMPA GIÙ nel verso opposto,
+  SENO e TRIANGOLO un giro avanti e uno indietro, QUADRA salta da una cassa all'altra in
+  ordine, CASUALE salta a caso.
+- VELOCITÀ o SYNC è la durata di un giro intero.
+- PROFONDITÀ: a 100 il suono sta tutto sul cerchio, sotto resta in parte dov'è il canale.
+- Fra due casse vicine la potenza resta costante.
+- LEVEL e SUB-MIX (o AUX 1) fanno da equilibrio fra davanti e dietro.
+- Un canale stereo ruota tenendo la sua larghezza: sinistro e destro stanno su due casse vicine.
 
 Un task calcola i guadagni ogni 16 ms con le curve di serie e li manda come
 rampe di serie da 16 ms (`l6max/src/lfo.rs`).
@@ -39,7 +68,9 @@ Prove (emulatore, firmware completo, guadagni letti in memoria): le cinque
 destinazioni, canale mono e stereo, scene A/B, AUX stereo, riaccensione,
 ritorno esatto ai valori di partenza, byte di clock sui due ingressi. Forme e
 aggancio al clock provati al computer con lo stesso codice (120 BPM: errore di
-fase sotto 0,3 % del ciclo). Il suono in uscita è da provare sul mixer.
+fase sotto 0,3 % del ciclo). Dalla 0.9 anche
+l'audio in uscita, con un tono in ingresso: cerchio nell'ordine giusto e potenza costante su
+canale mono e stereo, QUAD AUX, MASTER, SUB OUT, traccia MASTER registrata.
 
 # AUX stereo (0.7)
 
@@ -64,8 +95,7 @@ la patch non interviene.
     diversa da quella del master.
   - Segue la stessa legge del pan principale.
   - Il valore è quello di AUX 2 del canale, quindi viene salvato con le scene.
-  - Il display mostra il valore come se fosse una mandata: a metà corsa
-    (64) il canale è al centro.
+  - Dalla 0.9 il display mostra la posizione: L 25%, CENTER, R 100%.
 - **Canali stereo (5/6 … 11/12)**: sinistro e destro restano separati, non
   vengono sommati in mono come nelle AUX di serie. L'encoder AUX 2 fa da
   bilanciamento, come il pan principale dei canali stereo.

@@ -1,0 +1,32 @@
+# Menu > Mixer > Effetto Room > (titolo scelto dal caso che include)
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Mixer"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Mixer"]
+title = "Effetto Room"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"

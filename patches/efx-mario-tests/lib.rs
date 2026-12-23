@@ -9,8 +9,12 @@ pub mod nebbia;
 pub mod scia;
 #[path = "../efx-orbital/l6max/src/orbital.rs"]
 pub mod orbital;
-#[path = "../efx-banco/l6max/src/orbscia.rs"]
-pub mod orbscia;
+#[path = "../comune/coro.rs"]
+pub mod coro;
+#[path = "../efx-banco/l6max/src/corodelay.rs"]
+pub mod corodelay;
+#[path = "../efx-banco-room/l6max/src/corale.rs"]
+pub mod corale;
 
 /// Workspace available to an effect: 0xBB800 bytes minus the router's 0x100.
 pub const WORKSPACE: usize = 0x000b_b800 - 0x100;
@@ -306,86 +310,183 @@ mod scia_tests {
 }
 
 #[cfg(test)]
-mod orbscia_tests {
+mod corale_tests {
     use super::*;
+    fn rms(v: &[(f32, f32)]) -> f32 {
+        (v.iter().map(|(l, r)| l * l + r * r).sum::<f32>() / (2 * v.len()).max(1) as f32).sqrt()
+    }
+    fn render(p: corale::Parameters, secs: f32, mut input: impl FnMut(usize) -> f32) -> Vec<(f32, f32)> {
+        let mut c = zeroed::<corale::Corale>();
+        c.init(p);
+        (0..(48000.0 * secs) as usize).map(|i| { let x = input(i); c.process_sample(x, x) }).collect()
+    }
+    /// Correlation of the two sides: 1 = mono.
+    fn correlation(v: &[(f32, f32)]) -> f32 {
+        let (mut a, mut b, mut c) = (0.0f64, 0.0f64, 0.0f64);
+        for &(l, r) in v { a += (l * r) as f64; b += (l * l) as f64; c += (r * r) as f64; }
+        (a / (b * c).sqrt()) as f32
+    }
 
     #[test]
-    fn orbscia_fits_and_stays_bounded() {
-        let size = std::mem::size_of::<orbscia::OrbScia>();
-        println!("orbscia {size} bytes (workspace {WORKSPACE})");
+    fn corale_fits_level_and_decay() {
+        let size = std::mem::size_of::<corale::Corale>();
+        println!("corale {size} bytes (workspace {WORKSPACE})");
         assert!(size <= WORKSPACE);
-        let mut seed = 11u32;
-        for mode in 0..orbital::M_NUM {
-            for space in [0.0f32, 0.3, 0.75, 1.0] {
-                let mut o = zeroed::<orbscia::OrbScia>();
-                o.init(scia::Parameters::default());
-                o.orbital.set_mode(mode);
-                o.resonance = 1.0;
-                o.apply_resonance();
-                o.space = space;
-                o.apply_space();
-                let mut energy = 0.0f32;
-                for i in 0..48000 {
-                    let x = if i < 24000 { noise(&mut seed) * 0.5 } else { 0.0 };
-                    let (l, r) = o.process_sample(x, -x);
-                    assert!(l.is_finite() && r.is_finite() && l.abs() < 6.0 && r.abs() < 6.0, "mode {mode} space {space}");
-                    energy += l * l + r * r;
-                }
-                assert!(energy > 1.0, "mode {mode} silent");
-            }
-        }
-    }
-
-    #[test]
-    fn orbscia_space_zero_is_orbital_alone() {
-        // SPAZIO 0: no echoes or reverb after the input stops (beyond ORBITAL's own lines).
-        let mut o = zeroed::<orbscia::OrbScia>();
-        o.init(scia::Parameters::default());
-        o.space = 0.0;
-        o.apply_space();
-        let mut seed = 3u32;
-        let mut tail = 0.0f32;
-        for i in 0..96000 {
-            let x = if i < 24000 { noise(&mut seed) * 0.5 } else { 0.0 };
-            let (l, r) = o.process_sample(x, x);
-            if i > 72000 { tail += l * l + r * r; }
-        }
-        assert!(tail < 1e-3, "tail {tail}");
-        // SPAZIO 1: the reverb keeps ringing.
-        let mut o = zeroed::<orbscia::OrbScia>();
-        o.init(scia::Parameters::default());
-        o.space = 1.0;
-        o.apply_space();
-        let mut tail = 0.0f32;
-        for i in 0..96000 {
-            let x = if i < 24000 { noise(&mut seed) * 0.5 } else { 0.0 };
-            let (l, r) = o.process_sample(x, x);
-            if i > 36000 && i < 48000 { tail += l * l + r * r; }
-        }
-        assert!(tail > 1e-2, "tail {tail}");
-    }
-
-    #[test]
-    fn cost_scia_orbital_orbscia() {
-        let frames = 48000 * 5;
-        let mut seed = 9u32;
+        let burst = |seed: u32| { let mut s = seed; (0..48000).map(|_| 0.3 * noise(&mut s)).collect::<Vec<f32>>() };
+        let b = burst(21);
+        let out = render(corale::Parameters::default(), 8.0, |i| *b.get(i).unwrap_or(&0.0));
         let mut sc = zeroed::<scia::Scia>();
-        sc.init(scia::Parameters::default());
-        let t0 = std::time::Instant::now();
+        sc.init(scia::Parameters { mix: 1.0, ..Default::default() });
+        let reference: Vec<_> = (0..48000 * 8).map(|i| { let x = *b.get(i).unwrap_or(&0.0); sc.process_sample(x, x) }).collect();
+        let (level, other) = (rms(&out[24000..48000]), rms(&reference[24000..48000]));
+        let late = rms(&out[48000 * 7..]);
+        println!("corale level {level}, SCIA reverb {other}, after 6 s {late}, sides {}", correlation(&out[24000..48000]));
+        assert!(level > other * 0.5 && level < other * 2.0);
+        assert!(late < level * 0.01);
+        assert!(correlation(&out[24000..48000]) < 0.6);
+    }
+
+    #[test]
+    fn corale_chorus_moves_the_pitch() {
+        // A steady tone: without the chorus the level of the tail input is
+        // steady; the sweep makes it beat.
+        let depth = |chorus: f32| {
+            let p = corale::Parameters { chorus, rate_hz: 1.0, decay: 0.0, modulation: 0.0, ..Default::default() };
+            let out = render(p, 5.0, |i| 0.3 * (i as f32 * 0.115).sin());
+            let blocks: Vec<f32> = out[48000..].chunks(2400).map(rms).collect();
+            let hi = blocks.iter().fold(0.0f32, |a, &b| a.max(b));
+            let lo = blocks.iter().fold(9.0f32, |a, &b| a.min(b));
+            hi / lo
+        };
+        let (off, on) = (depth(0.0), depth(1.0));
+        println!("level swing: chorus off {off:.3}, on {on:.3}");
+        assert!(off < 1.05 && on > 1.1);
+    }
+
+    #[test]
+    fn corale_extremes_bounded_and_die_out() {
+        let p = corale::Parameters { chorus: 1.0, rate_hz: 3.0, decay: 1.0, damping: 0.0, size: 1.5, predelay_ms: 250.0, low_cut: 0.0, modulation: 1.0 };
+        let mut seed = 5u32;
+        let out = render(p, 20.0, |_| 0.7 * noise(&mut seed));
+        let peak = out.iter().map(|(l, r)| l.abs().max(r.abs())).fold(0.0, f32::max);
+        println!("extremes peak {peak}");
+        assert!(out.iter().all(|(l, r)| l.is_finite() && r.is_finite()) && peak < 8.0);
+        let mut seed = 6u32;
+        let out = render(p, 40.0, |i| if i < 48000 { 0.5 * noise(&mut seed) } else { 0.0 });
+        let (a, b) = (rms(&out[48000..96000]), rms(&out[out.len() - 48000..]));
+        println!("decay max: {a} -> {b} after 38 s");
+        assert!(b < a * 0.1);
+    }
+
+    #[test]
+    fn cost_against_scia() {
+        let frames = 48000 * 5;
+        let mut best = [f64::MAX; 4];
         let mut acc = 0.0;
-        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += sc.process_sample(x, x).0; }
-        let a = t0.elapsed().as_nanos() as f64 / frames as f64;
-        let mut or = zeroed::<orbital::Orbital>();
-        or.init();
-        or.set_mode(orbital::M_XPHASER);
-        let t0 = std::time::Instant::now();
-        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += or.process_sample(x, x).0; }
-        let b = t0.elapsed().as_nanos() as f64 / frames as f64;
-        let mut os = zeroed::<orbscia::OrbScia>();
-        os.init(scia::Parameters::default());
-        let t0 = std::time::Instant::now();
-        for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += os.process_sample(x, x).0; }
-        let c = t0.elapsed().as_nanos() as f64 / frames as f64;
-        println!("host ns/frame: scia {a:.1}, orbital {b:.1}, orbital+scia {c:.1} ({acc})");
+        for _ in 0..3 {
+            let mut seed = 9u32;
+            let mut sc = zeroed::<scia::Scia>();
+            sc.init(scia::Parameters::default());
+            let t0 = std::time::Instant::now();
+            for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += sc.process_sample(x, x).0; }
+            best[0] = best[0].min(t0.elapsed().as_nanos() as f64 / frames as f64);
+            let mut or = zeroed::<orbital::Orbital>();
+            or.init();
+            or.set_mode(orbital::M_XPHASER);
+            let t0 = std::time::Instant::now();
+            for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += or.process_sample(x, x).0; }
+            best[1] = best[1].min(t0.elapsed().as_nanos() as f64 / frames as f64);
+            let mut co = zeroed::<corale::Corale>();
+            co.init(corale::Parameters::default());
+            let t0 = std::time::Instant::now();
+            for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += co.process_sample(x, x).0; }
+            best[2] = best[2].min(t0.elapsed().as_nanos() as f64 / frames as f64);
+            let mut cd = zeroed::<corodelay::CoroDelay>();
+            cd.init(corodelay::Parameters::default());
+            let t0 = std::time::Instant::now();
+            for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += cd.process_sample(x, x).0; }
+            best[3] = best[3].min(t0.elapsed().as_nanos() as f64 / frames as f64);
+        }
+        println!("host ns/frame: scia {:.1}, orbital {:.1}, corale {:.1}, coro delay {:.1} ({acc})", best[0], best[1], best[2], best[3]);
+    }
+}
+
+#[cfg(test)]
+mod corodelay_tests {
+    use super::*;
+    use corodelay::{CoroDelay, Parameters};
+
+    fn click(p: Parameters, secs: f32) -> Vec<(f32, f32)> {
+        let mut d = zeroed::<CoroDelay>();
+        d.init(p);
+        (0..(48000.0 * secs) as usize).map(|i| { let x = if i == 0 { 0.5 } else { 0.0 }; d.process_sample(x, x) }).collect()
+    }
+    fn peak(v: &[(f32, f32)], at: usize) -> (f32, f32) {
+        v[at - 40..at + 40].iter().fold((0.0, 0.0), |a, x| (a.0.max(x.0.abs()), a.1.max(x.1.abs())))
+    }
+    fn clean() -> Parameters {
+        Parameters { chorus: 0.0, time_ms: 250.0, feedback: 0.5, tone: 1.0, low_cut: 0.0, ..Default::default() }
+    }
+
+    #[test]
+    fn echoes_on_time_and_clean() {
+        println!("coro delay {} bytes (workspace {WORKSPACE})", std::mem::size_of::<CoroDelay>());
+        assert!(std::mem::size_of::<CoroDelay>() <= WORKSPACE);
+        let out = click(clean(), 2.0);
+        let (a, b, c) = (peak(&out, 12000).0, peak(&out, 24000).0, peak(&out, 36000).0);
+        println!("echoes {a:.3} {b:.3} {c:.3}");
+        assert!((a - 0.5).abs() < 0.01 && (b / a - 0.49).abs() < 0.01 && (c / b - 0.49).abs() < 0.01);
+        let between = out[12100..23900].iter().fold(0.0f32, |m, x| m.max(x.0.abs()));
+        assert!(between < 0.01, "between {between}");
+        // Wet only, unless DIRETTO is up.
+        assert!(peak(&out, 40).0 < 1e-3);
+        assert!((peak(&click(Parameters { direct: 1.0, ..clean() }, 1.0), 40).0 - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn ping_pong_alternates() {
+        let out = click(Parameters { ping_pong: true, ..clean() }, 2.0);
+        let e: Vec<_> = (1..=4).map(|k| peak(&out, 12000 * k)).collect();
+        println!("ping-pong {e:.3?}");
+        assert!(e[0].0 > 0.45 && e[0].1 < 0.01 && e[1].1 > 0.45 && e[1].0 < 0.01);
+        assert!(e[2].0 > 0.1 && e[2].1 < 0.01 && e[3].1 > 0.1);
+    }
+
+    #[test]
+    fn new_time_does_not_bend_the_pitch() {
+        // A steady 440 Hz through the change: every cycle keeps its length.
+        let mut d = zeroed::<CoroDelay>();
+        let mut p = Parameters { feedback: 0.0, ..clean() };
+        d.init(p);
+        let mut out = vec![];
+        for i in 0..96000 {
+            if i == 48000 { p.time_ms = 700.0; d.set_parameters(p); }
+            let x = 0.4 * (std::f32::consts::TAU * 440.0 * i as f32 / 48000.0).sin();
+            out.push(d.process_sample(x, x).0);
+        }
+        let after = &out[50200..80000];
+        let ups = after.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f32;
+        let hz = ups * 48000.0 / after.len() as f32;
+        let jump = out[47990..50200].windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+        println!("after the change {hz:.1} Hz, largest step {jump:.3}");
+        assert!((hz - 440.0).abs() < 2.0 && jump < 0.05);
+    }
+
+    #[test]
+    fn extremes_stay_bounded() {
+        for ping_pong in [false, true] {
+            let mut d = zeroed::<CoroDelay>();
+            d.init(Parameters { chorus: 1.0, rate_hz: 3.0, time_ms: 20.0, feedback: 1.0, tone: 1.0, low_cut: 0.0, ping_pong, direct: 1.0 });
+            let mut seed = 4u32;
+            let mut top = 0.0f32;
+            for i in 0..48000 * 20 {
+                let x = if i < 48000 * 10 { noise(&mut seed) * 0.8 } else { 0.0 };
+                let (l, r) = d.process_sample(x, -x);
+                assert!(l.is_finite() && r.is_finite());
+                top = top.max(l.abs()).max(r.abs());
+            }
+            println!("extremes peak {top}");
+            assert!(top < 3.0);
+        }
     }
 }

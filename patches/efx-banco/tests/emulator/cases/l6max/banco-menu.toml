@@ -1,13 +1,13 @@
 # Banco Spring: SCIA di partenza, poi ORBITAL e lo Spring originale scelti dal
 # menu mentre lo slot Spring è acceso (processore 2 per gli effetti nuovi, 0 per
-# lo Spring originale), poi di nuovo ORBITAL e infine ORBITAL + SCIA (0.6). Nel primo avvio la mandata del
+# lo Spring originale), poi di nuovo ORBITAL e infine SCIA. Nel primo avvio la mandata del
 # canale resta a zero, quindi dopo il menu si controlla solo il processore.
 version = 1
 models = ["l6max"]
 backends = ["headless"]
 state = "none"
 card = "empty"
-effect_replacements = { room = "timelag", spring = "banco" }
+effect_replacements = { room = "banco-room", spring = "banco" }
 effect_placement = "firmware"
 # Preferenze e menu vengono da config-loader e menu-loader, portati qui da
 # midi-in-mixer come nel firmware vero (non dentro l'unità degli effetti).
@@ -244,7 +244,7 @@ guest_ms = 1000
 action = "select-menu-item"
 menu = "main"
 path = ["Mixer", "Effetto Spring"]
-title = "ORBITAL + SCIA"
+title = "SCIA"
 
 [[step]]
 action = "press"
@@ -256,7 +256,7 @@ guest_ms = 1500
 
 [[step]]
 action = "checkpoint"
-name = "orbital-piu-scia"
+name = "di-nuovo-scia"
 
 [[step]]
 action = "wait-effect-slot"

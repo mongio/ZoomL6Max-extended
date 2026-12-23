@@ -4,32 +4,33 @@ Lo slot **Spring** della L6max tiene quattro effetti, uno alla volta:
 
 - **SCIA**: delay + riverbero;
 - **ORBITAL**: SUPERORBITAL di Mario Texture;
-- **ORBITAL + SCIA** (0.6): ORBITAL seguito in serie dal delay e dal riverbero di SCIA;
+- **CORO DELAY** (0.9): chorus seguito da un delay digitale;
 - **Spring originale**: il riverbero a molla di serie.
 
-## ORBITAL + SCIA
+ORBITAL + SCIA (0.6–0.8) è stato tolto: costava il doppio di SCIA e bloccava il mixer.
+Chi lo aveva salvato, anche in una scena, trova SCIA.
+
+## CORO DELAY (0.9)
+
+Chorus stereo leggero tipo Roland/Boss davanti a un delay digitale pulito.
 
 | Encoder | Parametro |
 | --- | --- |
-| 1 | MODO (parte da XPHASER) |
-| 2 | VELOCITA |
-| 3 | RISONANZA: nei modi XPHASER, XFLANGE, XJET la retroazione; negli altri la Q delle campane di EQ |
-| 4 | MOTION: quanto si muovono le bande; nei modi X l'escursione dello sweep |
-| 5 | TEMPO del delay |
-| 6 | RIPETIZIONI |
-| 7 | DECADIMENTO del riverbero |
-| 8 | SPAZIO: 0 = solo ORBITAL; fino a metà entrano gli echi; da metà a fine gli echi passano nel riverbero |
-
-Il suono di ORBITAL esce sempre. Fissi: SPREAD 90 %, DEPTH, SWEEP, PEAK EQ, TONO ECO,
-SMORZAMENTO 35 %, DIMENSIONE e modulazione del riverbero ai valori di partenza.
-Sul computer costa circa il doppio di NEBBIA della 0.1: va provato sul mixer.
+| 1 | CORO 0–100 % |
+| 2 | VELOCITA del coro 0,1–3 Hz |
+| 3 | TEMPO 20–3000 ms; cambiandolo passa al nuovo con una dissolvenza, senza piegare l'intonazione |
+| 4 | RIPETIZIONI (al massimo si spengono piano: 98 %) |
+| 5 | TONO delle ripetizioni |
+| 6 | TAGLIO BASSI delle ripetizioni |
+| 7 | STEREO: DRITTO / PING-PONG |
+| 8 | CORO DIRETTO: quanto coro esce subito, prima degli echi (0 = solo echi) |
 
 Si sceglie da **Menu → Mixer → Effetto Spring**. La scelta resta dopo lo
 spegnimento. Tenendo premuto un tasto **SCENE** per salvare la scena si salva
 anche l'effetto Spring scelto; richiamando la scena torna quello. Le scene
 salvate prima non cambiano l'effetto.
 
-Con SCIA, ORBITAL e ORBITAL + SCIA, **TAP** apre l'editor degli 8 encoder come prima.
+Con SCIA, ORBITAL e CORO DELAY, **TAP** apre l'editor degli 8 encoder come prima.
 
 Il pacchetto usa le preferenze (config-loader) e il menu (menu-loader) senza
 dichiararli: li portano midi-in-mixer e pad-per-scena come unità a sé. Se

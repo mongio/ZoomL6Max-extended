@@ -1,14 +1,14 @@
 # Mandata EFX dei pad (0.6): nessun canale manda all'effetto (primo avvio,
 # niente ingresso audio), quindi l'effetto (SCIA nel Banco Spring) dà uscita
 # solo se il pad 1 ci arriva con la sua mandata, impostata dal menu
-# Sound Pad > Fade e mandata pad > Per il pad 1 > Mandata EFX 100 %.
+# Sound Pad > Pad EFX e fade, encoder 1.
 version = 1
 models = ["l6max"]
 backends = ["headless"]
 card = "pad-sfuma"
 patches = ["pad-per-scena", "midi-in-mixer"]
 state = "none"
-effect_replacements = { room = "timelag", spring = "banco" }
+effect_replacements = { room = "banco-room", spring = "banco" }
 effect_placement = "firmware"
 
 [case]
@@ -79,20 +79,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Fade e mandata pad"
-
-[[step]]
-action = "press"
-control = "recorder.confirm"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
-action = "select-menu-item"
-menu = "main"
-path = ["Sound Pad", "Fade e mandata pad"]
-title = "Per il pad 1"
+title = "Pad EFX e fade"
 
 [[step]]
 action = "press"
@@ -103,58 +90,31 @@ action = "delay"
 guest_ms = 2000
 
 [[step]]
-action = "press"
-control = "recorder.down"
+action = "encoder"
+channel = 1
+steps = 60
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 60
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 60
 
 [[step]]
 action = "delay"
-guest_ms = 1000
-
-[[step]]
-action = "select-menu-item"
-menu = "main"
-path = ["Sound Pad", "Fade e mandata pad"]
-title = "Mandata EFX 100 %"
+guest_ms = 500
 
 [[step]]
 action = "press"
-control = "recorder.confirm"
+control = "tap-button"
 
 [[step]]
 action = "delay"
-guest_ms = 3000
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "delay"
-guest_ms = 800
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "delay"
-guest_ms = 800
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "delay"
-guest_ms = 800
-
-[[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "delay"
-guest_ms = 800
+guest_ms = 4000
 
 [[step]]
 action = "checkpoint"
@@ -214,20 +174,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Fade e mandata pad"
-
-[[step]]
-action = "press"
-control = "recorder.confirm"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
-action = "select-menu-item"
-menu = "main"
-path = ["Sound Pad", "Fade e mandata pad"]
-title = "Fade out 2 s"
+title = "Pad EFX e fade"
 
 [[step]]
 action = "press"
@@ -235,39 +182,105 @@ control = "recorder.confirm"
 
 [[step]]
 action = "delay"
-guest_ms = 3000
+guest_ms = 2000
 
 [[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "delay"
-guest_ms = 800
-
-[[step]]
-action = "press"
-control = "recorder.menu"
+action = "encoder"
+channel = 7
+steps = 1
 
 [[step]]
 action = "delay"
-guest_ms = 800
+guest_ms = 200
 
 [[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "delay"
-guest_ms = 800
-
-[[step]]
-action = "press"
-control = "recorder.menu"
+action = "encoder"
+channel = 7
+steps = 1
 
 [[step]]
 action = "delay"
-guest_ms = 800
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
 
 [[step]]
 action = "checkpoint"

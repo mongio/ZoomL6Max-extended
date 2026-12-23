@@ -6,17 +6,17 @@
 # Scarica (una volta) il toolkit di derekstavis/zoom-l6-hacks alla versione
 # provata, ci copia dentro gli effetti di questo repository, prova il DSP sul
 # computer e scrive L6max.bin pronto per l'aggiornamento.
-# Variabili utili: ROOM=timelag SPRING=banco (banco = SCIA / ORBITAL / Spring originale
+# Variabili utili: ROOM=banco-room SPRING=banco (banco-room = TIMELAG / CORALE / Room originale; banco = SCIA / ORBITAL / Spring originale
 # scelti da menu; anche scia, orbital, nebbia; stock = effetto di serie),
-# VERSION=0118 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena aux-stereo looper" (patch
+# VERSION=0119 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena aux-stereo looper" (patch
 # in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
 FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
-ROOM=${ROOM:-timelag}
+ROOM=${ROOM:-banco-room}
 SPRING=${SPRING:-banco}
-VERSION=${VERSION:-0118}
+VERSION=${VERSION:-0119}
 PATCHES=${PATCHES-midi-in-mixer pad-per-scena aux-stereo looper}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)

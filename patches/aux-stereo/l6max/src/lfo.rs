@@ -1,8 +1,13 @@
 //! Two LFOs on the mixer (0.8), saved with each scene.
 //!
 //! Mixer > "LFO 1" / "LFO 2" opens a page on the recorder screen: the channel
-//! encoders set destination, channel, shape, speed, clock sync and depth.
-//! TAP, a mode button or MENU closes it.
+//! encoders set destination, channel, shape, speed, clock sync and depth; the
+//! eighth goes from one LFO to the other. TAP, a mode button or MENU closes it.
+//!
+//! 0.9: besides the channels an LFO can move the whole MASTER or SUB OUT
+//! (level or balance), or turn a channel around four speakers: front left,
+//! front right, rear right, rear left. The front is the MASTER, the rear is
+//! the SUB OUT (QUAD SUB) or the stereo AUX (QUAD AUX).
 //!
 //! An LFO moves around the value set on the channel and never writes it: a
 //! task computes the channel's gains every 16 ms from the stored values plus
@@ -33,7 +38,8 @@ const LEVELS: usize = 0x8046_00a4;
 // ------------------------------------------------------------- settings
 
 /// One LFO packed in a word: destination 3 bits, channel 3, shape 3,
-/// speed 7, sync 4, depth 7.
+/// speed 7, sync 4, depth 7, and one more channel bit (0.9: 8 = MASTER,
+/// 9 = SUB OUT).
 #[derive(Clone, Copy, PartialEq)]
 struct Lfo {
     dest: u32,
@@ -49,7 +55,15 @@ const LEVEL: u32 = 1;
 const AUX1: u32 = 2;
 const AUX2: u32 = 3;
 const EFX: u32 = 4;
-const DESTS: u32 = 5;
+const QUAD_SUB: u32 = 5;
+const QUAD_AUX: u32 = 6;
+const DESTS: u32 = 7;
+/// The destinations that move a value of the channel (the others turn it).
+const VALUES: usize = 5;
+
+const TARGETS: u32 = 10;
+const MASTER: u32 = 8;
+const SUB_OUT: u32 = 9;
 
 const SHAPES: [&[u8]; 6] = [b"SENO", b"TRIANGOLO", b"RAMPA SU", b"RAMPA GIU", b"QUADRA", b"CASUALE"];
 /// Sync choices and their length in MIDI clocks (24 per quarter); 0 = off.
@@ -72,20 +86,27 @@ const NONE: u32 = u32::MAX;
 
 impl Lfo {
     fn pack(self) -> u32 {
-        self.dest | self.channel << 3 | self.shape << 6 | self.speed << 9 | self.sync << 16 | self.depth << 20
+        self.dest
+            | (self.channel & 7) << 3
+            | self.shape << 6
+            | self.speed << 9
+            | self.sync << 16
+            | self.depth << 20
+            | (self.channel >> 3) << 27
     }
 
     fn unpack(v: u32) -> Option<Self> {
         let lfo = Lfo {
             dest: v & 7,
-            channel: v >> 3 & 7,
+            channel: v >> 3 & 7 | (v >> 27 & 1) << 3,
             shape: v >> 6 & 7,
             speed: v >> 9 & 127,
             sync: v >> 16 & 15,
             depth: v >> 20 & 127,
         };
-        (v >> 27 == 0
+        (v >> 28 == 0
             && lfo.dest < DESTS
+            && lfo.channel < TARGETS
             && lfo.shape < SHAPES.len() as u32
             && lfo.sync < SYNCS.len() as u32
             && lfo.depth <= 100)
@@ -99,10 +120,6 @@ pub static LFO_SETTINGS: [AtomicU32; COUNT] =
     [AtomicU32::new(DEFAULT_WORD), AtomicU32::new(DEFAULT_WORD)];
 const DEFAULT_WORD: u32 = DEFAULT.speed << 9;
 
-/// 0 = closed, 1-2 = the LFO on the page.
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".data.aux_stereo")]
-pub static LFO_PAGE: AtomicU32 = ZERO;
 /// Steps computed, for the emulator's checks.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".data.aux_stereo")]
@@ -130,7 +147,7 @@ fn scene_key(scene: usize, n: usize) -> Preference<u32> {
     key(4 + (scene * COUNT + n) as u16)
 }
 
-fn save_live() -> bool {
+pub fn save_live() -> bool {
     unsafe { Config::connect() }
         .and_then(|config| {
             for (n, v) in LFO_SETTINGS.iter().enumerate() {
@@ -314,10 +331,31 @@ struct Runner {
     phase: f32,
     random: f32,
     seed: u32,
+    /// CASUALE around the speakers: the one it is on.
+    speaker: u32,
+}
+
+/// One step: the wave (-1..1) and the place on the circle of speakers
+/// (0 front left, 1 front right, 2 rear right, 3 rear left, 4 = 0).
+#[derive(Clone, Copy)]
+struct Step {
+    value: f32,
+    place: f32,
 }
 
 impl Runner {
-    fn step(&mut self, lfo: Lfo, ms: u32) -> f32 {
+    const fn new(seed: u32) -> Self {
+        Self { phase: 0.0, random: 0.0, seed, speaker: 0 }
+    }
+
+    fn next_random(&mut self) -> u32 {
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 17;
+        self.seed ^= self.seed << 5;
+        self.seed >> 8
+    }
+
+    fn step(&mut self, lfo: Lfo, ms: u32) -> Step {
         let clocks = SYNCS[lfo.sync as usize % SYNCS.len()].1;
         let next = if clocks != 0 { synced_phase(clocks) } else { None };
         let phase = next.unwrap_or_else(|| {
@@ -325,13 +363,61 @@ impl Runner {
             if p >= 1.0 { (p - 1.0).min(0.999) } else { p }
         });
         if phase < self.phase {
-            self.seed ^= self.seed << 13;
-            self.seed ^= self.seed >> 17;
-            self.seed ^= self.seed << 5;
-            self.random = (self.seed >> 8) as f32 / 8_388_608.0 - 1.0;
+            self.random = self.next_random() as f32 / 8_388_608.0 - 1.0;
+        }
+        let quarter = (phase * 4.0) as u32;
+        if quarter != (self.phase * 4.0) as u32 {
+            // Another speaker, never the same one twice.
+            self.speaker = (self.speaker + 1 + self.next_random() % 3) & 3;
         }
         self.phase = phase;
-        wave(lfo.shape, phase, self.random)
+        let value = wave(lfo.shape, phase, self.random);
+        let place = match lfo.shape {
+            // There and back: a whole turn one way, then the other.
+            0 | 1 => 2.0 * (value + 1.0),
+            2 => 4.0 * phase,
+            3 => 4.0 * (1.0 - phase),
+            4 => quarter as f32,
+            _ => self.speaker as f32,
+        };
+        Step { value, place }
+    }
+}
+
+/// How much of a sound at `place` goes to `speaker`: constant power between
+/// neighbours, nothing further away.
+fn at_speaker(place: f32, speaker: f32) -> f32 {
+    let mut away = place - speaker;
+    while away > 2.0 {
+        away -= 4.0;
+    }
+    while away < -2.0 {
+        away += 4.0;
+    }
+    let near = 1.0 - away.abs();
+    if near <= 0.0 {
+        return 0.0;
+    }
+    // sin(near * 90 degrees), as in `wave`.
+    let y = near * (2.0 - near);
+    y * (0.775 + 0.225 * y)
+}
+
+/// A channel turning around the speakers.
+#[derive(Clone, Copy)]
+struct Turn {
+    place: f32,
+    /// 0 = where the channel's own pan leaves it, 1 = on the circle.
+    depth: f32,
+    /// The rear is the stereo AUX, not the SUB OUT.
+    aux: bool,
+}
+
+impl Turn {
+    fn mix(self, lane: usize, speaker: f32, own: f32) -> f32 {
+        // A stereo channel keeps its width: its right side is one speaker on.
+        let place = self.place + if lane >= 4 && lane % 2 == 1 { 1.0 } else { 0.0 };
+        own + (at_speaker(place, speaker) - own) * self.depth
     }
 }
 
@@ -382,12 +468,14 @@ fn rows_of(lane: usize, dest: u32) -> u32 {
         }
         AUX1 => 1 << 1 | if both { 1 << 2 } else { 0 },
         AUX2 => 1 << 2 | if both { 1 << 1 } else { 0 },
+        QUAD_SUB => 1 | 1 << 4,
+        QUAD_AUX => 1 | if both { 1 << 1 | 1 << 2 } else { 0 },
         _ => 1 << 5,
     }
 }
 
 /// Post the gains of one lane with the LFO offsets (in value units).
-unsafe fn move_lane(lane: usize, offsets: &[f32; DESTS as usize], rows: u32) {
+unsafe fn move_lane(lane: usize, offsets: &[f32; VALUES], turn: Option<Turn>, rows: u32) {
     let record = if lane < 4 { lane } else { lane & !1 };
     let field = |f: usize| read_i8(RECORDS + RECORD * record + f);
     let level = moved(read_i8(LEVELS + record), offsets[LEVEL as usize])
@@ -401,6 +489,14 @@ unsafe fn move_lane(lane: usize, offsets: &[f32; DESTS as usize], rows: u32) {
         } else {
             pan_factors(lane, field(REC_PAN) as f32 + offset)
         };
+        let (rear_left, rear_right) = match turn {
+            Some(t) if !t.aux => (t.mix(lane, 3.0, left), t.mix(lane, 2.0, right)),
+            _ => (left, right),
+        };
+        let (left, right) = match turn {
+            Some(t) => (t.mix(lane, 0.0, left), t.mix(lane, 1.0, right)),
+            None => (left, right),
+        };
         if rows & 1 != 0 {
             unsafe {
                 ramp(B + 0x75a4 + 4 * lane, B + 0x7724 + 16 * lane, level * left);
@@ -410,8 +506,8 @@ unsafe fn move_lane(lane: usize, offsets: &[f32; DESTS as usize], rows: u32) {
         if rows & 1 << 4 != 0 {
             let submix = c_f32(0xe0 + 4 * lane);
             unsafe {
-                ramp(B + 0x76c4 + 4 * lane, B + 0x7ba4 + 16 * lane, submix * left);
-                ramp(B + 0x76f4 + 4 * lane, B + 0x7c64 + 16 * lane, submix * right);
+                ramp(B + 0x76c4 + 4 * lane, B + 0x7ba4 + 16 * lane, submix * rear_left);
+                ramp(B + 0x76f4 + 4 * lane, B + 0x7c64 + 16 * lane, submix * rear_right);
             }
         }
     }
@@ -426,7 +522,10 @@ unsafe fn move_lane(lane: usize, offsets: &[f32; DESTS as usize], rows: u32) {
         let (one, two) = if stereo() {
             let gain = send(0, AUX1);
             let (left, right) = pan_factors(lane, aux2_value(lane) as f32 + offsets[AUX2 as usize]);
-            (gain * left, gain * right)
+            match turn {
+                Some(t) if t.aux => (gain * t.mix(lane, 3.0, left), gain * t.mix(lane, 2.0, right)),
+                _ => (gain * left, gain * right),
+            }
         } else {
             (send(0, AUX1), send(1, AUX2))
         };
@@ -457,6 +556,97 @@ fn pan_factors(lane: usize, p: f32) -> (f32, f32) {
     } else {
         (0.0, law(BALANCE_LAW, 127.0 - p))
     }
+}
+
+// ------------------------------------------------------------- outputs
+
+/// Stock output volumes: gain = mute x volume x trim, five outputs
+/// (0 = MASTER, 4 = SUB OUT).
+const OUT_GAIN: usize = B + 0x813c;
+const OUT_STATE: usize = B + 0x8150;
+const SUB_OUTPUT: usize = 4;
+/// The MASTER / SUB-MIX switch of the SUB OUT: 0 = SUB-MIX.
+const SUB_SOURCE: usize = B + 0x80d4;
+
+/// Gains the audio task gives to the MASTER and SUB-MIX buses (f32 bits):
+/// left and right of each. The volumes and mutes of the outputs come after.
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".data.aux_stereo")]
+pub static LFO_BUS_GAINS: [AtomicU32; 4] = [const { AtomicU32::new(0x3f80_0000) }; 4];
+/// Where the audio task is with each of them.
+#[unsafe(link_section = ".data.aux_stereo")]
+static BUS_NOW: [AtomicU32; 4] = [const { AtomicU32::new(0x3f80_0000) }; 4];
+/// The SUB OUT volume is being moved.
+#[unsafe(link_section = ".data.aux_stereo")]
+static SUB_LEVEL_MOVED: AtomicU32 = ZERO;
+
+/// Tremolo of an output: 1 at the top of the wave, down to 0 at full depth.
+fn tremolo(value: f32, depth: f32) -> f32 {
+    let g = 1.0 - depth * 0.5 * (1.0 - value);
+    g * g
+}
+
+unsafe fn move_outputs(levels: [Option<f32>; 2], pans: [f32; 2]) {
+    let mut gains = [1.0f32; 4];
+    let [ml, mr, sl, sr] = &mut gains;
+    for (side, (left, right)) in [(ml, mr), (sl, sr)].into_iter().enumerate() {
+        let pan = 64.0 + pans.get(side).copied().unwrap_or(0.0);
+        if pan != 64.0 {
+            *left = law(BALANCE_LAW, pan);
+            *right = law(BALANCE_LAW, 127.0 - pan);
+        }
+        if let (0, Some(level)) = (side, levels[0]) {
+            *left *= level;
+            *right *= level;
+        }
+    }
+    for (slot, gain) in LFO_BUS_GAINS.iter().zip(gains) {
+        slot.store(gain.to_bits(), Relaxed);
+    }
+    // SUB OUT level: on its volume, so it also works when the SUB OUT switch
+    // sends the master there.
+    if let Some(level) = levels[1] {
+        SUB_LEVEL_MOVED.store(1, Relaxed);
+        let volume = c_f32(0x274 + 4 * SUB_OUTPUT) * c_f32(0x288 + 4 * SUB_OUTPUT) * c_f32(0x260 + 4 * SUB_OUTPUT);
+        unsafe { ramp(OUT_GAIN + 4 * SUB_OUTPUT, OUT_STATE + 16 * SUB_OUTPUT, volume * level) };
+    } else if SUB_LEVEL_MOVED.swap(0, Relaxed) != 0 {
+        unsafe { mixer_recompute_gains(1) };
+    }
+}
+
+/// Audio task, start of the output stage: the buses are complete and the
+/// output volumes still to come. The stage calls this once per side.
+#[function_entry_hook(dsp_live_ainr_veneer)]
+pub unsafe fn lfo_buses(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
+    if input as usize == dsp_live_ainr_planes.address() {
+        let buses = [
+            dsp_live_ainr_planes.address(),
+            dsp_live_ainr_planes.address() + 256,
+            dsp_submix_planes.address(),
+            dsp_submix_planes.address() + 256,
+        ];
+        for ((bus, target), now) in buses.into_iter().zip(&LFO_BUS_GAINS).zip(&BUS_NOW) {
+            let target = f32::from_bits(target.load(Relaxed));
+            let from = f32::from_bits(now.load(Relaxed));
+            if target == 1.0 && from == 1.0 {
+                continue;
+            }
+            // A quarter of the way each block (1.3 ms), in a straight line.
+            let away = target - from;
+            let to = if away.abs() < 1e-4 { target } else { from + 0.25 * away };
+            now.store(to.to_bits(), Relaxed);
+            let step = (to - from) / 64.0;
+            let mut gain = from;
+            for frame in 0..64 {
+                gain += step;
+                unsafe {
+                    let at = (bus as *mut f32).add(frame);
+                    at.write(at.read() * gain);
+                }
+            }
+        }
+    }
+    hook_continue(input, output, plane)
 }
 
 /// True when the gain of `lane` on stock row `row` is moved by an LFO.
@@ -492,8 +682,8 @@ unsafe extern "C" fn task(_: *mut u8) {
     LFO_READY.store(2, Release);
 
     let mut runners = [
-        Runner { phase: 0.0, random: 0.0, seed: 0x1234_5679 },
-        Runner { phase: 0.0, random: 0.0, seed: 0x9e37_79b9 },
+        Runner::new(0x1234_5679),
+        Runner::new(0x9e37_79b9),
     ];
     let mut last = now();
     loop {
@@ -502,17 +692,47 @@ unsafe extern "C" fn task(_: *mut u8) {
         let ms = at.wrapping_sub(last).min(200);
         last = at;
 
-        let mut offsets = [[0.0f32; DESTS as usize]; CHANNELS];
+        let mut offsets = [[0.0f32; VALUES]; CHANNELS];
+        let mut turns = [None::<Turn>; CHANNELS];
+        let mut levels = [None::<f32>; 2];
+        let mut pans = [0.0f32; 2];
         let mut wanted = [0u32; LANES];
         for (n, runner) in runners.iter_mut().enumerate() {
             let lfo = setting(n);
-            let value = runner.step(lfo, ms);
+            let step = runner.step(lfo, ms);
             if lfo.depth == 0 {
                 continue;
             }
+            let depth = lfo.depth as f32 * 0.01;
             // Full depth moves the value by half of its range, up and down.
-            offsets[lfo.channel as usize][lfo.dest as usize] += value * lfo.depth as f32 * 0.64;
-            let (lane, other) = lanes(lfo.channel as usize);
+            let offset = 64.0 * step.value * depth;
+            if lfo.channel >= MASTER {
+                let out = (lfo.channel - MASTER) as usize & 1;
+                match lfo.dest {
+                    LEVEL => {
+                        levels[out] = Some(levels[out].unwrap_or(1.0) * tremolo(step.value, depth));
+                    }
+                    PAN => pans[out] += offset,
+                    _ => {}
+                }
+                continue;
+            }
+            let channel = lfo.channel as usize & 7;
+            match lfo.dest {
+                QUAD_SUB | QUAD_AUX => {
+                    let aux = lfo.dest == QUAD_AUX;
+                    if aux && !stereo() {
+                        continue;
+                    }
+                    turns[channel] = Some(Turn { place: step.place, depth, aux });
+                }
+                dest => {
+                    if let Some(sum) = offsets[channel].get_mut(dest as usize) {
+                        *sum += offset;
+                    }
+                }
+            }
+            let (lane, other) = lanes(channel);
             for l in [Some(lane), other].into_iter().flatten() {
                 wanted[l] |= rows_of(l, lfo.dest);
             }
@@ -527,151 +747,41 @@ unsafe extern "C" fn task(_: *mut u8) {
         for (lane, &rows) in wanted.iter().enumerate() {
             if rows != 0 {
                 let channel = if lane < 4 { lane } else { lane / 2 + 2 };
-                unsafe { move_lane(lane, &offsets[channel], rows) };
+                unsafe { move_lane(lane, &offsets[channel], turns[channel], rows) };
             }
         }
+        unsafe { move_outputs(levels, pans) };
         LFO_STEPS.fetch_add(1, Relaxed);
     }
 }
 
 // ---------------------------------------------------------------- page
 
-/// efx-loader answers `mixer_apply_channel_parameter` on this channel: it
-/// shows a text in the knob dialog, or (length 0) learns that another page
-/// owns the encoders. Without it the stock code ignores the call (mode > 9).
-const DIALOG_MAGIC: u32 = 0x4c46_4f31;
-const TAP_LED: u32 = 33;
-const MENU_TITLE_WIDGET: u32 = 7;
-const MENU_TITLE_TEXT: u32 = 10;
-
-const PARAMETERS: u32 = 6;
-
-#[unsafe(link_section = ".data.aux_stereo")]
-static DRAWING: AtomicU32 = ZERO;
-#[unsafe(link_section = ".data.aux_stereo")]
-static STOCK_RING: [AtomicU32; 8] = [const { AtomicU32::new(NONE) }; 8];
-
-fn dialog(title: &[u8], value: &[u8]) {
-    unsafe {
-        mixer_apply_channel_parameter(
-            DIALOG_MAGIC,
-            title.as_ptr() as u32,
-            title.len() as u32,
-            value.as_ptr() as i32,
-            value.len() as u32,
-        )
-    };
-}
-
-fn announce(open: bool) {
-    unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, 0x100, 0, 0, u32::from(open)) };
-}
-
-fn page() -> Option<usize> {
-    match LFO_PAGE.load(Acquire) {
-        n @ 1..=2 => Some(n as usize - 1),
-        _ => None,
+pub fn ring_row(n: usize, encoder: u32) -> u32 {
+    let lfo = setting(n);
+    match encoder {
+        0 => page::row(lfo.dest, DESTS - 1),
+        1 => page::row(lfo.channel, TARGETS - 1),
+        2 => page::row(lfo.shape, SHAPES.len() as u32 - 1),
+        3 => page::row(lfo.speed, 127),
+        4 => page::row(lfo.sync, SYNCS.len() as u32 - 1),
+        5 => page::row(lfo.depth, 100),
+        7 => page::row(n as u32, COUNT as u32 - 1),
+        _ => 0,
     }
 }
 
-fn ring_row(lfo: Lfo, parameter: u32) -> u32 {
-    let (value, last) = match parameter {
-        0 => (lfo.dest, DESTS - 1),
-        1 => (lfo.channel, 7),
-        2 => (lfo.shape, SHAPES.len() as u32 - 1),
-        3 => (lfo.speed, 127),
-        4 => (lfo.sync, SYNCS.len() as u32 - 1),
-        5 => (lfo.depth, 100),
-        _ => return 0,
-    };
-    (value * 44 + last / 2) / last
-}
-
-unsafe fn draw_rings(lfo: Lfo) {
-    for ring in 0..8 {
-        DRAWING.store(1, Release);
-        unsafe { l6max_encoder_ring_pattern_apply(ring, 0, ring_row(lfo, ring)) };
-        DRAWING.store(0, Release);
-    }
-}
-
-#[function_entry_hook(l6max_encoder_ring_pattern_apply)]
-pub unsafe fn lfo_ring(ring: u32, pattern: u32, value: u32) {
+pub unsafe fn open(n: usize) -> u32 {
     ensure_task();
-    if DRAWING.load(Acquire) == 0 {
-        if let Some(stock) = STOCK_RING.get(ring as usize) {
-            stock.store((pattern & 0xff) << 16 | value & 0xffff, Relaxed);
-            if let Some(n) = page() {
-                return hook_continue(ring, 0, ring_row(setting(n), ring));
-            }
-        }
-    }
-    hook_continue(ring, pattern, value)
-}
-
-unsafe fn open(n: usize) -> u32 {
-    ensure_task();
-    unsafe {
-        announce(true);
-        LFO_PAGE.store(n as u32 + 1, Release);
-        // Leave the menu as its own way out does: main node, and the title
-        // widget back to "Menu" (the knob dialog borrows it only then).
-        menu_nav_set(0, 0, MENU_NODE_MAIN);
-        gui_set_widget_resource(MENU_TITLE_WIDGET, MENU_TITLE_TEXT);
-        gui_push_window(GUI_RECORDER_WINDOW);
-        l6max_panel_led_value_store(TAP_LED, 0, 0x10);
-        draw_rings(setting(n));
-    }
-    dialog(title(n, 6), if setting(n).depth == 0 { b"OFF" } else { b"ON" });
+    unsafe { page::open(n) };
+    show_depth(n);
     0
 }
 
-unsafe extern "C" fn open_1() -> u32 {
-    unsafe { open(0) }
-}
-unsafe extern "C" fn open_2() -> u32 {
-    unsafe { open(1) }
-}
-pub const OPEN: [unsafe extern "C" fn() -> u32; 2] = [open_1, open_2];
-
-unsafe fn close() {
-    if LFO_PAGE.swap(0, AcqRel) == 0 {
-        return;
-    }
-    announce(false);
-    for (ring, stock) in STOCK_RING.iter().enumerate() {
-        let stock = stock.load(Relaxed);
-        if stock != NONE {
-            unsafe { l6max_encoder_ring_pattern_apply(ring as u32, stock >> 16, stock & 0xffff) };
-        }
-    }
-    unsafe { l6max_panel_led_value_store(TAP_LED, 0, 0) };
-    save_live();
-}
-
-#[function_entry_hook(l6max_tap_press_handler)]
-pub unsafe fn lfo_tap() {
-    if page().is_some() && unsafe { current_window.read() } == GUI_RECORDER_WINDOW {
-        unsafe { close() };
-        dialog(b"LFO", b"CHIUSO");
-        return hook_done();
-    }
-    hook_continue()
-}
-
-#[function_entry_hook(l6max_panel_select_parameter_mode)]
-pub unsafe fn lfo_mode_button(mode: u32, event: u32) {
-    ensure_task();
-    if event == 1 {
-        unsafe { close() };
-    }
-    hook_continue(mode, event)
-}
-
-#[function_entry_hook(menu_window_enter)]
-pub unsafe fn lfo_menu_enter() -> u32 {
-    unsafe { close() };
-    hook_continue()
+/// "LFO 1" with its depth: 0 is off.
+fn show_depth(n: usize) {
+    let text = page::Text::new().put(b"PROF. ").number(setting(n).depth).put(b" %");
+    page::dialog(title(n, 6), text.get());
 }
 
 fn title(n: usize, parameter: usize) -> &'static [u8] {
@@ -682,99 +792,86 @@ fn title(n: usize, parameter: usize) -> &'static [u8] {
     TITLES[n & 1][parameter.min(6)]
 }
 
-fn choose(value: u32, delta: i32, count: u32) -> u32 {
-    if delta > 0 { (value + 1).min(count - 1) } else { value.saturating_sub(1) }
+fn dest_name(dest: u32) -> &'static [u8] {
+    match (dest, stereo()) {
+        (PAN, _) => b"PAN",
+        (LEVEL, _) => b"LIVELLO",
+        (AUX1, false) => b"AUX 1",
+        (AUX1, true) => b"AUX",
+        (AUX2, false) => b"AUX 2",
+        (AUX2, true) => b"PAN AUX",
+        (QUAD_SUB, _) => b"QUAD SUB",
+        (QUAD_AUX, _) => b"QUAD AUX",
+        _ => b"EFX",
+    }
 }
 
-fn slide(value: u32, delta: i32, max: i32) -> u32 {
-    (value as i32 + delta.max(-100).min(100)).max(0).min(max) as u32
+fn channel_name(channel: u32) -> &'static [u8] {
+    const NAMES: [&[u8]; TARGETS as usize] =
+        [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12", b"MASTER", b"SUB OUT"];
+    NAMES.get(channel as usize).copied().unwrap_or(b"")
 }
 
-#[function_entry_hook(mixer_apply_channel_parameter)]
-pub unsafe fn lfo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) {
-    let Some(n) = page() else {
-        return hook_continue(channel, mode, absolute, delta, value);
-    };
-    if channel >= 8 || unsafe { current_window.read() } != GUI_RECORDER_WINDOW {
-        return hook_continue(channel, mode, absolute, delta, value);
+/// Why this LFO would not be heard, in place of the parameter's title.
+fn missing(lfo: Lfo) -> Option<&'static [u8]> {
+    if lfo.channel >= MASTER {
+        if lfo.dest != PAN && lfo.dest != LEVEL {
+            return Some(b"SOLO PAN O LIVELLO");
+        }
+        // With its switch on MASTER the SUB OUT plays a copy of the master:
+        // the balance belongs to that bus.
+        let from_master = unsafe { (SUB_SOURCE as *const u32).read_volatile() } != 0;
+        return (lfo.channel == SUB_OUT && lfo.dest == PAN && from_master).then_some(b"METTI SUB-MIX");
     }
-    if channel >= PARAMETERS || delta == 0 {
-        return hook_done();
+    let (lane, _) = lanes(lfo.channel as usize & 7);
+    match lfo.dest {
+        QUAD_AUX if !stereo() => Some(b"SERVE AUX STEREO"),
+        QUAD_AUX if c_f32(0x170 + 8 * lane) == 0.0 => Some(b"ALZA AUX 1"),
+        QUAD_SUB if c_f32(0xe0 + 4 * lane) == 0.0 => Some(b"ALZA SUB-MIX"),
+        _ => None,
     }
+}
+
+pub fn turn(n: usize, encoder: u32, delta: i32) {
     let mut lfo = setting(n);
-    match channel {
-        0 => lfo.dest = choose(lfo.dest, delta, DESTS),
-        1 => lfo.channel = choose(lfo.channel, delta, 8),
-        2 => lfo.shape = choose(lfo.shape, delta, SHAPES.len() as u32),
-        3 => lfo.speed = slide(lfo.speed, if delta.abs() > 1 { delta.saturating_mul(3) } else { delta }, 127),
-        4 => lfo.sync = choose(lfo.sync, delta, SYNCS.len() as u32),
-        _ => lfo.depth = slide(lfo.depth, delta.saturating_mul(2), 100),
-    }
-    LFO_SETTINGS[n].store(lfo.pack(), Relaxed);
-    unsafe {
-        DRAWING.store(1, Release);
-        l6max_encoder_ring_pattern_apply(channel, 0, ring_row(lfo, channel));
-        DRAWING.store(0, Release);
-    }
-    let mut buffer = [0u8; 12];
-    let text: &[u8] = match channel {
-        0 => match (lfo.dest, stereo()) {
-            (PAN, _) => b"PAN",
-            (LEVEL, _) => b"LIVELLO",
-            (AUX1, false) => b"AUX 1",
-            (AUX1, true) => b"AUX",
-            (AUX2, false) => b"AUX 2",
-            (AUX2, true) => b"PAN AUX",
-            _ => b"EFX",
-        },
-        1 => {
-            const NAMES: [&[u8]; 8] = [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12"];
-            NAMES[lfo.channel as usize & 7]
+    match encoder {
+        0 => lfo.dest = page::choose(lfo.dest, delta, DESTS),
+        1 => lfo.channel = page::choose(lfo.channel, delta, TARGETS),
+        2 => lfo.shape = page::choose(lfo.shape, delta, SHAPES.len() as u32),
+        3 => lfo.speed = page::slide(lfo.speed, if delta.abs() > 1 { delta.saturating_mul(3) } else { delta }, 127),
+        4 => lfo.sync = page::choose(lfo.sync, delta, SYNCS.len() as u32),
+        5 => lfo.depth = page::slide(lfo.depth, delta.saturating_mul(2), 100),
+        7 => {
+            // The other LFO.
+            let other = usize::from(delta > 0);
+            if other != n {
+                unsafe { page::switch(other) };
+            }
+            return show_depth(other);
         }
-        2 => SHAPES[lfo.shape as usize],
-        3 => speed_text(&mut buffer, lfo.speed),
-        4 => SYNCS[lfo.sync as usize].0,
-        _ if lfo.depth == 0 => b"OFF",
-        _ => {
-            let mut at = number(&mut buffer, 0, lfo.depth);
-            at = put(&mut buffer, at, b" %");
-            buffer.get(..at).unwrap_or(b"")
-        }
+        // Also keeps the stock level popup away.
+        _ => return show_depth(n),
+    }
+    if let Some(slot) = LFO_SETTINGS.get(n) {
+        slot.store(lfo.pack(), Relaxed);
+    }
+    let text = page::Text::new();
+    let text = match encoder {
+        0 => text.put(dest_name(lfo.dest)),
+        1 => text.put(channel_name(lfo.channel)),
+        2 => text.put(SHAPES.get(lfo.shape as usize).copied().unwrap_or(b"")),
+        3 => speed_text(text, lfo.speed),
+        4 => text.put(SYNCS.get(lfo.sync as usize).map_or(b"", |s| s.0)),
+        _ => text.number(lfo.depth).put(b" %"),
     };
-    dialog(title(n, channel as usize), text);
-    hook_done()
+    let title = missing(lfo).filter(|_| encoder <= 1).unwrap_or(title(n, encoder as usize));
+    page::dialog(title, text.get());
 }
 
 /// "0.35 Hz".
-fn speed_text(out: &mut [u8; 12], speed: u32) -> &[u8] {
+fn speed_text(text: page::Text, speed: u32) -> page::Text {
     let hundredths = (hertz(speed) * 100.0 + 0.5) as u32;
-    let mut at = number(out, 0, hundredths / 100);
-    at = put(out, at, &[b'.', digit(hundredths / 10), digit(hundredths)]);
-    at = put(out, at, b" Hz");
-    out.get(..at).unwrap_or(b"")
-}
-
-fn digit(value: u32) -> u8 {
-    b'0' + (value % 10) as u8
-}
-
-fn put(out: &mut [u8; 12], mut at: usize, text: &[u8]) -> usize {
-    for &byte in text {
-        if let Some(slot) = out.get_mut(at) {
-            *slot = byte;
-            at += 1;
-        }
-    }
-    at
-}
-
-/// Up to three digits.
-fn number(out: &mut [u8; 12], mut at: usize, value: u32) -> usize {
-    let value = value.min(999);
-    for unit in [100, 10, 1] {
-        if value >= unit || unit == 1 {
-            at = put(out, at, &[digit(value / unit)]);
-        }
-    }
-    at
+    text.number(hundredths / 100)
+        .put(&[b'.', page::digit(hundredths / 10), page::digit(hundredths)])
+        .put(b" Hz")
 }

@@ -1,6 +1,7 @@
 # Pad Extended (pad-per-scena)
 
-Patch per la L6max 1.10 di L6max Extended (dalla 0.3; fade e modo Pausa dalla 0.4; fade per pad e mandata EFX dei pad dalla 0.6).
+Patch per la L6max 1.10 di L6max Extended (dalla 0.3; fade e modo Pausa dalla 0.4; fade per pad e mandata EFX dei pad dalla 0.6;
+elenco unico dei campioni, pagina a encoder e Pausa nel Play Mode dalla 0.9).
 Tutto si regola da **Menu → Sound Pad** e resta salvato sul mixer.
 
 ## Pad diversi per ogni scena
@@ -9,6 +10,10 @@ Tutto si regola da **Menu → Sound Pad** e resta salvato sul mixer.
 2. **Tieni premuto SCENE A–D** per salvare la scena: con il mixer si salvano i 4 pad,
    e dalla 0.4 anche il **volume** e il **modo** di ogni pad (one-shot, loop, hold, pausa).
 3. **Premi SCENE** per richiamarla: tornano campioni, volumi e modi di quella scena.
+
+Dalla 0.9 un pad salvato **senza campione** torna senza campione al richiamo (le scene salvate
+prima lo lasciano com'è). Se il file di una scena non è più sulla scheda il display avvisa
+(`PAD 1 / FILE ASSENTE`) e il pad tiene quello che ha.
 
 **Pad per scena** → Acceso / Spento (di partenza Acceso), e cosa fare a un pad che
 sta suonando quando cambi scena e il suo campione cambia:
@@ -24,16 +29,30 @@ ogni pad legge un solo file alla volta. "Sfuma e riparti" ci va vicino.
 
 Un pad a cui la scena non cambia né campione né modo continua a suonare (il volume si adegua).
 
+## Un solo elenco di campioni (0.9)
+
+Di serie ogni pad vede solo la sua cartella (`SOUND_PAD/PAD1` … `PAD4`). Ora tutti i pad vedono
+un elenco unico, in ordine alfabetico, con:
+
+- la cartella comune **`SOUND_PAD/COMUNE`** (il mixer la crea da solo): per i campioni nuovi basta questa;
+- le quattro cartelle PAD1–PAD4, così quello che c'è già resta dov'è.
+
+L'elenco tiene al massimo 1000 file in tutto. Due file con lo stesso nome in cartelle diverse
+compaiono due volte e sul display non si distinguono: meglio nomi diversi. Un pad senza campione
+all'accensione prende, come di serie, il primo file della *sua* cartella, se c'è.
+
 ## Fade e mandata EFX dei pad
 
-Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, poi il valore:
+Menu → Sound Pad → **Pad EFX e fade** apre una pagina sulla schermata principale:
 
-| Voce | Cosa fa |
+| Encoder | Cosa fa |
 | --- | --- |
-| Per tutti i pad / Per il pad 1–4 | sceglie il bersaglio delle voci sotto (resta finché non lo cambi; all'accensione è "tutti") |
-| Fade in 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s | fade in del bersaglio |
-| Fade out 0 / 20 ms / 100 ms / 300 ms / 1 s / 2 s | fade out del bersaglio |
-| Mandata EFX 0 / 25 / 50 / 75 / 100 % | quanto il bersaglio va nell'effetto scelto sul mixer (Room, Spring, Hall, Delay…) |
+| 1–4 | mandata EFX dei pad 1–4, 0–100 %: quanto vanno nell'effetto scelto sul mixer |
+| 5 | di chi sono i fade dei due encoder seguenti: TUTTI, PAD 1 … PAD 4 |
+| 6 | FADE IN: 0, 20, 50, 100, 200, 300, 500, 750 ms, 1 … 5 s |
+| 7 | FADE OUT: gli stessi tempi |
+
+Si esce con **TAP**, con un pulsante di modo o con MENU.
 
 - Il fade in vale per ogni partenza di un pad.
 - Il fade out vale quando fermi un pad dal suo tasto (Loop: secondo clic; Hold: rilascio;
@@ -45,9 +64,10 @@ Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, po
 - Fade e mandata di ogni pad si salvano con la scena (tenendo premuto SCENE) e tornano
   al richiamo; restano anche dopo lo spegnimento.
 
-## Modo Pausa
+## Pausa
 
-**Modo Pausa** → Pad 1–4 Pausa / normale. Un pad in Pausa:
+**Play Mode** → Pad 1–4 → **Pausa**, accanto a One-shot, Loop e Hold (dalla 0.9; prima era un
+menu a parte). Scegliendo un altro modo la Pausa si toglie. Un pad in Pausa:
 
 | Gesto | Effetto |
 | --- | --- |
@@ -57,21 +77,23 @@ Menu → Sound Pad → **Fade e mandata pad**. Prima scegli a chi si applica, po
 | tenere premuto 1,3 s | si spegne e si riavvolge mentre lo tieni ancora premuto (dalla 0.8); se era in pausa lo fa senza suonare |
 
 Arrivato alla fine del campione il pad si ferma: non riparte da capo.
-Il modo Pausa si salva con la scena come gli altri modi (nel file `M=3`).
+La Pausa si salva con la scena come gli altri modi (nel file `M=3`).
 
 ## La tabella sulla scheda
 
 `SOUND_PAD/SCENEPAD.TXT`, modificabile anche dal computer:
 
 ```
-A1=PIOGGIA.WAV          scena A, pad 1: il file (nella cartella PAD1)
+A1=COMUNE/PIOGGIA.WAV   scena A, pad 1: cartella (COMUNE, PAD1-PAD4) e file
 A1 L=49 M=1 I=0100 O=0300 E=050
                         scena A, pad 1: livello 0-59, modo 0 one-shot 1 loop 2 hold 3 pausa,
                         fade in e fade out 0-5000 ms, mandata EFX 0-100 %
-B2=-                    '-' = non cambiare quel pad in quella scena
+B2=                     niente dopo l'uguale = pad senza campione
+B3=-                    '-' = non cambiare quel pad in quella scena
 ```
 
-Le tabelle scritte dalla 0.3 (solo le righe `A1=NOME.WAV`) e dalla 0.4–0.5 (senza I, O
+Una riga senza cartella (`A1=PIOGGIA.WAV`, dalla 0.3 alla 0.8) cerca prima nella cartella del
+pad, poi nelle altre. Le tabelle scritte dalla 0.3 (solo le righe `A1=NOME.WAV`) e dalla 0.4–0.5 (senza I, O
 ed E) vanno bene: quello che manca resta com'è finché non risalvi la scena.
 
 ## Come funziona

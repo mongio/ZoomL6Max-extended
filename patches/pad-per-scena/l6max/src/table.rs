@@ -1,5 +1,5 @@
 //! The scene table: per scene and pad, the file name, level and mode, and
-//! (0.6) the pad's fade in, fade out and EFX send, kept
+//! (0.6) the pad's fade in, fade out and EFX send, (0.9) the file's folder, kept
 //! in `A:\SOUND_PAD\SCENEPAD.TXT` (fixed-size text) and applied on recall.
 //!
 //! Written without slicing or indexing that could panic: the payload may not
@@ -11,6 +11,8 @@ use super::{
     CHANGE_FADE, CHANGE_RESTART, PADS, fade_in_ms, fade_out_and_wait, fade_out_ms, pad_playing,
     paused_mode, recall_pad_params, send_percent, set_pause, wait_assignments,
 };
+use super::files::{self, COMMON, NO_FOLDER};
+use super::page::{Text, dialog};
 use crate::rust::prelude::*;
 
 pub(crate) const SCENES: usize = 4;
@@ -26,14 +28,17 @@ const MAX_FADE_MS: u32 = 5000;
 /// Mode 3 = Pausa (stock one-shot underneath).
 const MODE_PAUSE: u8 = 3;
 
-const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4. '-' = non cambiare. L = livello 0-59, M = modo 0 one-shot 1 loop 2 hold 3 pausa, I/O = fade in/out 0-5000 ms, E = mandata EFX 0-100 %\r\n";
-/// "A1=" + name + CR LF.
-const LINE_LEN: usize = 3 + NAME_LEN + 2;
+const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4: cartella/file. '-' = non cambiare. L = livello 0-59, M = modo 0 one-shot 1 loop 2 hold 3 pausa, I/O = fade in/out 0-5000 ms, E = mandata EFX 0-100 %\r\n";
+/// Longest folder in front of the name: "COMUNE/".
+const PREFIX_LEN: usize = 7;
+const FIELD_LEN: usize = PREFIX_LEN + NAME_LEN;
+/// "A1=" + folder/name + CR LF.
+const LINE_LEN: usize = 3 + FIELD_LEN + 2;
 /// "A1 L=49 M=1 I=0100 O=0300 E=050" + CR LF.
 const PARAM_LEN: usize = 31 + 2;
 const FILE_LEN: usize = HEADER.len() + SCENES * PADS * (LINE_LEN + PARAM_LEN);
 
-const fn utf16<const N: usize>(text: &[u8]) -> [u16; N] {
+pub(super) const fn utf16<const N: usize>(text: &[u8]) -> [u16; N] {
     let mut out = [0u16; N];
     let mut i = 0;
     while i < text.len() {
@@ -47,6 +52,9 @@ static FILE_PATH: [u16; 27] = utf16(b"A:\\SOUND_PAD\\SCENEPAD.TXT");
 #[derive(Clone, Copy)]
 struct Slot {
     name: [u16; NAME_LEN + 1],
+    /// files::COMMON, 0-3 for PAD1-PAD4, or NO_FOLDER (a line of the 0.3-0.8:
+    /// the pad's own folder first, then anywhere).
+    folder: u8,
     level: u8,
     mode: u8,
     fade_in: u16,
@@ -56,6 +64,7 @@ struct Slot {
 
 const EMPTY: Slot = Slot {
     name: [UNTOUCHED; NAME_LEN + 1],
+    folder: NO_FOLDER as u8,
     level: KEEP,
     mode: KEEP,
     fade_in: KEEP16,
@@ -80,8 +89,10 @@ fn table() -> &'static mut Table {
 // ---------------------------------------------------------------- text
 
 /// UTF-16 (BMP) to UTF-8 into `out`; false when it does not fit.
-fn encode(name: &[u16], out: &mut [u8]) -> bool {
-    let mut it = out.iter_mut();
+fn encode(name: &[u16], out: core::slice::IterMut<'_, u8>) -> bool {
+    // The line's CR LF stays free.
+    let room = out.len().saturating_sub(2);
+    let mut it = out.take(room);
     for &c in name {
         if c == 0 {
             break;
@@ -207,6 +218,30 @@ fn field<'a>(mut text: &'a [u8], key: u8) -> &'a [u8] {
     &[]
 }
 
+const COMMON_PREFIX: &[u8] = b"COMUNE/";
+
+fn upper(b: u8) -> u8 {
+    if b.is_ascii_lowercase() { b - 32 } else { b }
+}
+
+/// "PAD4/NAME.WAV" or "COMUNE/NAME.WAV" into folder and name; a line
+/// without a folder keeps NO_FOLDER.
+fn split_folder(value: &[u8]) -> (u8, &[u8]) {
+    if let [p, a, d, n @ b'1'..=b'4', b'/' | b'\\', name @ ..] = value {
+        if upper(*p) == b'P' && upper(*a) == b'A' && upper(*d) == b'D' {
+            return (n - b'1', name);
+        }
+    }
+    let mut rest = value;
+    for &want in COMMON_PREFIX {
+        match rest {
+            [b, tail @ ..] if upper(*b) == want || (want == b'/' && *b == b'\\') => rest = tail,
+            _ => return (NO_FOLDER as u8, value),
+        }
+    }
+    (COMMON as u8, rest)
+}
+
 fn slot(table: &mut Table, scene: usize, pad: usize) -> Option<&mut Slot> {
     table.slots.get_mut(scene)?.get_mut(pad)
 }
@@ -231,7 +266,14 @@ unsafe fn load(table: &mut Table) {
                 let pad = pad.wrapping_sub(b'1') as usize;
                 let value = trim(rest);
                 let Some(slot) = slot(table, scene, pad) else { continue };
-                if value == b"-" || !decode(value, &mut slot.name) {
+                let (folder, name) = split_folder(value);
+                slot.folder = folder;
+                // The 0.3-0.8 wrote the stock words for a pad without a sample,
+                // and recalling them left the pad as it was: still so.
+                if value == b"-"
+                    || value == b"NO ASSIGN"
+                    || value == b"REMOVE ASSIGN"
+                    || !decode(name, &mut slot.name) {
                     slot.name[0] = UNTOUCHED;
                 }
             }
@@ -296,11 +338,20 @@ unsafe fn store(table: &mut Table) -> bool {
             line[LINE_LEN - 1] = b'\n';
             let written = slot.name[0] != UNTOUCHED && {
                 let (_, field) = line.split_at_mut(3);
-                let (field, _) = field.split_at_mut(NAME_LEN);
-                encode(&slot.name, field)
+                // An empty name (pad without a sample) has no folder.
+                let folder = if slot.name[0] == 0 { NO_FOLDER as u8 } else { slot.folder };
+                let pad_prefix = [b'P', b'A', b'D', b'1' + (folder & 3), b'/'];
+                let prefix: &[u8] = match folder {
+                    0..=3 => &pad_prefix,
+                    f if f as u32 == COMMON => COMMON_PREFIX,
+                    _ => b"",
+                };
+                let mut out = field.iter_mut();
+                put(&mut out, prefix);
+                encode(&slot.name, out)
             };
             if !written {
-                for b in line.iter_mut().skip(3).take(NAME_LEN) {
+                for b in line.iter_mut().skip(3).take(FIELD_LEN) {
                     *b = b' ';
                 }
                 line[3] = b'-';
@@ -363,7 +414,7 @@ unsafe fn store(table: &mut Table) -> bool {
 
 // ---------------------------------------------------------------- pads
 
-fn len16(p: *const u16) -> usize {
+pub(super) fn len16(p: *const u16) -> usize {
     let mut n = 0;
     while n < 300 && unsafe { *p.add(n) } != 0 {
         n += 1;
@@ -371,8 +422,16 @@ fn len16(p: *const u16) -> usize {
     n
 }
 
+/// The file name of a pad, empty when it has none: the stock settings then
+/// hold "NO ASSIGN" or "REMOVE ASSIGN", without a folder.
+unsafe fn pad_file<'a>(pad: usize) -> &'a [u16] {
+    let path = unsafe { sound_pad_settings_path(pad as u32) };
+    let name = unsafe { basename(path) };
+    if name.len() == len16(path) { &[] } else { name }
+}
+
 /// The file name part of a pad path (after the last backslash).
-unsafe fn basename<'a>(path: *const u16) -> &'a [u16] {
+pub(super) unsafe fn basename<'a>(path: *const u16) -> &'a [u16] {
     let all = unsafe { core::slice::from_raw_parts(path, len16(path)) };
     let mut name = all;
     let mut rest = all;
@@ -385,7 +444,7 @@ unsafe fn basename<'a>(path: *const u16) -> &'a [u16] {
     name
 }
 
-fn lower(c: u16) -> u16 {
+pub(super) fn lower(c: u16) -> u16 {
     if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c }
 }
 
@@ -433,11 +492,13 @@ unsafe fn file_changes(slot: &Slot, pad: usize) -> bool {
     if slot.name[0] == UNTOUCHED {
         return false;
     }
-    let current = unsafe { basename(sound_pad_settings_path(pad as u32)) };
+    let current = unsafe { pad_file(pad) };
     if slot.name[0] == 0 {
         return !current.is_empty();
     }
     !same(current, &slot.name)
+        || (slot.folder as u32 != NO_FOLDER
+            && unsafe { files::folder_of(sound_pad_settings_path(pad as u32)) } != slot.folder as u32)
 }
 
 /// Put the slot's file on the pad (stock assignment worker, as the editor).
@@ -448,9 +509,12 @@ unsafe fn apply_file(slot: &Slot, pad: usize) -> bool {
         unsafe { sound_pad_assign_request(2, core::ptr::null(), pad, 0, 0, 0) };
         return false;
     }
-    let index = unsafe { sound_pad_file_index(pad, slot.name.as_ptr()) };
+    let folder = if slot.folder as u32 == NO_FOLDER { pad } else { slot.folder as u32 };
+    let index = files::find(folder, slot.name.as_ptr());
     if index < 0 {
-        return false; // the file is not on the card any more
+        // The file is not on the card any more: the pad keeps what it has.
+        dialog(Text::new().put(b"PAD ").number(pad + 1).get(), b"FILE ASSENTE");
+        return false;
     }
     unsafe {
         if sound_pad_playing(pad) != 0 {
@@ -526,10 +590,12 @@ pub(crate) unsafe fn remember(scene: usize) {
     let table = table();
     unsafe { load(table) };
     for pad in 0..PADS {
-        let name = unsafe { basename(sound_pad_settings_path(pad as u32)) };
+        let name = unsafe { pad_file(pad) };
         let level = unsafe { sound_pad_level(pad as u32) };
         let mode = if paused_mode(pad) { MODE_PAUSE } else { unsafe { sound_pad_mode(pad as u32) } };
+        let folder = unsafe { files::folder_of(sound_pad_settings_path(pad as u32)) };
         let Some(slot) = slot(table, scene, pad) else { continue };
+        slot.folder = folder as u8;
         slot.level = if level <= 59 { level } else { KEEP };
         slot.mode = if mode <= MODE_PAUSE { mode } else { KEEP };
         slot.fade_in = fade_in_ms(pad).min(MAX_FADE_MS) as u16;

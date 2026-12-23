@@ -6,7 +6,7 @@ models = ["l6max"]
 backends = ["headless"]
 state = "none"
 card = "empty"
-effect_replacements = { room = "timelag", spring = "banco" }
+effect_replacements = { room = "banco-room", spring = "banco" }
 effect_placement = "firmware"
 # Preferenze e menu vengono da config-loader e menu-loader, portati qui da
 # midi-in-mixer come nel firmware vero (non dentro l'unità degli effetti).

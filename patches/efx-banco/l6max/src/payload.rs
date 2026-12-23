@@ -1,13 +1,15 @@
 //! Banco Spring (L6max Extended): lo slot Spring tiene più effetti.
 //!
-//! - SCIA (delay + riverbero), ORBITAL (SUPERORBITAL di Mario Texture),
-//!   ORBITAL + SCIA (in serie, dalla 0.6) e lo Spring originale Zoom, scelti
-//!   da Menu → Mixer → "Effetto Spring".
+//! - SCIA (delay + riverbero), ORBITAL (SUPERORBITAL di Mario Texture) e lo
+//!   Spring originale Zoom, scelti da Menu → Mixer → "Effetto Spring"; dalla
+//!   0.9 anche CORO DELAY (coro → delay digitale).
+//!   ORBITAL + SCIA (0.6-0.8) è stato tolto nella 0.9: bloccava il mixer. Chi
+//!   lo aveva salvato trova SCIA.
 //! - La scelta è salvata nelle preferenze e, tenendo premuto SCENE, anche
 //!   nella scena: richiamando la scena torna l'effetto che c'era.
 //! - Le scene salvate prima di questa versione non cambiano l'effetto.
 //!
-//! I due effetti nuovi usano lo stesso spazio di lavoro, uno alla volta;
+//! Gli effetti nuovi usano lo stesso spazio di lavoro, uno alla volta;
 //! efx-loader chiede a questo pacchetto quale variante gira (`VARIANTS`) e,
 //! per lo Spring originale, lascia lavorare l'effetto di serie.
 //!
@@ -31,16 +33,20 @@ mod scia_controls;
 mod orbital;
 #[path = "../../../efx-orbital/l6max/src/controls.rs"]
 mod orbital_controls;
-#[path = "orbscia.rs"]
-mod orbscia;
-#[path = "orbscia_controls.rs"]
-mod orbscia_controls;
+#[path = "../../../comune/coro.rs"]
+mod coro;
+#[path = "corodelay.rs"]
+mod corodelay;
+#[path = "corodelay_controls.rs"]
+mod corodelay_controls;
 
 pub const SCIA: u32 = 0;
 pub const ORBITAL: u32 = 1;
 pub const STOCK: u32 = 2;
-/// ORBITAL + SCIA (0.6); after STOCK so the saved values of the 0.5 stay valid.
-pub const ORBSCIA: u32 = 3;
+/// ORBITAL + SCIA of the 0.6-0.8, removed: a saved 3 is read as SCIA.
+const REMOVED_ORBSCIA: u32 = 3;
+/// CORO DELAY (0.9).
+pub const CORODELAY: u32 = 4;
 const NONE: u32 = 255;
 const SCENES: usize = 4;
 
@@ -57,7 +63,7 @@ menu_items! {
     MIXER => "Effetto Spring" => submenu;
     SUBMENU => "SCIA" => action(choose_scia);
     SUBMENU => "ORBITAL" => action(choose_orbital);
-    SUBMENU => "ORBITAL + SCIA" => action(choose_orbscia);
+    SUBMENU => "CORO DELAY" => action(choose_corodelay);
     SUBMENU => "Spring originale" => action(choose_stock);
 }
 
@@ -70,7 +76,7 @@ const fn max(a: usize, b: usize) -> usize {
 
 pub const EFFECT_STATE_BYTES: usize = max(
     max(core::mem::size_of::<scia::Scia>(), core::mem::size_of::<orbital::Orbital>()),
-    core::mem::size_of::<orbscia::OrbScia>(),
+    core::mem::size_of::<corodelay::CoroDelay>(),
 );
 /// The generated registry wants one `CONTROLS`; the router asks `VARIANTS`
 /// for the running effect's own.
@@ -93,7 +99,7 @@ static BANCO_SCENE_WANTED: AtomicU32 = AtomicU32::new(0);
 #[unsafe(no_mangle)]
 static BANCO_SCENE_SAVES: AtomicU32 = AtomicU32::new(0);
 
-pub static VARIANTS: Variants = Variants { prepare, stock, controls };
+pub static VARIANTS: Variants = Variants { prepare, stock, controls, name };
 
 unsafe fn prepare() {
     if BANCO_LOADED.load(Ordering::Acquire) == 1 {
@@ -102,7 +108,7 @@ unsafe fn prepare() {
     match unsafe { Config::connect() } {
         Ok(config) => {
             let chosen = SELECTION.read(&config).unwrap_or(SCIA);
-            BANCO_CURRENT.store(if chosen <= ORBSCIA { chosen } else { SCIA }, Ordering::Release);
+            BANCO_CURRENT.store(known(chosen).unwrap_or(SCIA), Ordering::Release);
             BANCO_LOADED.store(1, Ordering::Release);
         }
         Err(e) => {
@@ -116,6 +122,24 @@ unsafe fn prepare() {
     }
 }
 
+/// A saved choice as a variant of today; None when nothing was saved.
+fn known(saved: u32) -> Option<u32> {
+    match saved {
+        SCIA | ORBITAL | STOCK | CORODELAY => Some(saved),
+        REMOVED_ORBSCIA => Some(SCIA),
+        _ => None,
+    }
+}
+
+fn name() -> &'static [u8] {
+    match BANCO_CURRENT.load(Ordering::Acquire) {
+        ORBITAL => b"ORBITAL",
+        CORODELAY => b"CORO DELAY",
+        STOCK => b"SPRING",
+        _ => b"SCIA",
+    }
+}
+
 fn stock() -> bool {
     BANCO_CURRENT.load(Ordering::Acquire) == STOCK
 }
@@ -123,7 +147,7 @@ fn stock() -> bool {
 fn controls() -> Option<&'static Effect> {
     match BANCO_RUNNING.load(Ordering::Acquire) {
         ORBITAL => Some(&orbital_controls::CONTROLS),
-        ORBSCIA => Some(&orbscia_controls::CONTROLS),
+        CORODELAY => Some(&corodelay_controls::CONTROLS),
         _ => Some(&scia_controls::CONTROLS),
     }
 }
@@ -137,11 +161,11 @@ pub unsafe fn initialize_effect(state: *mut u8) {
             unsafe { orbital_controls::initialize(state) };
             BANCO_RUNNING.store(ORBITAL, Ordering::Release);
         }
-        ORBSCIA => {
-            let processor = unsafe { &mut *state.cast::<orbscia::OrbScia>() };
+        CORODELAY => {
+            let processor = unsafe { &mut *state.cast::<corodelay::CoroDelay>() };
             unsafe { core::ptr::write_bytes(processor, 0, 1) };
-            unsafe { orbscia_controls::initialize(state) };
-            BANCO_RUNNING.store(ORBSCIA, Ordering::Release);
+            unsafe { corodelay_controls::initialize(state) };
+            BANCO_RUNNING.store(CORODELAY, Ordering::Release);
         }
         _ => {
             let processor = unsafe { &mut *state.cast::<scia::Scia>() };
@@ -156,7 +180,7 @@ pub unsafe fn initialize_effect(state: *mut u8) {
 pub unsafe fn process_sample(state: *mut u8, left: f32, right: f32) -> (f32, f32) {
     match BANCO_RUNNING.load(Ordering::Relaxed) {
         ORBITAL => unsafe { &mut *state.cast::<orbital::Orbital>() }.process_sample(left, right),
-        ORBSCIA => unsafe { &mut *state.cast::<orbscia::OrbScia>() }.process_sample(left, right),
+        CORODELAY => unsafe { &mut *state.cast::<corodelay::CoroDelay>() }.process_sample(left, right),
         _ => unsafe { &mut *state.cast::<scia::Scia>() }.process_sample(left, right),
     }
 }
@@ -203,8 +227,8 @@ unsafe extern "C" fn choose_orbital() -> u32 {
     unsafe { menu_choice(ORBITAL) }
 }
 
-unsafe extern "C" fn choose_orbscia() -> u32 {
-    unsafe { menu_choice(ORBSCIA) }
+unsafe extern "C" fn choose_corodelay() -> u32 {
+    unsafe { menu_choice(CORODELAY) }
 }
 
 unsafe extern "C" fn choose_stock() -> u32 {
@@ -225,7 +249,9 @@ pub unsafe fn banco_scene_recall(index: u32) -> i32 {
     }
     BANCO_SCENE_RECALLS.fetch_add(1, Ordering::Relaxed);
     BANCO_SCENE_WANTED.store(wanted, Ordering::Relaxed);
-    let changed = wanted <= ORBSCIA && wanted != BANCO_CURRENT.load(Ordering::Acquire);
+    let stored = known(wanted);
+    let wanted = stored.unwrap_or(SCIA);
+    let changed = stored.is_some() && wanted != BANCO_CURRENT.load(Ordering::Acquire);
     if changed {
         BANCO_CURRENT.store(wanted, Ordering::Release);
     }

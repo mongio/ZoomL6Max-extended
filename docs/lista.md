@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 22/12/2026, dopo la 0.8 (il mixer mostra 1.18). Le cose fatte sono nel [README](../README.md).
+Stato al 23/12/2026, dopo la 0.9 (il mixer mostra 1.19). Le cose fatte sono nel [README](../README.md).
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,
@@ -9,20 +9,23 @@ Stato al 22/12/2026, dopo la 0.8 (il mixer mostra 1.18). Le cose fatte sono nel 
   per pad. Strade: leggere il vecchio file durante il fade, oppure usare il flusso di un pad fermo.
 - Clic lungo del modo Pausa: fatto nella 0.8 (1,3 s, a tasto premuto; pausa alla pressione, ripartenza al rilascio).
 - Fatti nella 0.6: fade per pad e per scena, mandata EFX per pad e per scena.
-- Mandata EFX dei pad: 0 / 25 / 50 / 75 / 100 % dalla 0.8.
+- Fatti nella 0.9: Pausa nel Play Mode, cartella comune ed elenco unico dei campioni, avviso di file assente, pagina a encoder per mandata EFX e fade.
+- Da verificare sul mixer: registrazione REC + pad con l'elenco unico (non provata nell'emulatore).
 - **Pad "uno alla volta" per scena** (da pensare): opzione della singola scena. *Tutti insieme* come oggi, oppure *uno a turno*: premendo un pad, quello che suona sfuma ed entra il nuovo (fade regolabili). Al cambio scena ripartono con i campioni nuovi i pad che erano in play.
 - Revisione dei modi dei pad: chiusa (22/12), con Pausa bastano.
 
 ## Effetti
 - SCIA (da sola): l'encoder 6 resta DIMENSIONE (deciso il 22/12).
 - ORBITAL: Q resta fisso a 650 (deciso il 22/12).
-- Banco Spring: fatto nella 0.5 (SCIA / ORBITAL / Spring originale, per scena); ORBITAL + SCIA nella 0.6 (SPREAD fisso, deciso da Mario).
+- Banco Spring: fatto nella 0.5 (SCIA / ORBITAL / Spring originale, per scena); ORBITAL + SCIA (0.6-0.8) tolto nella 0.9: bloccava il mixer.
+- Fatti nella 0.9: Banco Room (TIMELAG / CORALE / Room originale), CORO DELAY nel Banco Spring, nome dell'effetto sul display.
 
 ## Mixer e MIDI
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - **Limiter AUX collegati** in stereo (come fredguile): il codice dei limiter è nella parte audio in RAM (0x2022bd4a / 0x2022bfce), serve un aggancio a quegli indirizzi.
-- AUX stereo: il display in modo AUX 2 mostra il pan come se fosse una mandata (64 = centro); si potrebbe mostrare L/C/R.
+- AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.
 - LFO: fatti nella 0.8 (due, per scena; pan, livello, AUX 1, AUX 2, EFX).
+- Fatti nella 0.9: LFO su MASTER e SUB OUT, QUAD SUB e QUAD AUX (cerchio su quattro casse).
 - LFO su EQ e parametri degli effetti: da fare.
 - **SysEx lunghi da MIDI IN → USB**: secondo tentativo, senza liberare il flag "occupato" a metà trasferimento (il primo tentativo peggiorava le cose).
 
