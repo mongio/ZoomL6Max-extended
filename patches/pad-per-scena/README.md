@@ -79,6 +79,18 @@ menu a parte). Scegliendo un altro modo la Pausa si toglie. Un pad in Pausa:
 Arrivato alla fine del campione il pad si ferma: non riparte da capo.
 La Pausa si salva con la scena come gli altri modi (nel file `M=3`).
 
+## Uno alla volta (1.0)
+
+**Menu → Sound Pad → Pad insieme → Normale / Uno alla volta** (anche con l'encoder 8 della pagina
+Pad EFX e fade).
+
+- **Normale**: i pad suonano insieme, come sempre.
+- **Uno alla volta**: premendo un pad, quello che suona esce con il suo fade out mentre il nuovo entra
+  con il suo fade in. Se quello che esce è in **Pausa** resta in pausa e riparte da lì quando lo
+  premi di nuovo; in One-shot, Loop e Hold si ferma e si riavvolge.
+- Un pad senza campione non ferma gli altri.
+- Si salva con la scena. Le scene salvate prima della 1.0 lasciano la scelta com'è.
+
 ## La tabella sulla scheda
 
 `SOUND_PAD/SCENEPAD.TXT`, modificabile anche dal computer:
@@ -88,6 +100,7 @@ A1=COMUNE/PIOGGIA.WAV   scena A, pad 1: cartella (COMUNE, PAD1-PAD4) e file
 A1 L=49 M=1 I=0100 O=0300 E=050
                         scena A, pad 1: livello 0-59, modo 0 one-shot 1 loop 2 hold 3 pausa,
                         fade in e fade out 0-5000 ms, mandata EFX 0-100 %
+A U=1                   scena A: 1 = pad uno alla volta, 0 = normale
 B2=                     niente dopo l'uguale = pad senza campione
 B3=-                    '-' = non cambiare quel pad in quella scena
 ```
@@ -111,6 +124,7 @@ non bloccano il pannello.
 
 - `pad-per-scena-recall`: scene, interruttore, salvataggio e riavvio;
 - `pad-pausa`: fade 100 ms, partenza, pausa (resta muto 2 s), ripresa, clic lungo che spegne;
+- `pad-insieme`: uno alla volta con pad 1 in Pausa e pad 2 e 3 che si fermano; poi Normale;
 - `pad-sfuma`: "sfuma e riparti" al cambio scena con il nuovo file e la ripartenza;
 - `pad-mandata-efx`: senza ingressi l'effetto (SCIA) resta muto finché il pad 1, con la
   mandata al 100 %, non ci arriva; poi un fade out solo per il pad 1;

@@ -16,6 +16,12 @@
 //! (the next step includes the new values). When an LFO stops or changes
 //! target the stock recompute puts every gain back.
 //!
+//! 1.0: an LFO can also move a channel's EQ (FREQ, MID, HIGH, LOW) or, with
+//! CANALE on EFFETTO, a parameter of the running effect. The latter goes
+//! through efx-loader and belongs to the effect it was set on: it stops when
+//! another one runs. The filters are designed here every 16 ms with the stock
+//! routine and the audio task goes from one to the next in 12 small steps.
+//!
 //! A send or a level at 0 stays at 0: an LFO does not open a closed or muted
 //! send.
 //!
@@ -38,8 +44,10 @@ const LEVELS: usize = 0x8046_00a4;
 // ------------------------------------------------------------- settings
 
 /// One LFO packed in a word: destination 3 bits, channel 3, shape 3,
-/// speed 7, sync 4, depth 7, and one more channel bit (0.9: 8 = MASTER,
-/// 9 = SUB OUT).
+/// speed 7, sync 4, depth 7, one more channel bit (0.9: 8 = MASTER,
+/// 9 = SUB OUT) and 4 bits (1.0): on a channel the first is one more
+/// destination bit, on EFFETTO they are the effect's number and the
+/// destination is the parameter.
 #[derive(Clone, Copy, PartialEq)]
 struct Lfo {
     dest: u32,
@@ -48,6 +56,7 @@ struct Lfo {
     speed: u32,
     sync: u32,
     depth: u32,
+    effect: u32,
 }
 
 const PAN: u32 = 0;
@@ -57,13 +66,20 @@ const AUX2: u32 = 3;
 const EFX: u32 = 4;
 const QUAD_SUB: u32 = 5;
 const QUAD_AUX: u32 = 6;
-const DESTS: u32 = 7;
+const EQ_FREQ: u32 = 7;
+const EQ_MID: u32 = 8;
+const EQ_HIGH: u32 = 9;
+const EQ_LOW: u32 = 10;
+const DESTS: u32 = 11;
 /// The destinations that move a value of the channel (the others turn it).
 const VALUES: usize = 5;
 
-const TARGETS: u32 = 10;
+const TARGETS: u32 = 11;
 const MASTER: u32 = 8;
 const SUB_OUT: u32 = 9;
+const EFFECT: u32 = 10;
+/// Parameters of an effect.
+const PARAMETERS: usize = 8;
 
 const SHAPES: [&[u8]; 6] = [b"SENO", b"TRIANGOLO", b"RAMPA SU", b"RAMPA GIU", b"QUADRA", b"CASUALE"];
 /// Sync choices and their length in MIDI clocks (24 per quarter); 0 = off.
@@ -80,31 +96,36 @@ const SYNCS: [(&[u8], u32); 9] = [
 ];
 
 /// Pan, channel 1, sine, about 0.5 Hz, no sync, depth 0 (off).
-const DEFAULT: Lfo = Lfo { dest: PAN, channel: 0, shape: 0, speed: 66, sync: 0, depth: 0 };
+const DEFAULT: Lfo = Lfo { dest: PAN, channel: 0, shape: 0, speed: 66, sync: 0, depth: 0, effect: 0 };
 /// Not stored (a scene saved before the 0.8): leave the LFO as it is.
 const NONE: u32 = u32::MAX;
 
 impl Lfo {
     fn pack(self) -> u32 {
-        self.dest
+        let more = if self.channel == EFFECT { self.effect & 15 } else { self.dest >> 3 & 1 };
+        self.dest & 7
             | (self.channel & 7) << 3
             | self.shape << 6
             | self.speed << 9
             | self.sync << 16
             | self.depth << 20
             | (self.channel >> 3) << 27
+            | more << 28
     }
 
     fn unpack(v: u32) -> Option<Self> {
+        let channel = v >> 3 & 7 | (v >> 27 & 1) << 3;
+        let on_effect = channel == EFFECT;
         let lfo = Lfo {
-            dest: v & 7,
-            channel: v >> 3 & 7 | (v >> 27 & 1) << 3,
+            dest: v & 7 | if on_effect { 0 } else { (v >> 28 & 1) << 3 },
+            channel,
             shape: v >> 6 & 7,
             speed: v >> 9 & 127,
             sync: v >> 16 & 15,
             depth: v >> 20 & 127,
+            effect: if on_effect { v >> 28 } else { 0 },
         };
-        (v >> 28 == 0
+        ((on_effect || v >> 29 == 0)
             && lfo.dest < DESTS
             && lfo.channel < TARGETS
             && lfo.shape < SHAPES.len() as u32
@@ -614,11 +635,179 @@ unsafe fn move_outputs(levels: [Option<f32>; 2], pans: [f32; 2]) {
     }
 }
 
+// ----------------------------------------------------------------- EQ
+
+/// HIGH, MID, LOW as the stock code numbers them.
+const BANDS: usize = 3;
+const EQ_GAIN_LAW: usize = 0x800a_5138;
+const EQ_HIGH_LAW: usize = 0x800a_5338;
+const EQ_LOW_LAW: usize = 0x800a_5538;
+const EQ_FREQ_LAW: usize = 0x800a_5738;
+const EQ_Q_LAW: usize = 0x800a_5938;
+/// Audio blocks in a step of the LFO.
+const EQ_BLOCKS: u32 = 12;
+
+#[unsafe(link_section = ".data.aux_stereo")]
+static EQ_TARGET: [[[AtomicU32; 5]; BANDS]; LANES] = [const { [const { [ZERO; 5] }; BANDS] }; LANES];
+/// Blocks left to reach the target; 0 = the audio task leaves the band alone.
+#[unsafe(link_section = ".data.aux_stereo")]
+static EQ_LEFT: [[AtomicU32; BANDS]; LANES] = [const { [ZERO; BANDS] }; LANES];
+
+/// The live coefficients of a band and how many they are.
+fn eq_live(lane: usize, band: usize) -> (*mut f32, usize) {
+    match band {
+        0 => ((B + 0x7188 + 24 * lane) as *mut f32, 3),
+        1 => ((B + 0x72a8 + 40 * lane) as *mut f32, 5),
+        _ => ((B + 0x7488 + 24 * lane) as *mut f32, 3),
+    }
+}
+
+/// Bands of a channel an LFO moves with `dest`.
+fn eq_band(dest: u32) -> Option<usize> {
+    match dest {
+        EQ_FREQ | EQ_MID => Some(1),
+        EQ_HIGH => Some(0),
+        EQ_LOW => Some(2),
+        _ => None,
+    }
+}
+
+/// Offsets of a channel's EQ: gain of each band, frequency of MID.
+type EqOffsets = [f32; BANDS + 1];
+
+/// Design one band around the values set on the channel.
+unsafe fn move_eq(lane: usize, band: usize, offsets: &EqOffsets) {
+    let record = if lane < 4 { lane } else { lane & !1 };
+    let field = |f: usize| read_i8(RECORDS + RECORD * record + f) as f32;
+    let gain = limit(field(2 + 2 * band) + offsets.get(band).copied().unwrap_or(0.0));
+    let db = law(EQ_GAIN_LAW, gain);
+    let mut out = [0.0f32; 5];
+    let (kind, hz, q) = match band {
+        0 => (8, law(EQ_HIGH_LAW, gain), 0.0),
+        1 => (10, law(EQ_FREQ_LAW, limit(field(3 + 2 * band) + offsets[BANDS])), law(EQ_Q_LAW, gain)),
+        _ => (9, law(EQ_LOW_LAW, gain), 0.0),
+    };
+    unsafe { dsp_eq_design(out.as_mut_ptr(), kind, hz, db, 0.0, q) };
+    if band != 1 {
+        out[2] = out[3];
+    }
+    let (Some(targets), Some(left)) = (
+        EQ_TARGET.get(lane).and_then(|t| t.get(band)),
+        EQ_LEFT.get(lane).and_then(|t| t.get(band)),
+    ) else {
+        return;
+    };
+    left.store(0, Release);
+    for (target, value) in targets.iter().zip(out) {
+        target.store(value.to_bits(), Relaxed);
+    }
+    left.store(EQ_BLOCKS, Release);
+}
+
+/// Audio task: every moved band one step nearer to its target.
+fn step_eq() {
+    for (lane, bands) in EQ_LEFT.iter().enumerate() {
+        for (band, left) in bands.iter().enumerate() {
+            let blocks = left.load(Acquire);
+            if blocks == 0 {
+                continue;
+            }
+            let (live, count) = eq_live(lane, band);
+            let Some(targets) = EQ_TARGET.get(lane).and_then(|t| t.get(band)) else { continue };
+            for (n, target) in targets.iter().enumerate().take(count) {
+                let target = f32::from_bits(target.load(Relaxed));
+                unsafe {
+                    let at = live.add(n);
+                    let now = at.read();
+                    at.write(if blocks == 1 { target } else { now + (target - now) / blocks as f32 });
+                }
+            }
+            left.store(blocks - 1, Release);
+        }
+    }
+}
+
+// ----------------------------------------------------- effect parameters
+
+/// efx-loader answers on this channel (see `move_message` there).
+const MOVE_MAGIC: u32 = 0x4c46_4f32;
+
+/// Parameter `index` of the running effect: the effect's number (0 = none of
+/// ours), the title without its two-letter mark, whether it can be moved.
+fn parameter(index: u32) -> (u32, &'static [u8], bool) {
+    let mut answer = [0u32; 4];
+    unsafe {
+        mixer_apply_channel_parameter(MOVE_MAGIC, 0, index, 0, answer.as_mut_ptr() as u32);
+        let [effect, title, length, movable] = core::ptr::read_volatile(&answer);
+        if effect == 0 || title == 0 || length < 4 || length > 24 {
+            return (0, b"", false);
+        }
+        let title = core::slice::from_raw_parts((title + 3) as *const u8, length as usize - 3);
+        (effect, title, movable != 0)
+    }
+}
+
+/// The next parameter that can be moved, `delta` steps from `index`.
+fn choose_parameter(index: u32, delta: i32) -> u32 {
+    let mut at = index as i32;
+    loop {
+        at += if delta < 0 { -1 } else { 1 };
+        if at < 0 || at >= PARAMETERS as i32 {
+            return index;
+        }
+        if parameter(at as u32).2 {
+            return at as u32;
+        }
+    }
+}
+
+/// Bind an LFO to the running effect, on its first parameter that moves.
+fn bind(lfo: &mut Lfo) {
+    lfo.effect = parameter(0).0;
+    lfo.dest = if parameter(0).2 { 0 } else { choose_parameter(0, 1) };
+}
+
+/// Stereo AUX (1.0): one gain for both limiters, so a peak on one side does
+/// not move the image. The stock limiters look 48 samples ahead; before they
+/// run on a block, both envelopes are raised to the loudest side of it.
+/// Never in mono.
+const AUX_LIMITERS: [usize; 2] = [B + 0x81c4, B + 0x81f4];
+
+unsafe fn link_aux_limiters() {
+    if !stereo() {
+        return;
+    }
+    let mut top = 0.0f32;
+    for (bus, state) in AUX_LIMITERS.into_iter().enumerate() {
+        let plane = (dsp_live_ainr_planes.address() + 0x200 + 0x100 * bus) as *const f32;
+        let gain = unsafe { ((OUT_GAIN + 4 + 4 * bus) as *const f32).read_volatile() };
+        for frame in 0..64 {
+            let x = (unsafe { plane.add(frame).read() } * gain).abs();
+            if x > top {
+                top = x;
+            }
+        }
+        let envelope = unsafe { ((state + 0xc) as *const f32).read_volatile() };
+        if envelope > top {
+            top = envelope;
+        }
+    }
+    // Samples are 32-bit integers as floats: full scale is 2^31. Never spread
+    // a bad value.
+    if top < 1e13 {
+        for state in AUX_LIMITERS {
+            unsafe { ((state + 0xc) as *mut f32).write_volatile(top) };
+        }
+    }
+}
+
 /// Audio task, start of the output stage: the buses are complete and the
 /// output volumes still to come. The stage calls this once per side.
 #[function_entry_hook(dsp_live_ainr_veneer)]
 pub unsafe fn lfo_buses(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
     if input as usize == dsp_live_ainr_planes.address() {
+        step_eq();
+        unsafe { link_aux_limiters() };
         let buses = [
             dsp_live_ainr_planes.address(),
             dsp_live_ainr_planes.address() + 256,
@@ -686,6 +875,11 @@ unsafe extern "C" fn task(_: *mut u8) {
         Runner::new(0x9e37_79b9),
     ];
     let mut last = now();
+    // Bands moved in the last two steps (they need one to come back), and
+    // parameters of the effect.
+    let mut eq_before = [0u32; CHANNELS];
+    let mut eq_older = [0u32; CHANNELS];
+    let mut parameters_before = 0u32;
     loop {
         unsafe { task_delay(STEP_MS) };
         let at = now();
@@ -697,6 +891,10 @@ unsafe extern "C" fn task(_: *mut u8) {
         let mut levels = [None::<f32>; 2];
         let mut pans = [0.0f32; 2];
         let mut wanted = [0u32; LANES];
+        let mut eq = [[0.0f32; BANDS + 1]; CHANNELS];
+        let mut eq_now = [0u32; CHANNELS];
+        let mut parameters = [None::<f32>; PARAMETERS];
+        let mut effect = 0;
         for (n, runner) in runners.iter_mut().enumerate() {
             let lfo = setting(n);
             let step = runner.step(lfo, ms);
@@ -706,6 +904,15 @@ unsafe extern "C" fn task(_: *mut u8) {
             let depth = lfo.depth as f32 * 0.01;
             // Full depth moves the value by half of its range, up and down.
             let offset = 64.0 * step.value * depth;
+            if lfo.channel == EFFECT {
+                if lfo.effect != 0 && parameter(lfo.dest).0 == lfo.effect {
+                    effect = lfo.effect;
+                    if let Some(sum) = parameters.get_mut(lfo.dest as usize) {
+                        *sum = Some(sum.unwrap_or(0.0) + 0.5 * step.value * depth);
+                    }
+                }
+                continue;
+            }
             if lfo.channel >= MASTER {
                 let out = (lfo.channel - MASTER) as usize & 1;
                 match lfo.dest {
@@ -718,6 +925,11 @@ unsafe extern "C" fn task(_: *mut u8) {
                 continue;
             }
             let channel = lfo.channel as usize & 7;
+            if let Some(band) = eq_band(lfo.dest) {
+                eq_now[channel] |= 1 << band;
+                eq[channel][if lfo.dest == EQ_FREQ { BANDS } else { band }] += offset;
+                continue;
+            }
             match lfo.dest {
                 QUAD_SUB | QUAD_AUX => {
                     let aux = lfo.dest == QUAD_AUX;
@@ -750,6 +962,32 @@ unsafe extern "C" fn task(_: *mut u8) {
                 unsafe { move_lane(lane, &offsets[channel], turns[channel], rows) };
             }
         }
+        for channel in 0..CHANNELS {
+            let bands = eq_now[channel] | eq_before[channel] | eq_older[channel];
+            let (lane, other) = lanes(channel);
+            for l in [Some(lane), other].into_iter().flatten() {
+                for band in 0..BANDS {
+                    if bands & 1 << band != 0 {
+                        unsafe { move_eq(l, band, &eq[channel]) };
+                    }
+                }
+            }
+        }
+        eq_older = eq_before;
+        eq_before = eq_now;
+        let mut parameters_now = 0;
+        for (index, value) in parameters.iter().enumerate() {
+            let (operation, value) = match value {
+                Some(v) => {
+                    parameters_now |= 1 << index;
+                    (1, v.to_bits())
+                }
+                None if parameters_before & 1 << index != 0 => (2, 0),
+                None => continue,
+            };
+            unsafe { mixer_apply_channel_parameter(MOVE_MAGIC, operation, index as u32, effect as i32, value) };
+        }
+        parameters_before = parameters_now;
         unsafe { move_outputs(levels, pans) };
         LFO_STEPS.fetch_add(1, Relaxed);
     }
@@ -760,6 +998,7 @@ unsafe extern "C" fn task(_: *mut u8) {
 pub fn ring_row(n: usize, encoder: u32) -> u32 {
     let lfo = setting(n);
     match encoder {
+        0 if lfo.channel == EFFECT => page::row(lfo.dest, PARAMETERS as u32 - 1),
         0 => page::row(lfo.dest, DESTS - 1),
         1 => page::row(lfo.channel, TARGETS - 1),
         2 => page::row(lfo.shape, SHAPES.len() as u32 - 1),
@@ -792,6 +1031,14 @@ fn title(n: usize, parameter: usize) -> &'static [u8] {
     TITLES[n & 1][parameter.min(6)]
 }
 
+/// The parameter's title, or the reason why there is none.
+fn parameter_name(lfo: Lfo) -> &'static [u8] {
+    match parameter(lfo.dest) {
+        (effect, title, _) if effect != 0 && effect == lfo.effect => title,
+        _ => b"---",
+    }
+}
+
 fn dest_name(dest: u32) -> &'static [u8] {
     match (dest, stereo()) {
         (PAN, _) => b"PAN",
@@ -802,18 +1049,29 @@ fn dest_name(dest: u32) -> &'static [u8] {
         (AUX2, true) => b"PAN AUX",
         (QUAD_SUB, _) => b"QUAD SUB",
         (QUAD_AUX, _) => b"QUAD AUX",
+        (EQ_FREQ, _) => b"EQ FREQ",
+        (EQ_MID, _) => b"EQ MID",
+        (EQ_HIGH, _) => b"EQ HIGH",
+        (EQ_LOW, _) => b"EQ LOW",
         _ => b"EFX",
     }
 }
 
 fn channel_name(channel: u32) -> &'static [u8] {
     const NAMES: [&[u8]; TARGETS as usize] =
-        [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12", b"MASTER", b"SUB OUT"];
+        [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12", b"MASTER", b"SUB OUT", b"EFFETTO"];
     NAMES.get(channel as usize).copied().unwrap_or(b"")
 }
 
 /// Why this LFO would not be heard, in place of the parameter's title.
 fn missing(lfo: Lfo) -> Option<&'static [u8]> {
+    if lfo.channel == EFFECT {
+        return match parameter(0).0 {
+            0 => Some(b"SOLO EFFETTI NUOVI"),
+            effect if effect != lfo.effect => Some(b"ALTRO EFFETTO"),
+            _ => None,
+        };
+    }
     if lfo.channel >= MASTER {
         if lfo.dest != PAN && lfo.dest != LEVEL {
             return Some(b"SOLO PAN O LIVELLO");
@@ -824,7 +1082,9 @@ fn missing(lfo: Lfo) -> Option<&'static [u8]> {
         return (lfo.channel == SUB_OUT && lfo.dest == PAN && from_master).then_some(b"METTI SUB-MIX");
     }
     let (lane, _) = lanes(lfo.channel as usize & 7);
+    let record = if lane < 4 { lane } else { lane & !1 };
     match lfo.dest {
+        EQ_FREQ if read_i8(RECORDS + RECORD * record + 4) == 64 => Some(b"ALZA MID"),
         QUAD_AUX if !stereo() => Some(b"SERVE AUX STEREO"),
         QUAD_AUX if c_f32(0x170 + 8 * lane) == 0.0 => Some(b"ALZA AUX 1"),
         QUAD_SUB if c_f32(0xe0 + 4 * lane) == 0.0 => Some(b"ALZA SUB-MIX"),
@@ -835,8 +1095,23 @@ fn missing(lfo: Lfo) -> Option<&'static [u8]> {
 pub fn turn(n: usize, encoder: u32, delta: i32) {
     let mut lfo = setting(n);
     match encoder {
+        0 if lfo.channel == EFFECT => {
+            if parameter(0).0 != lfo.effect || lfo.effect == 0 {
+                bind(&mut lfo);
+            } else {
+                lfo.dest = choose_parameter(lfo.dest, delta);
+            }
+        }
         0 => lfo.dest = page::choose(lfo.dest, delta, DESTS),
-        1 => lfo.channel = page::choose(lfo.channel, delta, TARGETS),
+        1 => {
+            let before = lfo.channel;
+            lfo.channel = page::choose(before, delta, TARGETS);
+            if lfo.channel == EFFECT && before != EFFECT {
+                bind(&mut lfo);
+            } else if before == EFFECT && lfo.channel != EFFECT {
+                lfo.dest = PAN;
+            }
+        }
         2 => lfo.shape = page::choose(lfo.shape, delta, SHAPES.len() as u32),
         3 => lfo.speed = page::slide(lfo.speed, if delta.abs() > 1 { delta.saturating_mul(3) } else { delta }, 127),
         4 => lfo.sync = page::choose(lfo.sync, delta, SYNCS.len() as u32),
@@ -857,6 +1132,7 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
     }
     let text = page::Text::new();
     let text = match encoder {
+        0 if lfo.channel == EFFECT => text.put(parameter_name(lfo)),
         0 => text.put(dest_name(lfo.dest)),
         1 => text.put(channel_name(lfo.channel)),
         2 => text.put(SHAPES.get(lfo.shape as usize).copied().unwrap_or(b"")),

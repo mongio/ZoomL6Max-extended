@@ -147,10 +147,20 @@ index aaec50db..7e9004d6 100644
  pub const MENU_TEXT_LENGTHS_OFFSET: usize = MENU_TEXT_POINTERS_OFFSET + MENU_TEXT_CAPACITY * 4;
  
 diff --git a/patches/api/firmware/l6max/mixer.rs b/patches/api/firmware/l6max/mixer.rs
-index 02fba91c..31b9d61c 100644
+index 02fba91c..0ebd278c 100644
 --- a/patches/api/firmware/l6max/mixer.rs
 +++ b/patches/api/firmware/l6max/mixer.rs
-@@ -42,3 +42,15 @@ firmware_functions! {
+@@ -27,6 +27,9 @@ firmware_functions! {
+     pub unsafe fn mixer_apply_effect_type_from_mixer(force_refresh: u32) at 0x8008_8dd8;
+     pub unsafe fn mixer_apply_channel_parameter(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) at 0x8005_3b28;
+     pub unsafe fn mixer_channel_index(channel: u32) -> u32, at 0x8005_64b0;
++    /// L6max Extended: biquad design at 48 kHz: type 8 high shelf at `hz`, 9 low
++    /// shelf (first order: b0, b1, -, a1), 10 peak (`q` used; b0, b1, b2, a1, a2).
++    pub unsafe fn dsp_eq_design(out: *mut f32, kind: u32, hz: f32, db: f32, zero: f32, q: f32) at 0x8002_6b40;
+ }
+ 
+ firmware_variables! {
+@@ -42,3 +45,15 @@ firmware_functions! {
      /// Selects a stock audio PLL preset and runs the audio clock setup.
      pub unsafe fn native_audio_clock_select(hz: u32, mode: u32) at 0x8002_1240;
  }
@@ -256,10 +266,10 @@ index 447bc5a5..d4fd721e 100644
  
  firmware_symbols! {
 diff --git a/patches/api/firmware/l6max/sys.rs b/patches/api/firmware/l6max/sys.rs
-index ddfc5fa3..cef5fddb 100644
+index ddfc5fa3..290bc68d 100644
 --- a/patches/api/firmware/l6max/sys.rs
 +++ b/patches/api/firmware/l6max/sys.rs
-@@ -24,6 +24,13 @@ firmware_variables! {
+@@ -24,6 +24,17 @@ firmware_variables! {
      pub factory_connected: u32, at 0x8046_2da8;
      /// Sound Pad 4's WAV path (UTF-16) in the active settings table.
      pub sound_pad4_path: u16, at 0x8046_1872;
@@ -270,6 +280,10 @@ index ddfc5fa3..cef5fddb 100644
 +    pub sound_pad1_state: u32, at 0x2001_4b6c;
 +    /// Sound Pad 1's envelope (f32) and envelope step per sample (f32).
 +    pub sound_pad1_envelope: u32, at 0x2001_4b90;
++    pub sound_pad2_state: u32, at 0x2001_4bb4;
++    pub sound_pad2_envelope: u32, at 0x2001_4bd8;
++    pub sound_pad3_state: u32, at 0x2001_4bfc;
++    pub sound_pad3_envelope: u32, at 0x2001_4c20;
  }
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
@@ -412,7 +426,7 @@ index f40eaaf0..5f26ef80 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..bf6eea53 100644
+index fd9cf285..5b261a03 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -519,7 +533,160 @@ index fd9cf285..bf6eea53 100644
          unsafe { restore_stock_parameter_rings() };
          unsafe { set_tap_edit_indicator(false) };
      }
-@@ -218,10 +266,27 @@ fn initialize_effect(slot: u32) -> bool {
+@@ -205,7 +253,152 @@ fn close_and_drain() {
+     }
+ }
+ 
++// ---------------------------------------------------- moved parameters (1.0)
++//
++// L6max Extended: the mixer LFOs move the parameters of the running effect.
++// `BASE` keeps the value set with the knob while a parameter is moved: it is
++// put back for the length of an edit, so the knob works on it and the moved
++// value is never remembered. All of this runs in the audio callback (or, for
++// the ring preview, with the callback gate closed).
++
++const MOVED_PARAMETERS: usize = 8;
++/// Offset asked for each parameter, as a share of its range (f32 bits).
++static MOVE_TARGET: [AtomicU32; MOVED_PARAMETERS] = [const { AtomicU32::new(0) }; MOVED_PARAMETERS];
++static MOVE_NOW: [AtomicU32; MOVED_PARAMETERS] = [const { AtomicU32::new(0) }; MOVED_PARAMETERS];
++static MOVE_BASE: [AtomicU32; MOVED_PARAMETERS] = [const { AtomicU32::new(0) }; MOVED_PARAMETERS];
++/// Parameters asked for (bits).
++#[unsafe(no_mangle)]
++pub static MOVE_WANTED: AtomicU32 = AtomicU32::new(0);
++/// Parameters that hold a moved value now (bits).
++#[unsafe(no_mangle)]
++pub static MOVE_ACTIVE: AtomicU32 = AtomicU32::new(0);
++
++/// A number of its own for each effect with parameters; 0 = none here.
++fn effect_number(slot: u32) -> u32 {
++    if replacement_for(slot).is_none() || slot_controls(slot).is_none() {
++        return 0;
++    }
++    match variants::name(slot) {
++        b"SCIA" => 1,
++        b"ORBITAL" => 2,
++        b"CORO DELAY" => 3,
++        b"TIMELAG" => 4,
++        b"CORALE" => 5,
++        _ => 15,
++    }
++}
++
++/// Only numbers move, and not the time of CORO DELAY: it changes with a
++/// crossfade each time.
++fn can_move(parameter: &controls::Parameter) -> bool {
++    matches!(parameter.kind, controls::Kind::Number { .. }) && parameter.title != b"CD TEMPO"
++}
++
++/// The parameters go back to their own values (before an edit or its preview).
++unsafe fn put_back(controls: &controls::Effect) {
++    let active = MOVE_ACTIVE.swap(0, Ordering::AcqRel);
++    if active == 0 {
++        return;
++    }
++    for (index, base) in MOVE_BASE.iter().enumerate() {
++        if active & 1 << index != 0 && index < controls.parameters.len() {
++            unsafe {
++                (controls.apply)(
++                    EFFECT_STATE as *mut u8,
++                    index,
++                    f32::from_bits(base.load(Ordering::Relaxed)),
++                )
++            };
++        }
++    }
++}
++
++/// One audio block: offsets a quarter of the way nearer, moved values applied.
++unsafe fn move_parameters(controls: &controls::Effect) {
++    let state = EFFECT_STATE as *mut u8;
++    let wanted = MOVE_WANTED.load(Ordering::Acquire);
++    let mut active = 0;
++    for (index, parameter) in controls.parameters.iter().enumerate().take(MOVED_PARAMETERS) {
++        let controls::Kind::Number { min, max, .. } = parameter.kind else { continue };
++        let target = if wanted & 1 << index != 0 {
++            f32::from_bits(MOVE_TARGET[index].load(Ordering::Relaxed))
++        } else {
++            0.0
++        };
++        let from = f32::from_bits(MOVE_NOW[index].load(Ordering::Relaxed));
++        let away = target - from;
++        let now = if away.abs() < 1e-4 { target } else { from + 0.25 * away };
++        MOVE_NOW[index].store(now.to_bits(), Ordering::Relaxed);
++        if now == 0.0 {
++            continue;
++        }
++        unsafe {
++            let max = (controls.dynamic_max)(state, index).unwrap_or(max);
++            let base = (controls.value)(state, index);
++            MOVE_BASE[index].store(base.to_bits(), Ordering::Relaxed);
++            let value = base + now * (max - min);
++            let value = if value < min { min } else if value > max { max } else { value };
++            (controls.apply)(state, index, value);
++        }
++        active |= 1 << index;
++    }
++    MOVE_ACTIVE.store(active, Ordering::Release);
++}
++
++/// The LFO patch talks here through `mixer_apply_channel_parameter`.
++/// Operation 0 fills `[number of the effect, title pointer, title length,
++/// can move]` for parameter `index`; 1 moves it by `value` (f32 bits, share
++/// of its range) if the effect is still `effect`; 2 lets it go.
++const MOVE_MAGIC: u32 = 0x4c46_4f32;
++
++unsafe fn move_message(operation: u32, index: u32, effect: u32, value: u32) {
++    let slot = unsafe { mixer_get_efx_type(0) };
++    let bit = 1 << (index & 7);
++    match operation {
++        0 => {
++            let Some(parameter) = slot_controls(slot).and_then(|c| c.parameters.get(index as usize))
++            else {
++                return;
++            };
++            let number = effect_number(slot);
++            if number == 0 {
++                return;
++            }
++            let out = value as *mut u32;
++            unsafe {
++                out.write(number);
++                out.add(1).write(parameter.title.as_ptr() as u32);
++                out.add(2).write(parameter.title.len() as u32);
++                out.add(3).write(u32::from(can_move(parameter)));
++            }
++        }
++        1 if effect == effect_number(slot)
++            && slot_controls(slot)
++                .and_then(|c| c.parameters.get(index as usize))
++                .is_some_and(can_move) =>
++        {
++            if let Some(target) = MOVE_TARGET.get(index as usize) {
++                target.store(value, Ordering::Relaxed);
++                MOVE_WANTED.fetch_or(bit, Ordering::Release);
++            }
++        }
++        _ => {
++            MOVE_WANTED.fetch_and(!bit, Ordering::Release);
++        }
++    }
++}
++
++/// A new state holds its own values.
++fn forget_moves() {
++    MOVE_WANTED.store(0, Ordering::Release);
++    MOVE_ACTIVE.store(0, Ordering::Release);
++    for now in &MOVE_NOW {
++        now.store(0, Ordering::Relaxed);
++    }
++}
++
+ fn initialize_effect(slot: u32) -> bool {
++    forget_moves();
+     if replacement_for(slot).is_none() {
+         return false;
+     }
+@@ -218,10 +411,27 @@ fn initialize_effect(slot: u32) -> bool {
      unsafe { effect_replacement_config::initialize(slot, EFFECT_STATE as *mut u8) }
  }
  
@@ -547,7 +714,7 @@ index fd9cf285..bf6eea53 100644
      if initialize_effect(slot) {
          let id = replacement_for(slot).unwrap_or("");
          DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
-@@ -289,6 +354,11 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+@@ -289,6 +499,11 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
  #[function_entry_hook(dsp_effect_workspace_clear)]
  pub unsafe fn effect_replacements_workspace_clear() {
      EFFECT_WORKSPACE_CLEAR_HITS.fetch_add(1, Ordering::Relaxed);
@@ -559,7 +726,7 @@ index fd9cf285..bf6eea53 100644
      close_and_drain();
      unsafe { deactivate_editor_for_effect_change() };
      DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
-@@ -309,7 +379,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -309,7 +524,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
      if bus != 0 {
          return hook_continue(bus, effect_type);
      }
@@ -569,7 +736,7 @@ index fd9cf285..bf6eea53 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -320,14 +392,69 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -320,14 +537,69 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
  
  #[function_entry_hook(mixer_apply_effect_type)]
  pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
@@ -639,10 +806,14 @@ index fd9cf285..bf6eea53 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +463,10 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +608,14 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
++    if channel == MOVE_MAGIC {
++        unsafe { move_message(mode, absolute, delta as u32, value) };
++        return hook_done();
++    }
 +    if channel == DIALOG_MAGIC {
 +        unsafe { dialog_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
@@ -650,16 +821,17 @@ index fd9cf285..bf6eea53 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +495,7 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +644,8 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
 -        if let Some(position) = effect_replacement_config::controls(slot).and_then(|controls| unsafe {
 +        if let Some(position) = slot_controls(slot).and_then(|controls| unsafe {
++            put_back(controls);
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -379,7 +510,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -379,7 +660,9 @@ pub unsafe fn effect_replacements_encoder_event(
  
  #[function_entry_hook(l6max_tap_press_handler)]
  pub unsafe fn effect_replacements_tap_event() {
@@ -670,7 +842,7 @@ index fd9cf285..bf6eea53 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -428,6 +561,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +711,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -681,7 +853,7 @@ index fd9cf285..bf6eea53 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -458,16 +595,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +745,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -714,7 +886,7 @@ index fd9cf285..bf6eea53 100644
      }
      continuation
  }
-@@ -487,8 +630,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +780,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -740,7 +912,22 @@ index fd9cf285..bf6eea53 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -585,10 +744,26 @@ fn process_control_event(slot: u32) {
+@@ -516,7 +825,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+     if buffer.is_null() || control_target.is_null() || control_source.is_null() {
+         return false;
+     }
+-    process_control_event(slot);
++    if let Some(controls) = slot_controls(slot) {
++        unsafe { put_back(controls) };
++        process_control_event(slot);
++        unsafe { move_parameters(controls) };
++    } else {
++        process_control_event(slot);
++    }
+     for frame in 0..BLOCK_SIZE {
+         // Room and Spring receive the mixed send in the same planar buffer
+         // where they return the stereo wet signal.
+@@ -585,10 +900,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -829,6 +1016,38 @@ index 00000000..a9ee2f78
 +        _ => b"",
 +    }
 +}
+diff --git a/tests/emulator/fixtures/cards/pad-insieme.toml b/tests/emulator/fixtures/cards/pad-insieme.toml
+new file mode 100644
+index 00000000..5d9689d9
+--- /dev/null
++++ b/tests/emulator/fixtures/cards/pad-insieme.toml
+@@ -0,0 +1,26 @@
++# A long WAV on pads 1-3 for the pads that play one at a time.
++version = 1
++
++[[file]]
++path = "SOUND_PAD/PAD1/LUNGO1.WAV"
++tone = { hz = 220.0, seconds = 60.0, amplitude = 0.4 }
++
++[[sound_pad]]
++pad = 1
++file = "SOUND_PAD/PAD1/LUNGO1.WAV"
++
++[[file]]
++path = "SOUND_PAD/PAD2/LUNGO2.WAV"
++tone = { hz = 330.0, seconds = 60.0, amplitude = 0.4 }
++
++[[sound_pad]]
++pad = 2
++file = "SOUND_PAD/PAD2/LUNGO2.WAV"
++
++[[file]]
++path = "SOUND_PAD/PAD3/LUNGO3.WAV"
++tone = { hz = 440.0, seconds = 60.0, amplitude = 0.4 }
++
++[[sound_pad]]
++pad = 3
++file = "SOUND_PAD/PAD3/LUNGO3.WAV"
 diff --git a/tests/emulator/fixtures/cards/pad-pausa.toml b/tests/emulator/fixtures/cards/pad-pausa.toml
 new file mode 100644
 index 00000000..3fcb7b95

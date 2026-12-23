@@ -1,0 +1,480 @@
+# Uno alla volta (1.0) with 100 ms fades, pad 1 in Pausa mode: a new pad sends
+# the playing one away; the Pausa pad waits and resumes, the others stop.
+# Back on Normale the pads play together.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+card = "pad-insieme"
+patches = ["pad-per-scena"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 1800
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+# Fade in and out 100 ms, pad 1 in Pausa mode.
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad EFX e fade"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "encoder"
+channel = 6
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 6
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 6
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad EFX e fade"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "encoder"
+channel = 7
+steps = 1
+
+[[step]]
+action = "delay"
+guest_ms = 200
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Play Mode"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Play Mode"]
+title = "Sound Pad 1"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Play Mode", "Sound Pad 1"]
+title = "Pausa"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad insieme"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad insieme"]
+title = "Uno alla volta"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+# Pad 1, then pad 2: pad 1 fades to its pause.
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "press"
+control = "sound-pad-2"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad2_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+# Pad 1 resumes by itself and pad 2 stops.
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad2_state"
+bytes = [0, 0, 0, 0]
+
+# Pad 3, then pad 2: pad 1 paused, pad 3 stopped.
+
+[[step]]
+action = "press"
+control = "sound-pad-3"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad3_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "press"
+control = "sound-pad-2"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad3_state"
+bytes = [0, 0, 0, 0]
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad2_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "expect-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 0, 0, 0, 0, 0, 0]
+
+# Normale: together.
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Sound Pad"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad"]
+title = "Pad insieme"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["Sound Pad", "Pad insieme"]
+title = "Normale"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "press"
+control = "sound-pad-3"
+
+[[step]]
+action = "wait-memory"
+symbol = "sound_pad3_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "expect-memory"
+symbol = "sound_pad1_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]
+
+[[step]]
+action = "expect-memory"
+symbol = "sound_pad2_envelope"
+bytes = [0, 0, 128, 63, 0, 0, 0, 0]

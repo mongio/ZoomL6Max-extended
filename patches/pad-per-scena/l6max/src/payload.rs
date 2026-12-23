@@ -13,6 +13,8 @@
 //!   SOUND_PAD/COMUNE and the four pad folders together.
 //! - Page "Pad EFX e fade" (0.9): the channel encoders set the EFX sends and
 //!   the fades.
+//! - "Uno alla volta" (1.0): starting a pad sends the one that plays away with
+//!   its fade out, a Pausa pad into its pause, the others to a stop.
 //! - "Pausa" mode (0.8; in the stock Play Mode menu since 0.9): press starts; the next press pauses at once; the
 //!   release of the press after that resumes from the same point (with the
 //!   fades). Holding the pad 1.3 s, playing or paused, stops and rewinds it
@@ -54,6 +56,8 @@ config_keys! {
     PAD_FADES_4: u32 = { id: 9, schema: 1, default: 0xffff_ffff };
     // 0.6: EFX send of pads 1-4, one byte each (0-100 %), pad 1 lowest.
     PAD_SENDS: u32 = { id: 10, schema: 1, default: 0 };
+    // 1.0: one pad at a time.
+    PAD_ALONE: bool = { id: 11, schema: 1, default: false };
 }
 
 menu_items! {
@@ -64,6 +68,9 @@ menu_items! {
     SUBMENU => "Cambio: sfuma" => action(change_fade);
     SUBMENU => "Cambio: sfuma e riparti" => action(change_restart);
     SOUND_PAD => "Pad EFX e fade" => action(open_page);
+    SOUND_PAD => "Pad insieme" => submenu;
+    SUBMENU => "Normale" => action(alone_off);
+    SUBMENU => "Uno alla volta" => action(alone_on);
     TEXT => "Pausa" => info;
 }
 
@@ -122,6 +129,10 @@ static PAD_IN: [AtomicU32; PADS] = [ZERO; PADS];
 static PAD_OUT: [AtomicU32; PADS] = [ZERO; PADS];
 #[unsafe(link_section = ".data.pad_per_scena")]
 static PAD_SEND: [AtomicU32; PADS] = [ZERO; PADS];
+/// 1.0: nonzero = one pad at a time.
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".data.pad_per_scena")]
+pub static PADS_ALONE: AtomicU32 = ZERO;
 /// Whose fades the page sets: 0 = all pads, 1-4 = that pad.
 #[unsafe(link_section = ".data.pad_per_scena")]
 static TARGET: AtomicU32 = ZERO;
@@ -231,6 +242,26 @@ fn start_fade_in_from_here(pad: usize) {
     } else {
         set_step(pad, ((1.0 - level) / frames(ms)).max(0.0));
         set_phase(pad, FADING_IN);
+    }
+}
+
+/// One at a time: `pad` starts (or resumes), whatever else plays leaves.
+fn send_others_away(pad: usize) {
+    if PADS_ALONE.load(Relaxed) == 0 {
+        return;
+    }
+    for other in 0..PADS {
+        if other == pad || state(other) == 0 {
+            continue;
+        }
+        let current = phase(other);
+        if paused_mode(other) {
+            if current != PAUSED && current != FADING_TO_PAUSE && current != FADING_TO_STOP {
+                start_fade_out(other, FADING_TO_PAUSE);
+            }
+        } else if current != FADING_TO_STOP {
+            start_fade_out(other, FADING_TO_STOP);
+        }
     }
 }
 
@@ -389,6 +420,9 @@ fn refresh_cache() {
             PAD_SEND[pad].store(((v >> (8 * pad)) & 0xff).min(100), Relaxed);
         }
     }
+    if let Ok(v) = PAD_ALONE.read(&config) {
+        PADS_ALONE.store(u32::from(v), Relaxed);
+    }
     CACHED.store(1, Release);
 }
 
@@ -427,6 +461,27 @@ pub(crate) fn recall_pad_params(pad: usize, fade_in: Option<u32>, fade_out: Opti
     }
 }
 
+pub(crate) fn alone() -> bool {
+    ensure_cache();
+    PADS_ALONE.load(Relaxed) != 0
+}
+
+/// Recall of a scene: as the fades, not saved as the preference.
+pub(crate) fn recall_alone(on: bool) {
+    ensure_cache();
+    PADS_ALONE.store(u32::from(on), Relaxed);
+}
+
+fn set_alone(on: bool) -> bool {
+    recall_alone(on);
+    unsafe { Config::connect() }
+        .and_then(|config| {
+            PAD_ALONE.stage(&config, on)?;
+            config.request_save()
+        })
+        .is_ok()
+}
+
 /// The page closed: fades and sends of every pad into the preferences.
 fn save_pad_params() -> bool {
     unsafe { Config::connect() }
@@ -435,6 +490,7 @@ fn save_pad_params() -> bool {
                 pad_fades_key(pad).stage(&config, packed_fades(pad))?;
             }
             PAD_SENDS.stage(&config, packed_sends())?;
+            PAD_ALONE.stage(&config, PADS_ALONE.load(Relaxed) != 0)?;
             config.request_save()
         })
         .is_ok()
@@ -522,6 +578,7 @@ fn page_row(_: usize, encoder: u32) -> u32 {
         4 => page::row(TARGET.load(Relaxed), PADS as u32),
         5 => page::row(fade_step(fade_in_ms(shown_pad())), FADES.len() as u32 - 1),
         6 => page::row(fade_step(fade_out_ms(shown_pad())), FADES.len() as u32 - 1),
+        7 => page::row(PADS_ALONE.load(Relaxed), 1),
         _ => 0,
     }
 }
@@ -575,7 +632,10 @@ fn page_turn(_: usize, encoder: u32, delta: i32) {
             let title = page::Text::new().put(if encoder == 5 { b"FADE IN " } else { b"FADE OUT " });
             page::dialog(target_text(title).get(), fade_text(ms).get());
         }
-        _ => page::dialog(b"PAD", b"EFX E FADE"),
+        _ => {
+            recall_alone(delta > 0);
+            page::dialog(b"PAD INSIEME", if delta > 0 { b"UNO ALLA V." } else { b"NORMALE" });
+        }
     }
 }
 
@@ -601,6 +661,8 @@ macro_rules! actions {
 actions! {
     scene_on => set_enabled(true);
     scene_off => set_enabled(false);
+    alone_off => notify(set_alone(false));
+    alone_on => notify(set_alone(true));
     change_stop => save_change(CHANGE_STOP);
     change_fade => save_change(CHANGE_FADE);
     change_restart => save_change(CHANGE_RESTART);
@@ -620,6 +682,7 @@ unsafe fn pad_extended_play(pad: u32, arg: u32) {
     let index = pad as usize;
     if index < PADS && state(index) != 0 {
         start_fade_in(index);
+        send_others_away(index);
     }
     action
 }
@@ -679,6 +742,7 @@ unsafe fn pad_extended_event(pad: u32, arg: u32, event: u32) {
             0 => {
                 if kind.swap(0, AcqRel) == PRESS_RESUMES && state(index) != 0 {
                     start_fade_in_from_here(index);
+                    send_others_away(index);
                 }
             }
             _ => {}

@@ -1,6 +1,6 @@
 # AUX stereo e LFO
 
-Due aggiunte al mixer: due LFO (0.8, ampliati nella 0.9) e l'AUX stereo (0.7).
+Due aggiunte al mixer: due LFO (0.8, ampliati nella 0.9 e nella 1.0) e l'AUX stereo (0.7).
 
 # I due LFO
 
@@ -9,8 +9,8 @@ principale. Gli encoder dei canali diventano:
 
 | Encoder | Parametro |
 | --- | --- |
-| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX |
-| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT |
+| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX, EQ FREQ, EQ MID, EQ HIGH, EQ LOW; con CANALE su EFFETTO i parametri dell'effetto |
+| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT, EFFETTO |
 | 3 | FORMA: seno, triangolo, rampa su, rampa giù, quadra, casuale |
 | 4 | VELOCITÀ: da 0,02 a 10 Hz |
 | 5 | SYNC: off, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
@@ -38,6 +38,27 @@ L'LFO continua a girare.
 - **Clock MIDI** da MIDI IN o dalla porta USB MIDI IN/OUT: Start rimette in
   fase; se il clock si ferma l'LFO prosegue alla sua VELOCITÀ. Se arrivano due
   clock insieme vale il primo.
+
+## EQ del canale (1.0)
+
+- **EQ MID**, **EQ HIGH**, **EQ LOW**: guadagno della banda. A profondità piena ±15 dB attorno al
+  valore impostato, sempre entro i ±15 dB della manopola.
+- **EQ FREQ**: centro dei medi, da 100 Hz a 8 kHz. Si sente solo se MID del canale non è a 0 dB:
+  in quel caso il display scrive ALZA MID al posto del titolo.
+- I filtri passano da un valore all'altro in 12 piccoli passi ogni 16 ms, per non sentire scatti.
+
+## Parametri degli effetti (1.0)
+
+Con **CANALE su EFFETTO** la manopola DESTINAZIONE scorre i parametri dell'effetto attivo, con i
+nomi che hanno nell'editor (TAP). Vale per TIMELAG, CORALE, SCIA, ORBITAL e CORO DELAY; con gli
+effetti di serie il display scrive SOLO EFFETTI NUOVI.
+
+- Esclusi quelli a scatti (MODO, STEREO, HOLD) e TEMPO di CORO DELAY, che cambia in dissolvenza.
+- L'LFO è **legato all'effetto** su cui l'hai impostato: con un altro effetto sta fermo (ALTRO
+  EFFETTO sul display) e riprende quando torni. Girando DESTINAZIONE si lega a quello attivo.
+- Le manopole dell'editor continuano a lavorare sul valore impostato, anche mentre l'LFO gira.
+- Sui TEMPI dei delay (TIMELAG, SCIA) l'intonazione degli echi si piega: per un effetto nastro
+  bastano pochi punti di PROFONDITÀ.
 
 ## Quattro casse: QUAD SUB e QUAD AUX (0.9)
 
@@ -113,9 +134,7 @@ la patch non interviene.
 Sound pad ed effetto interno non sono nelle mandate AUX, come nel firmware di
 serie.
 
-I due limiter delle uscite AUX restano indipendenti: se uno dei due limita,
-l'immagine stereo si sposta un poco. Il collegamento dei limiter
-(come in fredguile/zoom-l6max-firmware) è in lista.
+I limiter delle due uscite AUX lavorano insieme (1.0, vedi in fondo).
 
 ## Come funziona
 
@@ -150,3 +169,10 @@ scritto per questo toolkit.
   ancora arrivato in fondo con un risultato valido.
 
 Autore: Mario (mongio), GPL-3.0-or-later.
+
+## Limiter collegati (1.0)
+
+In stereo i limiter delle due uscite AUX lavorano insieme: se un picco ne fa scendere una, scende
+anche l'altra della stessa misura e l'immagine non si sposta. In mono restano indipendenti, come di
+serie. Provato nell'emulatore: con AUX 1 oltre il limite AUX 2 cala della stessa quantità in stereo e
+non cambia in mono.

@@ -8,8 +8,8 @@
 use core::ptr::addr_of_mut;
 
 use super::{
-    CHANGE_FADE, CHANGE_RESTART, PADS, fade_in_ms, fade_out_and_wait, fade_out_ms, pad_playing,
-    paused_mode, recall_pad_params, send_percent, set_pause, wait_assignments,
+    CHANGE_FADE, CHANGE_RESTART, PADS, alone, fade_in_ms, fade_out_and_wait, fade_out_ms, pad_playing,
+    paused_mode, recall_alone, recall_pad_params, send_percent, set_pause, wait_assignments,
 };
 use super::files::{self, COMMON, NO_FOLDER};
 use super::page::{Text, dialog};
@@ -28,7 +28,7 @@ const MAX_FADE_MS: u32 = 5000;
 /// Mode 3 = Pausa (stock one-shot underneath).
 const MODE_PAUSE: u8 = 3;
 
-const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4: cartella/file. '-' = non cambiare. L = livello 0-59, M = modo 0 one-shot 1 loop 2 hold 3 pausa, I/O = fade in/out 0-5000 ms, E = mandata EFX 0-100 %\r\n";
+const HEADER: &[u8] = b"# L6max Extended - pad per scena. A1..D4 = scena A-D, pad 1-4: cartella/file. '-' = non cambiare. L = livello 0-59, M = modo 0 one-shot 1 loop 2 hold 3 pausa, I/O = fade in/out 0-5000 ms, E = mandata EFX 0-100 %. A U=1 = scena A con i pad uno alla volta, U=0 normale\r\n";
 /// Longest folder in front of the name: "COMUNE/".
 const PREFIX_LEN: usize = 7;
 const FIELD_LEN: usize = PREFIX_LEN + NAME_LEN;
@@ -36,7 +36,9 @@ const FIELD_LEN: usize = PREFIX_LEN + NAME_LEN;
 const LINE_LEN: usize = 3 + FIELD_LEN + 2;
 /// "A1 L=49 M=1 I=0100 O=0300 E=050" + CR LF.
 const PARAM_LEN: usize = 31 + 2;
-const FILE_LEN: usize = HEADER.len() + SCENES * PADS * (LINE_LEN + PARAM_LEN);
+/// "A U=1" + CR LF.
+const SCENE_LEN: usize = 5 + 2;
+const FILE_LEN: usize = HEADER.len() + SCENES * (PADS * (LINE_LEN + PARAM_LEN) + SCENE_LEN);
 
 pub(super) const fn utf16<const N: usize>(text: &[u8]) -> [u16; N] {
     let mut out = [0u16; N];
@@ -76,11 +78,13 @@ const EMPTY: Slot = Slot {
 struct Table {
     loaded: bool,
     slots: [[Slot; PADS]; SCENES],
+    /// Pads one at a time (1.0): 1 yes, 0 no, KEEP in tables without it.
+    alone: [u8; SCENES],
     buffer: [u8; FILE_LEN],
 }
 
 #[unsafe(link_section = ".data.pad_per_scena")]
-static mut TABLE: Table = Table { loaded: false, slots: [[EMPTY; PADS]; SCENES], buffer: [0; FILE_LEN] };
+static mut TABLE: Table = Table { loaded: false, slots: [[EMPTY; PADS]; SCENES], alone: [KEEP; SCENES], buffer: [0; FILE_LEN] };
 
 fn table() -> &'static mut Table {
     unsafe { &mut *addr_of_mut!(TABLE) }
@@ -277,6 +281,11 @@ unsafe fn load(table: &mut Table) {
                     slot.name[0] = UNTOUCHED;
                 }
             }
+            [scene, b' ', b'U', b'=', v @ (b'0' | b'1'), ..] => {
+                if let Some(alone) = table.alone.get_mut(scene.wrapping_sub(b'A') as usize) {
+                    *alone = v - b'0';
+                }
+            }
             [scene, pad, b' ', rest @ ..] => {
                 let scene = scene.wrapping_sub(b'A') as usize;
                 let pad = pad.wrapping_sub(b'1') as usize;
@@ -403,6 +412,10 @@ unsafe fn store(table: &mut Table) -> bool {
             ];
             put(&mut out, &line);
         }
+    }
+    for (scene, &alone) in table.alone.iter().enumerate() {
+        let value = if alone == KEEP { b'-' } else { b'0' + (alone & 1) };
+        put(&mut out, &[b'A' + scene as u8, b' ', b'U', b'=', value, b'\r', b'\n']);
     }
     let Ok(mut file) = (unsafe { File::create(FILE_PATH.as_ptr()) }) else {
         return false;
@@ -536,6 +549,11 @@ pub(crate) unsafe fn switch(scene: usize, change: u32) {
     unsafe { load(table) };
     let Some(pads) = table.slots.get(scene).copied() else { return };
 
+    match table.alone.get(scene) {
+        Some(&v) if v != KEEP => recall_alone(v != 0),
+        _ => {}
+    }
+
     let mut changing = 0u32;
     let mut was_playing = 0u32;
     for (pad, slot) in pads.iter().enumerate() {
@@ -614,6 +632,9 @@ pub(crate) unsafe fn remember(scene: usize) {
         if let Some(s) = out.next() {
             *s = 0;
         }
+    }
+    if let Some(slot) = table.alone.get_mut(scene) {
+        *slot = u8::from(alone());
     }
     unsafe { store(table) };
 }
