@@ -652,6 +652,8 @@ fn page_turn(_: usize, encoder: u32, delta: i32) {
 
 fn page_touch() {}
 
+fn stock_ring(_: u32) {}
+
 fn page_closed() {
     save_pad_params();
 }

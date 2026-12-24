@@ -6,13 +6,14 @@
 //! - `PAGES`: how many pages, `page_closed()`: called once on closing;
 //! - `page_row(page, encoder) -> u32`: ring row 0-44;
 //! - `page_turn(page, encoder, delta)`: an encoder moved;
+//! - `stock_ring(ring)`: another hand drew a ring while the page was closed;
 //! - `page_touch()`: runs in every hook, under the scheduler or not.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
-use super::{PAGES, page_closed, page_row, page_touch, page_turn};
+use super::{PAGES, page_closed, page_row, page_touch, page_turn, stock_ring};
 use crate::rust::prelude::*;
 
 /// efx-loader answers `mixer_apply_channel_parameter` on this channel: it
@@ -64,6 +65,17 @@ pub unsafe fn draw_rings() {
     }
 }
 
+/// Draw a ring from outside the page without taking it for the stock one.
+pub fn draw_moved(ring: u32, pattern: u32, row: u32) {
+    const MOVE_MAGIC: u32 = 0x4c46_4f32;
+    if page().is_some() {
+        return;
+    }
+    DRAWING.store(1, Release);
+    unsafe { mixer_apply_channel_parameter(MOVE_MAGIC, 4, ring, pattern as i32, row) };
+    DRAWING.store(0, Release);
+}
+
 /// From a menu action: leave the menu and open page `n` (or switch to it).
 pub unsafe fn open(n: usize) {
     page_touch();
@@ -111,6 +123,7 @@ pub unsafe fn page_ring(ring: u32, pattern: u32, value: u32) {
             if let Some(n) = page() {
                 return hook_continue(ring, 0, page_row(n, ring));
             }
+            stock_ring(ring);
         }
     }
     hook_continue(ring, pattern, value)

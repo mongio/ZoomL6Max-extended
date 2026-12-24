@@ -6,7 +6,7 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.0.1, firmware 1.21)
+## Cosa c'è (versione 1.1, firmware 1.22)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
 | **Due LFO** (Menu → Mixer → LFO 1 / LFO 2) su pan, livello, AUX 1, AUX 2 o EFX di un canale, su MASTER e SUB OUT, o in cerchio su quattro casse (QUAD): 6 forme, 0,02–10 Hz o sync al clock MIDI, salvati con la scena | 0.8 (MASTER, SUB OUT e QUAD dalla 0.9), sui canali provato sul mixer, il resto misurato nell'emulatore (audio in uscita) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
+| **LED che seguono l'LFO**: nella pagina del parametro mosso (PAN, LEVEL, AUX, EFX, EQ) e nell'editor dell'effetto | 1.1, provato nell'emulatore | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **LFO su EQ ed effetti**: FREQ, MID, HIGH e LOW di un canale, o i parametri dell'effetto attivo (CANALE su EFFETTO) | 1.0, provato nell'emulatore (audio) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **AUX stereo** (Menu → Mixer → Modo AUX): AUX 1 = sinistro, AUX 2 = destro; encoder AUX 1 = mandata, encoder AUX 2 = pan del canale nell'AUX (parte dal pan principale, salvato con le scene); canali stereo separati; un solo mute per AUX 1 e AUX 2. In mono tutto come di serie | 0.7, provato nell'emulatore (guadagni in memoria) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Pad EFX e fade, sugli encoder dalla 0.9) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
@@ -125,7 +126,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.21** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20).
+La versione mostrata dal mixer è **1.22** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21).
 
 ## Costruire il firmware
 

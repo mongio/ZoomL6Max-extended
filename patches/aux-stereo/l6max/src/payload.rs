@@ -55,6 +55,9 @@ fn page_turn(n: usize, encoder: u32, delta: i32) {
 fn page_touch() {
     lfo::ensure_task()
 }
+fn stock_ring(ring: u32) {
+    lfo::ring_drawn(ring);
+}
 fn page_closed() {
     lfo::save_live();
 }

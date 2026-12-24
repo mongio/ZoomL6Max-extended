@@ -727,6 +727,96 @@ fn step_eq() {
     }
 }
 
+// ------------------------------------------------------------- rings (1.1)
+//
+// On the panel's page of the parameter an LFO moves, that channel's ring
+// follows it. After any drawing by the stock code (a knob turned, a page
+// selected) it shows the set value for a while first.
+
+const RING_REST_MS: u32 = 700;
+/// Stock tables from a value 0-127 to a ring row: from the left, and pan.
+const LEVEL_ROWS: usize = 0x800c_4218;
+const PAN_ROWS: usize = 0x800c_4198;
+
+/// When the stock code drew each ring last.
+#[unsafe(link_section = ".data.aux_stereo")]
+static RING_AT: [AtomicU32; CHANNELS] = [ZERO; CHANNELS];
+
+pub fn ring_drawn(ring: u32) {
+    if let Some(at) = RING_AT.get(ring as usize) {
+        at.store(now(), Relaxed);
+    }
+}
+
+/// The destination the encoders are on.
+fn shown_dest(mode: u32) -> Option<u32> {
+    Some(match mode {
+        0 => EQ_HIGH,
+        1 => EQ_FREQ,
+        2 => EQ_MID,
+        3 => EQ_LOW,
+        4 => AUX1,
+        5 => AUX2,
+        6 => EFX,
+        8 => PAN,
+        9 => LEVEL,
+        _ => return None,
+    })
+}
+
+/// Pattern and row of a channel's ring for `dest`, moved by `offset`.
+fn moved_ring(channel: usize, dest: u32, offset: f32) -> Option<(u32, u32)> {
+    let (lane, _) = lanes(channel);
+    let field = |f: usize| read_i8(RECORDS + RECORD * lane + f);
+    let (pan, base) = match dest {
+        PAN => (true, field(REC_PAN)),
+        LEVEL => (false, read_i8(LEVELS + lane)),
+        AUX1 => (false, field(0x0f)),
+        // Also as the pan of the stereo AUX: the stock ring is a level's.
+        AUX2 => (false, field(0x10)),
+        EFX => (false, field(REC_EFX)),
+        EQ_HIGH => (true, field(2)),
+        EQ_MID => (true, field(4)),
+        EQ_FREQ => (false, field(5)),
+        EQ_LOW => (true, field(6)),
+        _ => return None,
+    };
+    // A send or a level at 0 stays there (`moved`).
+    if base == 0 && matches!(dest, LEVEL | AUX1 | EFX) || base == 0 && dest == AUX2 && !stereo() {
+        return None;
+    }
+    let value = limit(base as f32 + offset) as usize;
+    let rows = if pan { PAN_ROWS } else { LEVEL_ROWS };
+    Some((u32::from(pan), unsafe { ((rows + value) as *const u8).read() } as u32))
+}
+
+/// One LFO step: draw the rings that moved.
+fn follow_rings(moves: &[Option<f32>; CHANNELS], dest: Option<u32>, drawn: &mut [u32; CHANNELS]) {
+    let time = now();
+    for (channel, (&offset, drawn)) in moves.iter().zip(drawn.iter_mut()).enumerate() {
+        let stock = RING_AT.get(channel).map_or(0, |at| at.load(Relaxed));
+        if time.wrapping_sub(stock) < RING_REST_MS {
+            *drawn = NONE;
+            continue;
+        }
+        // The LFO left: once more, on the set value.
+        let offset = match offset {
+            Some(offset) => offset,
+            None if *drawn != NONE => 0.0,
+            None => continue,
+        };
+        if let Some((pattern, row)) = dest.and_then(|dest| moved_ring(channel, dest, offset)) {
+            if *drawn != row {
+                page::draw_moved(channel as u32, pattern, row);
+                *drawn = row;
+            }
+        }
+        if moves.get(channel).is_some_and(|m| m.is_none()) {
+            *drawn = NONE;
+        }
+    }
+}
+
 // ----------------------------------------------------- effect parameters
 
 /// efx-loader answers on this channel (see `move_message` there).
@@ -880,6 +970,7 @@ unsafe extern "C" fn task(_: *mut u8) {
     let mut eq_before = [0u32; CHANNELS];
     let mut eq_older = [0u32; CHANNELS];
     let mut parameters_before = 0u32;
+    let mut drawn = [NONE; CHANNELS];
     loop {
         unsafe { task_delay(STEP_MS) };
         let at = now();
@@ -895,6 +986,8 @@ unsafe extern "C" fn task(_: *mut u8) {
         let mut eq_now = [0u32; CHANNELS];
         let mut parameters = [None::<f32>; PARAMETERS];
         let mut effect = 0;
+        let shown = shown_dest(unsafe { mixer_parameter_mode() });
+        let mut rings = [None::<f32>; CHANNELS];
         for (n, runner) in runners.iter_mut().enumerate() {
             let lfo = setting(n);
             let step = runner.step(lfo, ms);
@@ -925,6 +1018,9 @@ unsafe extern "C" fn task(_: *mut u8) {
                 continue;
             }
             let channel = lfo.channel as usize & 7;
+            if shown == Some(lfo.dest) {
+                rings[channel] = Some(rings[channel].unwrap_or(0.0) + offset);
+            }
             if let Some(band) = eq_band(lfo.dest) {
                 eq_now[channel] |= 1 << band;
                 eq[channel][if lfo.dest == EQ_FREQ { BANDS } else { band }] += offset;
@@ -987,7 +1083,12 @@ unsafe extern "C" fn task(_: *mut u8) {
             };
             unsafe { mixer_apply_channel_parameter(MOVE_MAGIC, operation, index as u32, effect as i32, value) };
         }
+        if parameters_now | parameters_before != 0 {
+            // The rings of the effect's editor, if it is open.
+            unsafe { mixer_apply_channel_parameter(MOVE_MAGIC, 3, 0, 0, 0) };
+        }
         parameters_before = parameters_now;
+        follow_rings(&rings, shown, &mut drawn);
         unsafe { move_outputs(levels, pans) };
         LFO_STEPS.fetch_add(1, Relaxed);
     }

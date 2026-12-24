@@ -60,6 +60,15 @@ effetti di serie il display scrive SOLO EFFETTI NUOVI.
 - Sui TEMPI dei delay (TIMELAG, SCIA) l'intonazione degli echi si piega: per un effetto nastro
   bastano pochi punti di PROFONDITÀ.
 
+## I LED seguono l'LFO (1.1)
+
+- L'anello del canale segue l'LFO **solo nella pagina del parametro che muove**: PAN, LEVEL, AUX 1,
+  AUX 2, EFX, HIGH, FREQ, MID o LOW. Nelle altre pagine resta sul valore impostato.
+- Nell'**editor dell'effetto** (TAP) si muove l'anello del parametro.
+- Girando la manopola, o entrando nella pagina, l'anello mostra per 0,7 secondi il valore impostato,
+  poi torna a seguire l'LFO.
+- QUAD, MASTER e SUB OUT non hanno un anello che corrisponda al movimento.
+
 ## Quattro casse: QUAD SUB e QUAD AUX (0.9)
 
 Il canale gira in cerchio su quattro casse: davanti a sinistra → davanti a destra →
