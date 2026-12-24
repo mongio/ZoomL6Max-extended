@@ -1,0 +1,24 @@
+[package]
+author = "mongio"
+category = "midi"
+description = "Lets SysEx messages longer than 256 bytes go from the MIDI IN jack to USB, and keeps MIDI IN from blocking after one."
+emulator_gui = false
+emulator_order = 89
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "sysex-lunghi"
+order = 89
+requires = []
+readme = "README.md"
+sd_card_models = []
+summary = "SysEx over 256 bytes from MIDI IN to USB."
+title = "SysEx lunghi"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 89
+website_sd_models = []
+

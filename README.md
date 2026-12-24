@@ -6,7 +6,7 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.1, firmware 1.22)
+## Cosa c'è (versione 1.2 di prova, firmware 1.23)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |

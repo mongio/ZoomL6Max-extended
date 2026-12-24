@@ -188,6 +188,19 @@ index aaec50db..452a5e60 100644
  /// Look up a custom text resource registered by menu-loader, or return 0.
  /// Call on the UI task after the loader has populated the menu.
  #[cfg(all(target_arch = "arm", target_os = "none"))]
+diff --git a/patches/api/firmware/l6max/midi.rs b/patches/api/firmware/l6max/midi.rs
+index 43b8760b..7910e8f0 100644
+--- a/patches/api/firmware/l6max/midi.rs
++++ b/patches/api/firmware/l6max/midi.rs
+@@ -73,6 +73,8 @@ firmware_symbols! {
+ }
+ 
+ firmware_variables! {
++    /// UsbMidiSendMsg: the bytes of MIDI IN waiting for USB continue a SysEx.
++    pub mut usb_midi_din_inside_sysex: u8, at 0x805e_5d57;
+     pub midi_message_length: u16, at 0x805e_5d4a;
+     pub midi_message_buffer: u8, at 0x8089_8938;
+     /// The SysEx session state, shared by the editor and factory sessions.
 diff --git a/patches/api/firmware/l6max/mixer.rs b/patches/api/firmware/l6max/mixer.rs
 index 02fba91c..949701b2 100644
 --- a/patches/api/firmware/l6max/mixer.rs
