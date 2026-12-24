@@ -728,6 +728,12 @@ unsafe fn pad_extended_halt(pad: u32) {
 /// (with the fade out on their stops).
 #[function_entry_hook(sound_pad_event)]
 unsafe fn pad_extended_event(pad: u32, arg: u32, event: u32) {
+    // With GRANA's layers on the pads the button is not the pad's.
+    let mut ask = [pad, event, 0];
+    unsafe { mixer_apply_channel_parameter(page::DIALOG_MAGIC, 0x103, 0, ask.as_mut_ptr() as u32 as i32, 0) };
+    if unsafe { (&raw const ask[2]).read_volatile() } != 0 {
+        return hook_done();
+    }
     ensure_cache();
     let index = pad as usize;
     if let (true, Some(tick), Some(kind)) =

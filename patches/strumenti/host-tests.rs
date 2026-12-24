@@ -1,11 +1,25 @@
-//! Prove sul computer del motore e della protezione (non entra nel mixer).
-#[path = "l6max/src/engine.rs"]
+#![allow(dead_code, unused_imports)]
+//! Prove sul computer dei motori di OCTO e GRANA e della protezione (non entra
+//! nel mixer).
+#[path = "l6max/src/math.rs"]
+mod math;
+#[path = "l6max/src/octo/engine.rs"]
 mod engine;
+#[path = "l6max/src/octo/factory.rs"]
+mod factory;
+#[path = "l6max/src/grana/engine.rs"]
+mod grana;
+#[path = "l6max/src/grana/tables.rs"]
+mod tables;
+#[path = "l6max/src/grana/factory.rs"]
+mod grana_factory;
 #[path = "l6max/src/guard.rs"]
 mod guard;
-#[path = "l6max/src/factory.rs"]
-mod factory;
+#[path = "host-tests-grana.rs"]
+mod grana_tests;
 use engine::*;
+use grana::Values;
+use math::exp2;
 fn p() -> Parameters {
     Parameters { note: [38.0, 45.1, 50.0, 57.2], level: [0.7; 4], modulation: [0.3, 0.3], source: 0, shape: 0.3, cutoff: 7.0, resonance: 0.3, sweep: 1.0, lfo_hz: 0.4, drive: 0.25, delay_s: 0.45, delay: 0.45, attack_s: 0.35, release_s: 1.0, drift: 0.05, width: 0.6, glide_s: 0.0 }
 }

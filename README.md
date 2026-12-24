@@ -10,7 +10,8 @@ partendo dal tuo `L6max.bin` 1.10.
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
-| **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/octo`](patches/octo/README.md) |
+| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, 32 preset, uscita in stereo sul canale 8 o uno strato per uscita | in prova (firmware 1.28), solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **Banco Room**: nello slot Room TIMELAG, **CORALE** (chorus leggero → riverbero) o la Room originale, scelti da Menu → Mixer → Effetto Room e salvati con la scena | 0.9, provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco-room`](patches/efx-banco-room/README.md) |
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
@@ -84,6 +85,12 @@ Spring è già acceso). Le scene salvate prima della 0.5 non cambiano l'effetto.
 **Menu → OCTO → Acceso** (abbassa prima il livello del canale 8). Da lì SUB MIX, EFX, AUX 2 e AUX 1 sono le sue pagine:
 voci, timbro, tempo e spazio, preset. LEVEL, PAN e l'EQ restano del mixer, e **TAP** ridà gli encoder al mixer.
 Tabella dei comandi, preset e MIDI nella [guida](docs/octo.md).
+
+## GRANA, il granulatore
+
+**Menu → GRANA → Acceso.** Stessi pulsanti di OCTO: SUB MIX gli strati, EFX i grani e il motore, AUX 2 forma e LFO, AUX 1
+preset e sampler; premendo di nuovo lo stesso pulsante si passa alla pagina dopo. I suoni dei preset di fabbrica si fanno
+con `python3 scripts/campioni-grana.py CARTELLA` e vanno in `SOUND_PAD/COMUNE`. Tutto il resto nella [guida](docs/grana.md).
 
 ## Pad per scena, fade e Pausa
 

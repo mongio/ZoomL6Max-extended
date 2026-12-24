@@ -19,7 +19,7 @@ use crate::rust::prelude::*;
 /// efx-loader answers `mixer_apply_channel_parameter` on this channel: it
 /// shows a text in the knob dialog, or (title length 0) learns that a page
 /// owns the encoders. Without it the stock code ignores the call (mode > 9).
-const DIALOG_MAGIC: u32 = 0x4c46_4f31;
+pub const DIALOG_MAGIC: u32 = 0x4c46_4f31;
 const TAP_LED: u32 = 33;
 const MENU_TITLE_WIDGET: u32 = 7;
 const MENU_TITLE_TEXT: u32 = 10;

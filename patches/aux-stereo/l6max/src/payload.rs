@@ -327,6 +327,11 @@ unsafe extern "C" fn open_lfo_2() -> u32 {
 /// (0.9). Mode 5 = AUX 2.
 #[function_entry_hook(mixer_apply_channel_parameter)]
 pub unsafe fn aux_stereo_pan_text(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) {
+    if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x102 {
+        // The instruments ask where the MIDI clock is kept.
+        unsafe { (delta as u32 as *mut [u32; 3]).write_volatile(lfo::clock_places()) };
+        return hook_done();
+    }
     let action = hook_continue(channel, mode, absolute, delta, value);
     if mode == AUX2_MODE && (channel as usize) < CHANNELS && delta != 0 && stereo() && page::PAGE.load(Acquire) == 0 {
         let pan = aux2_of(channel as usize) as u32;

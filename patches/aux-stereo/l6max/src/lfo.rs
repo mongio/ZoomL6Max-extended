@@ -234,6 +234,12 @@ static CLOCK_PERIOD: AtomicU32 = ZERO;
 static CLOCK_SOURCE: AtomicU32 = ZERO;
 const CLOCK_LOST_MS: u32 = 500;
 
+/// For the instruments: clocks since Start, tick of the last one, milliseconds
+/// between them (`f32` bits).
+pub fn clock_places() -> [u32; 3] {
+    [&LFO_CLOCKS, &CLOCK_AT, &CLOCK_PERIOD].map(|cell| cell.as_ptr() as u32)
+}
+
 fn now() -> u32 {
     unsafe { xTickCount.read() }
 }

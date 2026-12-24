@@ -3,7 +3,7 @@ version = 1
 models = ["l6max"]
 backends = ["headless"]
 card = "pad-sfuma"
-patches = ["octo"]
+patches = ["strumenti"]
 state = "none"
 
 [case]

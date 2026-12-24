@@ -34,15 +34,26 @@ pub fn slide(value: u32, delta: i32, max: i32) -> u32 {
     (value as i32 + delta.max(-100).min(100)).max(0).min(max) as u32
 }
 
+/// More for fast turns when there are many values.
+pub fn hurry(delta: i32, last: u32) -> i32 {
+    let fast = delta > 1 || delta < -1;
+    match last {
+        _ if !fast => delta,
+        0..64 => delta,
+        64..150 => delta.saturating_mul(2),
+        _ => delta.saturating_mul(3),
+    }
+}
+
 /// A short text built in place.
 pub struct Text {
-    bytes: [u8; 16],
+    bytes: [u8; 23],
     len: usize,
 }
 
 impl Text {
     pub fn new() -> Self {
-        Self { bytes: [0; 16], len: 0 }
+        Self { bytes: [0; 23], len: 0 }
     }
     pub fn put(mut self, text: &[u8]) -> Self {
         for &byte in text {
@@ -62,6 +73,24 @@ impl Text {
             }
         }
         self
+    }
+    /// With its sign, unless it is zero.
+    pub fn signed(self, value: i32) -> Self {
+        let text = match value {
+            0 => self,
+            1.. => self.put(b"+"),
+            _ => self.put(b"-"),
+        };
+        text.number(value.unsigned_abs())
+    }
+    /// `value` tenths, the last one only if it says something.
+    pub fn tenths(self, value: u32) -> Self {
+        let text = self.number(value / 10);
+        if value % 10 == 0 { text } else { text.put(b".").put(&[digit(value)]) }
+    }
+    /// `value` hundredths, always both.
+    pub fn hundredths(self, value: u32) -> Self {
+        self.number(value / 100).put(b".").put(&[digit(value / 10), digit(value)])
     }
     pub fn get(&self) -> &[u8] {
         self.bytes.get(..self.len).unwrap_or(b"")

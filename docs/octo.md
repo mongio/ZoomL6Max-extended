@@ -77,4 +77,4 @@ leggero riparte da solo. Sul mixer vero **SCIA lo manda in pausa**; anche TIMELA
 - **Da provare**: il MIDI sul mixer vero, il canale 8 impostato su USB.
 
 L'idea viene dai synth organici a voci accoppiate come il Lyra-8 di SOMA Laboratory. Codice, nome e suoni sono nostri.
-Il codice è in [`patches/octo`](../patches/octo/README.md).
+Il codice è in [`patches/strumenti`](../patches/strumenti/README.md).

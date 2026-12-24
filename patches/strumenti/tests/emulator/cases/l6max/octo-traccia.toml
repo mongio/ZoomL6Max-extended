@@ -3,7 +3,7 @@ version = 1
 models = ["l6max"]
 backends = ["headless"]
 card = "pad-sfuma"
-patches = ["octo"]
+patches = ["strumenti"]
 state = "none"
 
 [case]
@@ -58,7 +58,7 @@ max_ms = 999
 
 [[step]]
 action = "include"
-path = "patches/octo/tests/emulator/fragments/menu.toml"
+path = "patches/strumenti/tests/emulator/fragments/menu.toml"
 
 [[step]]
 action = "select-menu-item"

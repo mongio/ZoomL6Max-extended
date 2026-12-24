@@ -5,9 +5,10 @@ Stato al 24/12/2026, dopo la 1.3 (il mixer mostra 1.27). Le cose fatte sono nel 
 ## Strumenti interni
 - Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
 - OCTO: preset legati alle scene (da decidere); gli 8 suoni di partenza da rivedere all'ascolto.
-- **GRANA dentro la L6max** (in lavorazione): i motori e i preset di [GRANA per FM-1](https://github.com/mongio/grana-fm1),
-  senza i suoi effetti; campioni in comune con i pad; quattro strati sul MASTER con pan proprio o su quattro uscite;
-  campionamento dal vivo dagli ingressi.
+- **GRANA dentro la L6max** (in prova, firmware 1.28): quattro strati da file, prese o canali dal vivo, quattro motori,
+  preset, MIDI, tre modi di uscita, pad come strati. Vedi [grana.md](grana.md). Da provare sul mixer.
+- GRANA, idee: campionare anche MASTER e i pad; strati e preset legati alle scene; quantità dei grani per strato e split della
+  tastiera come sull'FM-1; soglia d'avvio per le prese.
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,

@@ -8,11 +8,10 @@
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
-use super::{LEVELS, NOTE_HIGH, NOTE_LOW, ON, VOICES, last, placed, presets, set_note, set_value, value};
-use crate::rust::prelude::*;
+use super::super::midi;
+use super::{BANK, LEVELS, NOTE_HIGH, NOTE_LOW, VOICES, last, placed, set_note, set_value, value};
 
-/// Channel setting: 0 none, 1-16, 17 all.
-pub const ALL: u32 = 17;
+pub use midi::ALL;
 const CENTRE: u32 = 0x2000;
 /// First CC of the voices' levels, tunings, and of the sixteen of the sound.
 const CC_LEVELS: u32 = 20;
@@ -156,16 +155,8 @@ fn pedal(on: bool) {
 }
 
 /// One complete channel message. True if it was for OCTO alone.
-fn message(status: u32, a: u32, b: u32) -> bool {
-    let wanted = channel();
-    if ON.load(Relaxed) == 0 || wanted == 0 || !(0x80..0xf0).contains(&status) {
-        return false;
-    }
-    let exact = wanted == (status & 0x0f) + 1;
-    if !exact && wanted != ALL {
-        return false;
-    }
-    let (a, b) = (a & 0x7f, b & 0x7f);
+pub fn message(status: u32, a: u32, b: u32) -> bool {
+    let Some(exact) = midi::ours(channel(), status) else { return false };
     match status & 0xf0 {
         0x90 if b != 0 => press(a, b),
         0x80 | 0x90 => release(a),
@@ -175,7 +166,7 @@ fn message(status: u32, a: u32, b: u32) -> bool {
             release_all();
             return false;
         }
-        0xc0 if exact => presets::program_change(a),
+        0xc0 if exact => BANK.program_change(a),
         // The other controls only on a channel of its own: with "all" they
         // may well be the mixer's.
         0xb0 if exact => {
@@ -192,35 +183,4 @@ fn message(status: u32, a: u32, b: u32) -> bool {
         _ => return false,
     }
     true
-}
-
-unsafe fn read(message_at: *const u8) -> bool {
-    let byte = |n: usize| u32::from(unsafe { message_at.add(4 + n).read() });
-    message(byte(0), byte(1), byte(2))
-}
-
-/// The mixer's own MIDI control: what is OCTO's goes no further, so its keys
-/// do not start the sound pads.
-#[function_entry_hook(midi_in)]
-pub unsafe fn octo_midi_in(message: *const u8) {
-    if ON.load(Relaxed) != 0 && unsafe { read(message) } {
-        return hook_done();
-    }
-    hook_continue(message)
-}
-
-/// MIDI IN, right after its parser: whatever the mixer's MIDI settings say.
-/// A little after the places of midi-in-mixer and Looper (one hook each); all ways
-/// of the stock code meet here with the message still whole.
-#[function_offset_hook(
-    midi_uart_rcv_msg_task,
-    at = 0x23e,
-    displaced_len = 4,
-    guard_sha256 = "5a39e968ae1510752ffcdac1f22ceff1b4764c6148598fdedbaa0a1f9b915afb"
-)]
-pub unsafe fn octo_din() {
-    if ON.load(Relaxed) != 0 && (2..=3).contains(&unsafe { midi_message_length.read() }) {
-        unsafe { read(midi_message_buffer.address() as *const u8) };
-    }
-    hook_continue()
 }

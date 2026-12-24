@@ -7,6 +7,8 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
+use super::math::exp2;
+
 pub const VOICES: usize = 4;
 pub const FRAMES: usize = 64;
 const RATE: f32 = 48_000.0;
@@ -82,16 +84,6 @@ pub struct Engine {
 fn share(t: f32) -> f32 {
     const BLOCK: f32 = FRAMES as f32 / RATE;
     BLOCK / (t.max(0.0) + BLOCK)
-}
-
-/// 2^x, about 0.1 cents of error.
-#[inline(always)]
-pub fn exp2(x: f32) -> f32 {
-    let x = x.max(-60.0).min(60.0);
-    let whole = (x + 64.0) as i32 - 64;
-    let f = x - whole as f32;
-    let m = 1.0 + f * (0.693_147_2 + f * (0.240_226_5 + f * (0.055_803_3 + f * (0.009_010_2 + f * 0.001_812_8))));
-    m * f32::from_bits(((whole + 127) as u32) << 23)
 }
 
 #[inline(always)]
