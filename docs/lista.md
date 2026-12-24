@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 23/12/2026, dopo la 1.1 (il mixer mostra 1.22). Le cose fatte sono nel [README](../README.md).
+Stato al 24/12/2026, dopo la 1.2 (il mixer mostra 1.23). Le cose fatte sono nel [README](../README.md).
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,
@@ -28,7 +28,7 @@ Stato al 23/12/2026, dopo la 1.1 (il mixer mostra 1.22). Le cose fatte sono nel 
 - LFO: fatti nella 0.8 (due, per scena; pan, livello, AUX 1, AUX 2, EFX).
 - Fatti nella 0.9: LFO su MASTER e SUB OUT, QUAD SUB e QUAD AUX (cerchio su quattro casse).
 - Fatti nella 1.0: LFO su EQ e sui parametri dei nostri effetti. Effetti di serie: da studiare.
-- **SysEx lunghi da MIDI IN → USB**: secondo tentativo, senza liberare il flag "occupato" a metà trasferimento (il primo tentativo peggiorava le cose).
+- Fatto nella 1.2: SysEx lunghi da MIDI IN → USB (provato sul mixer).
 
 ## Looper (incluso dalla 0.4)
 - Convive con i pad per scena: i tasti SCENE fanno i mute solo nella schermata del Looper (provato nell'emulatore).

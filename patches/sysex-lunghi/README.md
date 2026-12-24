@@ -28,6 +28,6 @@ MIDI IN alla velocità del cavo vero (31250 baud), uscita USB letta byte per byt
   alcuni minuti: nessun byte perso;
 - da USB al MIDI OUT: nota, programma e pattern arrivano uguali.
 
-Da provare: sul mixer vero, con il volca FM2 e STROMBOLI.
+Provato sul mixer vero il 24/12/2026: il problema è risolto.
 
 [Note di sviluppo](docs/development.md)

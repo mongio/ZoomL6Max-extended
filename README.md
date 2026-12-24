@@ -6,7 +6,7 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.2 di prova, firmware 1.23)
+## Cosa c'è (versione 1.2, firmware 1.23)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
@@ -24,6 +24,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
 | **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
+| **SysEx lunghi da MIDI IN a USB**: passano interi (per esempio il pattern del volca FM2 letto da STROMBOLI) e il MIDI IN non si blocca più | 1.2, provato sul mixer | [`patches/sysex-lunghi`](patches/sysex-lunghi/README.md) |
 | **Valori grandi sul display** (knob-dialog di derekstavis) | incluso | toolkit |
 | **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC | 0.1, da provare sul mixer | [`editor/l6max-editor.html`](editor/l6max-editor.html) |
 | **Pad diversi per ogni scena**, salvati sullo strumento (dalla 0.4 anche volume e modo) | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
@@ -126,7 +127,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.22** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21).
+La versione mostrata dal mixer è **1.23** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22).
 
 ## Costruire il firmware
 
@@ -152,7 +153,7 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 
 - La CPU reale non si misura nell'emulatore. Sul mixer la 0.1 (NEBBIA, un po' più
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
-- L'inoltro dal jack MIDI IN non è provato nell'emulatore (serve ALSA): va provato sul mixer.
+- Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
 - CORALE e CORO DELAY: CPU non misurata sul mixer. Sul computer CORALE costa un po' meno di
   SCIA e CORO DELAY circa un quarto; ORBITAL + SCIA, che costava il doppio, bloccava il mixer.
