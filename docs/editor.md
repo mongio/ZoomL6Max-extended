@@ -1,5 +1,7 @@
 # Editor HTML
 
+Versione attuale: per L6max Extended 1.2 (il mixer mostra 1.23, base Zoom 1.10).
+
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in
 Chrome/Edge con WebMIDI (serve il permesso SysEx).
 
@@ -29,9 +31,11 @@ l'editor si ricollega.
   aggiornano mentre usi il mixer.
 - **Pad**: file dalla SD per ogni pad, modo (one-shot/loop/hold), livello, nota MIDI,
   sync al clock, play/stop.
-- **Pad per scena**: vedi [pad-per-scena.md](pad-per-scena.md).
+- **Pad per scena**: serve solo con il firmware di serie. Con Extended li fa il mixer da solo
+  (dalla 0.3). Vedi [pad-per-scena.md](pad-per-scena.md).
 - **Effetti**: i due parametri di serie di ogni effetto (come l'editor Zoom) e la
-  tabella degli encoder di TIMELAG e NEBBIA.
+  tabella degli encoder dei nostri: TIMELAG e CORALE (Banco Room), SCIA, ORBITAL e
+  CORO DELAY (Banco Spring). Questi si regolano dal mixer: scegli l'effetto e premi TAP.
 - **Impostazioni**: batteria, spegnimento automatico, modo registratore, MIDI
   (controllo mixer via MIDI, OUT/THRU, canale, sorgente clock), punti monitor/sub-out,
   mix-minus, modo audio USB (riavvia l'USB), AUX pre/post, data e ora.
