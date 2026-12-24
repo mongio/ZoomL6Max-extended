@@ -1,6 +1,6 @@
 # Editor HTML
 
-Versione attuale: per L6max Extended 1.2 (il mixer mostra 1.23, base Zoom 1.10).
+Versione attuale: per L6max Extended 1.3 (il mixer mostra 1.27, base Zoom 1.10).
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in
 Chrome/Edge con WebMIDI (serve il permesso SysEx).

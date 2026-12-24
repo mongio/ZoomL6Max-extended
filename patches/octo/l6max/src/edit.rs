@@ -1,0 +1,252 @@
+//! Whose the encoders are. While OCTO has them, SUB MIX, EFX, AUX 2 and AUX 1
+//! choose its page; the other buttons are the mixer's as always. On those TAP
+//! gives the encoders to the mixer and back; on the others, and on EFX when
+//! it is the mixer's, TAP is the usual one.
+//!
+//! The pages of the other patches (LFO, pads) and the effects' editor come
+//! first: OCTO waits until they close.
+//!
+//! Author: Mario (mongio), GPL-3.0-or-later.
+
+use core::sync::atomic::{AtomicU32, Ordering::*};
+
+use super::text::{DIALOG_MAGIC, dialog};
+use super::{ON, PRESETS_PAGE, SETUP, page_name, page_of_mode, page_row, page_turn, presets};
+use crate::rust::prelude::*;
+
+const TAP_LED: u32 = 33;
+const MENU_TITLE_WIDGET: u32 = 7;
+const MENU_TITLE_TEXT: u32 = 10;
+const NONE: u32 = u32::MAX;
+const EFX_MODE: u32 = 6;
+
+/// OCTO wants the encoders.
+#[unsafe(link_section = ".data.octo")]
+static OWN: AtomicU32 = AtomicU32::new(0);
+/// The page HOLD, MIDI, CPU is open.
+#[unsafe(link_section = ".data.octo")]
+static SETUP_OPEN: AtomicU32 = AtomicU32::new(0);
+/// 0 = the mixer has the encoders, n = page n - 1.
+#[unsafe(link_section = ".data.octo")]
+static ACTIVE: AtomicU32 = AtomicU32::new(0);
+/// What efx-loader was told last.
+#[unsafe(link_section = ".data.octo")]
+static TOLD: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".data.octo")]
+static DRAWING: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".data.octo")]
+static STOCK_RING: [AtomicU32; 8] = [const { AtomicU32::new(NONE) }; 8];
+
+/// Bits of efx-loader's note on the encoders.
+const OTHER: u32 = 1 | 1 << 8;
+const MINE: u32 = 2;
+const TAP_MINE: u32 = 4;
+
+fn others() -> bool {
+    let mut state = 0u32;
+    unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, 0x101, 0, &raw mut state as usize as i32, 0) };
+    (unsafe { (&raw const state).read_volatile() }) & OTHER != 0
+}
+
+fn tell(state: u32) {
+    if TOLD.swap(state, AcqRel) != state {
+        unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, 0x100, 0, 0, state) };
+    }
+}
+
+pub fn active() -> Option<usize> {
+    (ACTIVE.load(Acquire) as usize).checked_sub(1)
+}
+
+fn recorder() -> bool {
+    unsafe { current_window.read() == GUI_RECORDER_WINDOW }
+}
+
+/// Bring encoders, rings and light to who should have them now.
+pub fn refresh() {
+    if ON.load(Relaxed) == 0 && ACTIVE.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
+        if TOLD.load(Relaxed) != 0 && !others() {
+            tell(0);
+        }
+        return;
+    }
+    if !recorder() {
+        return change(None);
+    }
+    if others() {
+        // Another page wrote its own note over ours.
+        TOLD.store(0, Release);
+        return change(None);
+    }
+    let mode = unsafe { mixer_parameter_mode() };
+    let page = if SETUP_OPEN.load(Relaxed) != 0 {
+        Some(SETUP)
+    } else if ON.load(Relaxed) != 0 && OWN.load(Relaxed) != 0 {
+        page_of_mode(mode)
+    } else {
+        None
+    };
+    tell(match page {
+        Some(_) => MINE,
+        None if ON.load(Relaxed) != 0 && tap_takes(mode) => TAP_MINE,
+        None => 0,
+    });
+    change(page);
+}
+
+/// On these mixer pages TAP takes the encoders for OCTO.
+fn tap_takes(mode: u32) -> bool {
+    mode != EFX_MODE && page_of_mode(mode).is_some()
+}
+
+fn change(page: Option<usize>) {
+    let to = page.map_or(0, |n| n as u32 + 1);
+    let from = ACTIVE.swap(to, AcqRel);
+    if from == to {
+        return;
+    }
+    for ring in 0..8u32 {
+        match page {
+            Some(n) => draw(ring, 0, page_row(n, ring)),
+            None => {
+                let stock = STOCK_RING.get(ring as usize).map_or(NONE, |s| s.load(Relaxed));
+                if stock != NONE {
+                    draw(ring, stock >> 16, stock & 0xffff);
+                }
+            }
+        }
+    }
+    if (from == 0) != (to == 0) {
+        unsafe { l6max_panel_led_value_store(TAP_LED, 0, if to != 0 { 0x10 } else { 0 }) };
+    }
+}
+
+fn show_page(page: usize) {
+    if page == PRESETS_PAGE {
+        presets::show();
+    } else {
+        dialog(b"OCTO", page_name(page));
+    }
+}
+
+fn draw(ring: u32, pattern: u32, row: u32) {
+    DRAWING.store(1, Release);
+    unsafe { l6max_encoder_ring_pattern_apply(ring, pattern, row) };
+    DRAWING.store(0, Release);
+}
+
+/// From the menu: back to the mixer's screen with the encoders OCTO's.
+pub unsafe fn leave_menu(setup: bool) {
+    if ON.load(Relaxed) != 0 {
+        OWN.store(1, Release);
+    }
+    SETUP_OPEN.store(u32::from(setup), Release);
+    unsafe {
+        // As the menu's own way out does: main node, and the title widget
+        // back to "Menu" (the knob dialog borrows it only then).
+        menu_nav_set(0, 0, MENU_NODE_MAIN);
+        gui_set_widget_resource(MENU_TITLE_WIDGET, MENU_TITLE_TEXT);
+        gui_push_window(GUI_RECORDER_WINDOW);
+    }
+    refresh();
+}
+
+/// Just turned on: SUB MIX, the page of the voices.
+pub fn show_voices() {
+    const SUB_MIX: u32 = 7;
+    if unsafe { mixer_parameter_mode() } == SUB_MIX {
+        refresh();
+        dialog(b"OCTO", page_name(super::VOICES_PAGE));
+    } else {
+        // Through our own hook, which shows the page's name.
+        unsafe { l6max_panel_select_parameter_mode(SUB_MIX, 1) };
+    }
+}
+
+/// OCTO turned off.
+pub fn give_back() {
+    OWN.store(0, Release);
+    SETUP_OPEN.store(0, Release);
+    refresh();
+}
+
+#[function_entry_hook(l6max_encoder_ring_pattern_apply)]
+pub unsafe fn octo_ring(ring: u32, pattern: u32, value: u32) {
+    if DRAWING.load(Acquire) == 0 {
+        if let Some(stock) = STOCK_RING.get(ring as usize) {
+            stock.store((pattern & 0xff) << 16 | value & 0xffff, Relaxed);
+            if let Some(n) = active() {
+                return hook_continue(ring, 0, page_row(n, ring));
+            }
+        }
+    }
+    hook_continue(ring, pattern, value)
+}
+
+#[function_entry_hook(l6max_tap_press_handler)]
+pub unsafe fn octo_tap() {
+    refresh();
+    if !recorder() || others() {
+        return hook_continue();
+    }
+    if SETUP_OPEN.swap(0, AcqRel) != 0 {
+        refresh();
+        dialog(b"PAGINA", b"CHIUSA");
+        return hook_done();
+    }
+    if active().is_some() {
+        OWN.store(0, Release);
+        refresh();
+        dialog(b"ENCODER", b"MIXER");
+        return hook_done();
+    }
+    if ON.load(Relaxed) != 0 && tap_takes(unsafe { mixer_parameter_mode() }) {
+        OWN.store(1, Release);
+        refresh();
+        if let Some(n) = active() {
+            show_page(n);
+        }
+        return hook_done();
+    }
+    hook_continue()
+}
+
+#[function_entry_hook(l6max_panel_select_parameter_mode)]
+pub unsafe fn octo_mode_button(mode: u32, event: u32) {
+    if ON.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
+        return hook_continue(mode, event);
+    }
+    if event == 1 {
+        SETUP_OPEN.store(0, Release);
+    }
+    let result = hook_continue(mode, event);
+    refresh();
+    if event == 1 {
+        if let Some(n) = active() {
+            show_page(n);
+        }
+    }
+    result
+}
+
+#[function_entry_hook(menu_window_enter)]
+pub unsafe fn octo_menu_enter() -> u32 {
+    SETUP_OPEN.store(0, Release);
+    change(None);
+    hook_continue()
+}
+
+#[function_entry_hook(mixer_apply_channel_parameter)]
+pub unsafe fn octo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) {
+    let Some(n) = active() else {
+        return hook_continue(channel, mode, absolute, delta, value);
+    };
+    if channel >= 8 || !recorder() {
+        return hook_continue(channel, mode, absolute, delta, value);
+    }
+    if delta != 0 {
+        page_turn(n, channel, delta);
+        draw(channel, 0, page_row(n, channel));
+    }
+    hook_done()
+}

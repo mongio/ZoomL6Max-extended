@@ -1,6 +1,13 @@
 # Lista per le prossime versioni
 
-Stato al 24/12/2026, dopo la 1.2 (il mixer mostra 1.23). Le cose fatte sono nel [README](../README.md).
+Stato al 24/12/2026, dopo la 1.3 (il mixer mostra 1.27). Le cose fatte sono nel [README](../README.md).
+
+## Strumenti interni
+- Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
+- OCTO: preset legati alle scene (da decidere); gli 8 suoni di partenza da rivedere all'ascolto.
+- **GRANA dentro la L6max** (in lavorazione): i motori e i preset di [GRANA per FM-1](https://github.com/mongio/grana-fm1),
+  senza i suoi effetti; campioni in comune con i pad; quattro strati sul MASTER con pan proprio o su quattro uscite;
+  campionamento dal vivo dagli ingressi.
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,

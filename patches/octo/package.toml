@@ -1,0 +1,30 @@
+[package]
+author = "mongio"
+category = "effects"
+description = "OCTO, a four-voice drone synth in place of the input of channel 8: played from the encoders or from MIDI, 32 presets on the SD card, and a meter that lightens or pauses it when the processor is full."
+emulator_gui = false
+emulator_order = 99
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "octo"
+order = 99
+readme = "README.md"
+sd_card_models = []
+summary = "OCTO, a drone synth in channel 8."
+title = "OCTO"
+version = "0.0.1"
+visible = false
+wasm_models = []
+website_order = 99
+website_sd_models = []
+
+[[package.requires]]
+name = "menu-loader"
+version = "1.0.0"
+
+[[package.requires]]
+name = "config-loader"
+version = "0.1.0"

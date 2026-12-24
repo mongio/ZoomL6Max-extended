@@ -524,7 +524,7 @@ index f40eaaf0..f08eadad 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..20124e52 100644
+index fd9cf285..6ed9dcee 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -774,7 +774,7 @@ index fd9cf285..20124e52 100644
 +/// A channel's ring drawn for the LFO on a mixer page: not the stock value.
 +unsafe fn draw_mixer_ring(ring: u32, pattern: u32, row: u32) {
 +    if DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
-+        || OTHER_PAGE_OPEN.load(Ordering::Acquire) != 0
++        || OTHER_PAGE_OPEN.load(Ordering::Acquire) & 3 != 0
 +        || ring >= 8
 +    {
 +        return;
@@ -903,7 +903,7 @@ index fd9cf285..20124e52 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +607,59 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +607,67 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -936,12 +936,20 @@ index fd9cf285..20124e52 100644
 +/// length 0 says that a page of theirs opened (value 1) or closed (0): while
 +/// it is open TAP is theirs and the effect editor stays closed.
 +const DIALOG_MAGIC: u32 = 0x4c46_4f31;
++/// 1 a page of ours, 2 OCTO's pages, 4 the mixer's with TAP going to OCTO.
 +static OTHER_PAGE_OPEN: AtomicU32 = AtomicU32::new(0);
 +
 +unsafe fn dialog_message(title: u32, title_len: u32, value: u32, value_len: u32) {
++    if title_len == 0 && title == 0x101 {
++        // OCTO asks who has the encoders: a page (bits 0-2), the editor (8).
++        let state = OTHER_PAGE_OPEN.load(Ordering::Acquire)
++            | DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire).min(1) << 8;
++        unsafe { (value as *mut u32).write_volatile(state) };
++        return;
++    }
 +    if title_len == 0 {
 +        OTHER_PAGE_OPEN.store(value_len, Ordering::Release);
-+        if value_len != 0 && DUAL_EFFECT_PARAMETER_EDIT_MODE.swap(0, Ordering::AcqRel) != 0 {
++        if value_len & 3 != 0 && DUAL_EFFECT_PARAMETER_EDIT_MODE.swap(0, Ordering::AcqRel) != 0 {
 +            PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
 +            unsafe { set_parameter_edit_mode(mixer_get_efx_type(0), false) };
 +        }
@@ -963,7 +971,7 @@ index fd9cf285..20124e52 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +668,14 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +676,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -975,10 +983,14 @@ index fd9cf285..20124e52 100644
 +        unsafe { dialog_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
++    if channel < 8 && delta != 0 && OTHER_PAGE_OPEN.load(Ordering::Acquire) & 3 == 0 {
++        // A text of ours still up must not cover this mixer knob's.
++        crate::knob_dialog::KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.store(0, Ordering::Release);
++    }
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +704,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +716,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -989,7 +1001,7 @@ index fd9cf285..20124e52 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -379,7 +721,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -379,7 +733,9 @@ pub unsafe fn effect_replacements_encoder_event(
  
  #[function_entry_hook(l6max_tap_press_handler)]
  pub unsafe fn effect_replacements_tap_event() {
@@ -1000,7 +1012,7 @@ index fd9cf285..20124e52 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -389,7 +733,9 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -389,7 +745,9 @@ pub unsafe fn effect_replacements_tap_event() {
          {
              let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
              if enabled {
@@ -1011,7 +1023,7 @@ index fd9cf285..20124e52 100644
                  PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
                  if previous != EFX_PARAMETER_MODE {
                      unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
-@@ -428,6 +774,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +786,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -1022,7 +1034,7 @@ index fd9cf285..20124e52 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -444,6 +794,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +806,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -1030,7 +1042,7 @@ index fd9cf285..20124e52 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +809,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +821,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -1063,7 +1075,7 @@ index fd9cf285..20124e52 100644
      }
      continuation
  }
-@@ -487,8 +844,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +856,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -1089,7 +1101,7 @@ index fd9cf285..20124e52 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +889,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +901,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -1104,7 +1116,7 @@ index fd9cf285..20124e52 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +964,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +976,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;

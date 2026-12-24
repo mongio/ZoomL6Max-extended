@@ -6,10 +6,11 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.2, firmware 1.23)
+## Cosa c'è (versione 1.3, firmware 1.27)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
+| **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/octo`](patches/octo/README.md) |
 | **Banco Room**: nello slot Room TIMELAG, **CORALE** (chorus leggero → riverbero) o la Room originale, scelti da Menu → Mixer → Effetto Room e salvati con la scena | 0.9, provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco-room`](patches/efx-banco-room/README.md) |
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
@@ -35,7 +36,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | Uscendo dall'editor degli effetti con TAP l'effetto non si azzera più (code e loop restano) | 0.3, efx-loader modificato | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | NEBBIA (riverbero FDN della 0.1) | tolto dalla build, il codice resta | [`patches/efx-nebbia`](patches/efx-nebbia/README.md) |
 
-Nessuna modifica alla parte MIDI USB/SysEx: la base è la 1.10 originale.
+La parte MIDI è quella della 1.10 originale, con la correzione dei SysEx lunghi e, a OCTO acceso, l'ascolto delle sue note.
 Hall, Delay, Echo e AI NR restano quelli di serie.
 
 ## Usare gli effetti sul mixer
@@ -77,6 +78,12 @@ ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
 **Effetti per scena**: tenendo premuto un tasto SCENE si salvano anche gli
 effetti scelti per Room (0.9) e Spring; richiamando la scena torna quello (anche se lo slot
 Spring è già acceso). Le scene salvate prima della 0.5 non cambiano l'effetto.
+
+## OCTO, il synth interno
+
+**Menu → OCTO → Acceso** (abbassa prima il livello del canale 8). Da lì SUB MIX, EFX, AUX 2 e AUX 1 sono le sue pagine:
+voci, timbro, tempo e spazio, preset. LEVEL, PAN e l'EQ restano del mixer, e **TAP** ridà gli encoder al mixer.
+Tabella dei comandi, preset e MIDI nella [guida](docs/octo.md).
 
 ## Pad per scena, fade e Pausa
 
@@ -127,7 +134,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.23** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22).
+La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO).
 
 ## Costruire il firmware
 
@@ -154,6 +161,8 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 - La CPU reale non si misura nell'emulatore. Sul mixer la 0.1 (NEBBIA, un po' più
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
 - Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
+- OCTO con gli effetti pesanti: SCIA lo manda in pausa, TIMELAG può farlo. Con un effetto più leggero riparte.
+- OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
 - CORALE e CORO DELAY: CPU non misurata sul mixer. Sul computer CORALE costa un po' meno di
   SCIA e CORO DELAY circa un quarto; ORBITAL + SCIA, che costava il doppio, bloccava il mixer.

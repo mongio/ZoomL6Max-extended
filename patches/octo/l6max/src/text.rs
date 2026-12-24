@@ -1,0 +1,73 @@
+//! Texts in the knob dialog and values of rings (as patches/comune/page.rs).
+//!
+//! Author: Mario (mongio), GPL-3.0-or-later.
+
+use crate::rust::prelude::*;
+
+/// efx-loader answers `mixer_apply_channel_parameter` on this channel.
+pub const DIALOG_MAGIC: u32 = 0x4c46_4f31;
+
+/// Up to 23 characters each; about 12 fit the value line.
+pub fn dialog(title: &[u8], value: &[u8]) {
+    unsafe {
+        mixer_apply_channel_parameter(
+            DIALOG_MAGIC,
+            title.as_ptr() as u32,
+            title.len() as u32,
+            value.as_ptr() as i32,
+            value.len() as u32,
+        )
+    };
+}
+
+/// Ring row 0-44 of `value` in 0..=last.
+pub fn row(value: u32, last: u32) -> u32 {
+    let last = last.max(1);
+    (value.min(last) * 44 + last / 2) / last
+}
+
+pub fn choose(value: u32, delta: i32, count: u32) -> u32 {
+    if delta > 0 { (value + 1).min(count - 1) } else { value.saturating_sub(1) }
+}
+
+pub fn slide(value: u32, delta: i32, max: i32) -> u32 {
+    (value as i32 + delta.max(-100).min(100)).max(0).min(max) as u32
+}
+
+/// A short text built in place.
+pub struct Text {
+    bytes: [u8; 16],
+    len: usize,
+}
+
+impl Text {
+    pub fn new() -> Self {
+        Self { bytes: [0; 16], len: 0 }
+    }
+    pub fn put(mut self, text: &[u8]) -> Self {
+        for &byte in text {
+            if let Some(slot) = self.bytes.get_mut(self.len) {
+                *slot = byte;
+                self.len += 1;
+            }
+        }
+        self
+    }
+    /// Up to four digits.
+    pub fn number(mut self, value: u32) -> Self {
+        let value = value.min(9999);
+        for unit in [1000, 100, 10, 1] {
+            if value >= unit || unit == 1 {
+                self = self.put(&[digit(value / unit)]);
+            }
+        }
+        self
+    }
+    pub fn get(&self) -> &[u8] {
+        self.bytes.get(..self.len).unwrap_or(b"")
+    }
+}
+
+pub fn digit(value: u32) -> u8 {
+    b'0' + (value % 10) as u8
+}
