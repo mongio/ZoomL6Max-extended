@@ -5,6 +5,8 @@ Stato al 24/12/2026, dopo la 1.3 (il mixer mostra 1.27). Le cose fatte sono nel 
 ## Strumenti interni
 - Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
 - OCTO: preset legati alle scene (da decidere); gli 8 suoni di partenza da rivedere all'ascolto.
+- OCTO: almeno 20 preset di fabbrica su 32 (oggi 8). I nuovi devono entrare nei posti vuoti di una scheda che ha già i suoi,
+  senza toccare quelli salvati.
 - **GRANA dentro la L6max** (in prova, firmware 1.28): quattro strati da file, prese o canali dal vivo, quattro motori,
   preset, MIDI, tre modi di uscita, pad come strati. Vedi [grana.md](grana.md). Da provare sul mixer.
 - GRANA, idee: campionare anche MASTER e i pad; strati e preset legati alle scene; quantità dei grani per strato e split della
