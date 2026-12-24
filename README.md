@@ -6,7 +6,7 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.0, firmware 1.20)
+## Cosa c'è (versione 1.0.1, firmware 1.21)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **AUX stereo** (Menu → Mixer → Modo AUX): AUX 1 = sinistro, AUX 2 = destro; encoder AUX 1 = mandata, encoder AUX 2 = pan del canale nell'AUX (parte dal pan principale, salvato con le scene); canali stereo separati; un solo mute per AUX 1 e AUX 2. In mono tutto come di serie | 0.7, provato nell'emulatore (guadagni in memoria) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Pad EFX e fade, sugli encoder dalla 0.9) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Un solo elenco di campioni** per i quattro pad: cartella comune `SOUND_PAD/COMUNE` più PAD1–PAD4; avviso se a una scena manca un file | 0.9, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
-| **Nome dell'effetto** sul display quando lo selezioni | 0.9, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
+| **Nome dell'effetto** sul display quando lo scegli con il suo pulsante (non al cambio di scena o di registrazione), AI NOISE compreso | 0.9, corretto nella 1.0.1, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
 | **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
@@ -80,13 +80,17 @@ Spring è già acceso). Le scene salvate prima della 0.5 non cambiano l'effetto.
 
 1. Assegna i campioni ai pad come sempre (Menu → Sound Pad → Assign), con volume e modo.
 2. **Tieni premuto SCENE A–D** per salvare la scena: con il mixer si salvano i 4 pad
-   (file, volume, modo, fade, mandata EFX).
+   (file, volume, modo, fade, mandata EFX, uno alla volta).
+   I pad si salvano solo se tieni premuta **la scena in cui sei**. Se da A tieni premuto B, su B
+   vanno mixer, effetto e LFO; i pad di B restano i suoi.
 3. **Premi SCENE** per richiamarla: tornano anche i suoi pad.
 
-Tutto in **Menu → Sound Pad**:
+Tutto in **Menu → Sound Pad** (il segno di spunta è sulla scelta attiva):
 
-- **Pad per scena** → Acceso / Spento, e cosa fare a un pad che suona al cambio scena:
-  *Cambio: ferma* (di partenza), *Cambio: sfuma*, *Cambio: sfuma e riparti*.
+- **Pad per scena** → Acceso / Spento.
+- **Pad al cambio** → cosa fare a un pad che suona al cambio scena: *Ferma* (di partenza),
+  *Sfuma*, *Sfuma e riparti*.
+- **Pad insieme** → Normale / Uno alla volta.
 - **Pad EFX e fade**: gli encoder dei canali diventano 1–4 mandata EFX dei pad 1–4,
   5 di quale pad sono i fade (tutti, 1–4), 6 fade in, 7 fade out (0–5 s). Si esce con TAP.
 - **Play Mode** → One-shot, Loop, Hold e **Pausa**: clic parte, la pressione mette in
@@ -121,7 +125,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.20** (0.1 = 1.11, 0.2 = 1.12, … 0.9 = 1.19).
+La versione mostrata dal mixer è **1.21** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20).
 
 ## Costruire il firmware
 

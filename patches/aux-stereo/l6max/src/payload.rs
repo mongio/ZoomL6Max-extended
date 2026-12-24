@@ -62,7 +62,7 @@ fn page_closed() {
 menu_items! {
     MIXER => "LFO 1" => action(open_lfo_1);
     MIXER => "LFO 2" => action(open_lfo_2);
-    MIXER => "Modo AUX" => submenu;
+    MIXER => "Modo AUX" => submenu(open_menu);
     SUBMENU => "AUX stereo" => action(switch_stereo);
     SUBMENU => "AUX mono" => action(switch_mono);
 }
@@ -298,6 +298,10 @@ fn switch(to_stereo: bool) -> u32 {
     });
     unsafe { gui_notification_show(if result.is_ok() { NOTICE_DONE } else { NOTICE_ERROR }) };
     0
+}
+
+unsafe extern "C" fn open_menu() -> u32 {
+    unsafe { menu_open_marked(u32::from(!stereo())) }
 }
 
 unsafe extern "C" fn switch_stereo() -> u32 {

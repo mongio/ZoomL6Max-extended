@@ -8,7 +8,7 @@
 # computer e scrive L6max.bin pronto per l'aggiornamento.
 # Variabili utili: ROOM=banco-room SPRING=banco (banco-room = TIMELAG / CORALE / Room originale; banco = SCIA / ORBITAL / Spring originale
 # scelti da menu; anche scia, orbital, nebbia; stock = effetto di serie),
-# VERSION=0120 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena aux-stereo looper" (patch
+# VERSION=0121 (versione mostrata dal mixer), PATCHES="midi-in-mixer pad-per-scena aux-stereo looper" (patch
 # in più, separate da spazi), TOOLKIT=cartella del toolkit.
 set -euo pipefail
 
@@ -16,7 +16,7 @@ FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-banco-room}
 SPRING=${SPRING:-banco}
-VERSION=${VERSION:-0120}
+VERSION=${VERSION:-0121}
 PATCHES=${PATCHES-midi-in-mixer pad-per-scena aux-stereo looper}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)

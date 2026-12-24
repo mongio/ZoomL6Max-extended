@@ -28,10 +28,23 @@ index 1de76621..470a6752 100644
      /// the identity filter at neutral.
      pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928f..70e7c185 100644
+index 71af928f..eeb81dd0 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
-@@ -249,4 +249,100 @@ define_function_hooks! {
+@@ -67,6 +67,12 @@ define_function_hooks! {
+         continuation: Linear,
+         dynamic_dispatch: true,
+     };
++    mixer_effect_select {
++        displaced_len: 4,
++        guard_sha256: "4c33d9a1dcec70399e1173a735e0dd3cb517f070d3404f0fdcad5df3b31a521f",
++        continuation: Linear,
++        dynamic_dispatch: true,
++    };
+     mixer_apply_effect_type_from_mixer {
+         displaced_len: 4,
+         guard_sha256: "156ea7cc34a56ce90c531f3788a6f02cab7ca5ce10fd09d004e65408d74ff599",
+@@ -249,4 +255,100 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
@@ -133,10 +146,10 @@ index 71af928f..70e7c185 100644
 +    };
  }
 diff --git a/patches/api/firmware/l6max/menu.rs b/patches/api/firmware/l6max/menu.rs
-index aaec50db..7e9004d6 100644
+index aaec50db..452a5e60 100644
 --- a/patches/api/firmware/l6max/menu.rs
 +++ b/patches/api/firmware/l6max/menu.rs
-@@ -61,7 +61,8 @@ pub const MENU_TEXT_CANCEL: u16 = 174;
+@@ -61,10 +61,37 @@ pub const MENU_TEXT_CANCEL: u16 = 174;
  
  /// menu-loader's language-0 heap block: header, pointers, then lengths.
  pub const MENU_TEXT_MAGIC: u32 = 0x4d4c_4452;
@@ -146,11 +159,54 @@ index aaec50db..7e9004d6 100644
  pub const MENU_TEXT_POINTERS_OFFSET: usize = 16;
  pub const MENU_TEXT_LENGTHS_OFFSET: usize = MENU_TEXT_POINTERS_OFFSET + MENU_TEXT_CAPACITY * 4;
  
++/// Node flag of the stock value lists: the row in force has a check mark.
++pub const MENU_FLAG_MARKED: u32 = 4;
++
++/// Action of a `submenu(open)` item: open it with the mark and the cursor on
++/// row `row`.
++#[cfg(all(target_arch = "arm", target_os = "none"))]
++pub unsafe fn menu_open_marked(row: u32) -> u32 {
++    use core::ptr::{read_volatile as read, write_volatile as write};
++    unsafe {
++        let base = MENU_CONTROLLER as usize;
++        let context = read((base + MENU_CONTROLLER_CONTEXT) as *const u8) as usize;
++        let depth = read((base + MENU_CONTROLLER_DEPTHS + context) as *const u8) as usize;
++        let entry = context * MENU_CONTROLLER_STACK_LEN + depth;
++        let parent = read((base + MENU_CONTROLLER_STACKS + 4 * entry) as *const u32) as usize;
++        let selected = read((parent + MENU_NODE_SELECTED) as *const u16) as usize;
++        if selected < read((parent + MENU_NODE_CHILD_COUNT) as *const u16) as usize {
++            let children = read((parent + MENU_NODE_CHILDREN) as *const u32) as *const u32;
++            let node = read(children.add(selected)) as usize;
++            if row < read((node + MENU_NODE_CHILD_COUNT) as *const u16) as u32 {
++                write((node + MENU_NODE_SELECTED) as *mut u16, row as u16);
++            }
++        }
++        menu_open_submenu()
++    }
++}
++
+ /// Look up a custom text resource registered by menu-loader, or return 0.
+ /// Call on the UI task after the loader has populated the menu.
+ #[cfg(all(target_arch = "arm", target_os = "none"))]
 diff --git a/patches/api/firmware/l6max/mixer.rs b/patches/api/firmware/l6max/mixer.rs
-index 02fba91c..0ebd278c 100644
+index 02fba91c..949701b2 100644
 --- a/patches/api/firmware/l6max/mixer.rs
 +++ b/patches/api/firmware/l6max/mixer.rs
-@@ -27,6 +27,9 @@ firmware_functions! {
+@@ -19,6 +19,13 @@ firmware_functions! {
+     /// Writes the slot flag and its mirrored UI state (supported slots: 4-7, 8-11).
+     pub unsafe fn mixer_set_channel_flag(slot: u32, value: u32) at 0x8000_bc50;
+     /// Writes the selected effect type for a bus; observed selector calls use bus 0.
++    /// The effect was chosen on the panel (`remote` 0: the next one) or by a
++    /// MIDI message (`remote` 1: `effect_type`).
++    pub unsafe fn mixer_effect_select(remote: u32, effect_type: u32) at 0x8005_42b8;
++    /// The encoders' parameter page (0-9; 6 is EFX), as the panel has it.
++    pub unsafe fn mixer_parameter_mode() -> u32, at 0x8000_b4a8;
++    /// The scene recalled or saved last; above 3 none.
++    pub unsafe fn mixer_current_scene() -> u32, at 0x8000_b408;
+     pub unsafe fn mixer_set_efx_type(bus: u32, effect_type: u32) at 0x8000_bd78;
+     /// Applies the requested effect type and its stored parameter values.
+     /// Returns zero when the type is already selected and no refresh is forced.
+@@ -27,6 +34,9 @@ firmware_functions! {
      pub unsafe fn mixer_apply_effect_type_from_mixer(force_refresh: u32) at 0x8008_8dd8;
      pub unsafe fn mixer_apply_channel_parameter(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) at 0x8005_3b28;
      pub unsafe fn mixer_channel_index(channel: u32) -> u32, at 0x8005_64b0;
@@ -160,7 +216,7 @@ index 02fba91c..0ebd278c 100644
  }
  
  firmware_variables! {
-@@ -42,3 +45,15 @@ firmware_functions! {
+@@ -42,3 +52,15 @@ firmware_functions! {
      /// Selects a stock audio PLL preset and runs the audio clock setup.
      pub unsafe fn native_audio_clock_select(hz: u32, mode: u32) at 0x8002_1240;
  }
@@ -287,6 +343,20 @@ index ddfc5fa3..290bc68d 100644
  }
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+diff --git a/patches/api/rust/mod.rs b/patches/api/rust/mod.rs
+index 63df9391..4a5b51bb 100644
+--- a/patches/api/rust/mod.rs
++++ b/patches/api/rust/mod.rs
+@@ -190,6 +190,9 @@ macro_rules! menu_items {
+     (@action action($action:path)) => { Some($action) };
+     (@action info) => { None };
+     (@action submenu) => { None };
++    // L6max Extended: `submenu(open)`: a list with a mark on the row in force;
++    // `open` ends with `menu_open_marked(row)`.
++    (@action submenu($action:path)) => { Some($action) };
+     (@flags submenu) => { $crate::rust::MENU_ITEM_SUBMENU };
+     (@flags $kind:ident) => { 0 };
+ }
 diff --git a/patches/config-loader/src/bank.rs b/patches/config-loader/src/bank.rs
 index 1d43d881..e2187f57 100644
 --- a/patches/config-loader/src/bank.rs
@@ -426,7 +496,7 @@ index f40eaaf0..5f26ef80 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..5b261a03 100644
+index fd9cf285..55d7426a 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -736,7 +806,7 @@ index fd9cf285..5b261a03 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -320,14 +537,69 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -320,6 +537,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
  
  #[function_entry_hook(mixer_apply_effect_type)]
  pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
@@ -745,26 +815,25 @@ index fd9cf285..5b261a03 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-     let continuation = hook_continue(effect_type, force_refresh);
-     finish_effect_selection(effect_type);
-+    announce_effect(effect_type);
+@@ -328,6 +547,59 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
-+/// L6max Extended 0.9: the effect name shown last (pointer), so a refresh of
-+/// the same effect stays silent.
-+static ANNOUNCED: AtomicU32 = AtomicU32::new(0);
++/// The name shows only when the effect is chosen with its button (1.0.1): not
++/// for scenes, takes, menus or MIDI.
++#[function_entry_hook(mixer_effect_select)]
++pub unsafe fn effect_replacements_effect_button(remote: u32, effect_type: u32) {
++    let continuation = hook_continue(remote, effect_type);
++    if remote == 0 {
++        announce_effect(unsafe { mixer_get_efx_type(0) });
++    }
++    continuation
++}
 +
-+/// Show the name of a newly selected effect for a moment. The first
-+/// selection, at power-on, is only noted.
++/// Show the name of an effect for a moment.
 +fn announce_effect(effect_type: u32) {
 +    let name = variants::name(effect_type);
-+    if name.is_empty() {
-+        return;
-+    }
-+    let previous = ANNOUNCED.swap(name.as_ptr() as u32, Ordering::AcqRel);
-+    if previous == 0
-+        || previous == name.as_ptr() as u32
++    if name.is_empty()
 +        || unsafe { current_window.read() } != RECORDER_WINDOW
 +    {
 +        return;
@@ -842,7 +911,18 @@ index fd9cf285..5b261a03 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -428,6 +711,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -389,7 +672,9 @@ pub unsafe fn effect_replacements_tap_event() {
+         {
+             let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
+             if enabled {
+-                let previous = DUAL_EFFECT_PANEL_MODE.load(Ordering::Acquire);
++                // The panel's own state (1.0.1): leaving EFX by itself, as it does
++                // on AI noise removal, passes by no hook of ours.
++                let previous = unsafe { mixer_parameter_mode() };
+                 PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
+                 if previous != EFX_PARAMETER_MODE {
+                     unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
+@@ -428,6 +713,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -853,7 +933,7 @@ index fd9cf285..5b261a03 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -458,16 +745,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +747,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -886,7 +966,7 @@ index fd9cf285..5b261a03 100644
      }
      continuation
  }
-@@ -487,8 +780,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +782,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -912,7 +992,7 @@ index fd9cf285..5b261a03 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +825,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +827,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -927,7 +1007,7 @@ index fd9cf285..5b261a03 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +900,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +902,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -957,10 +1037,10 @@ index fd9cf285..5b261a03 100644
 +}
 diff --git a/patches/efx-loader/l6max/src/variants.rs b/patches/efx-loader/l6max/src/variants.rs
 new file mode 100644
-index 00000000..a9ee2f78
+index 00000000..df0b02b6
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/variants.rs
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,56 @@
 +//! L6max Extended: slots that hold several effects (variants), chosen at run
 +//! time. One of them may be the slot's own stock effect.
 +//!
@@ -1013,9 +1093,38 @@ index 00000000..a9ee2f78
 +        2 => b"SPRING",
 +        3 => b"DELAY",
 +        4 => b"ECHO",
++        5 => b"AI NOISE",
 +        _ => b"",
 +    }
 +}
+diff --git a/patches/menu-loader/src/payload.rs b/patches/menu-loader/src/payload.rs
+index 77a474f4..88c5ef22 100644
+--- a/patches/menu-loader/src/payload.rs
++++ b/patches/menu-loader/src/payload.rs
+@@ -259,7 +259,9 @@ unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *m
+         if title == 0 {
+             return core::ptr::null_mut();
+         }
+-        let action = if submenu {
++        let action = if let (true, Some(open)) = (submenu, item.action) {
++            open as usize as u32
++        } else if submenu {
+             read((MENU_NODE_SYSTEM as *const u8).add(MENU_NODE_ACTION) as *const u32)
+         } else {
+             match item.action {
+@@ -267,7 +269,11 @@ unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *m
+                 None => leaf_action(),
+             }
+         };
+-        new_node(title, action, item.requires)
++        let node = new_node(title, action, item.requires);
++        if submenu && item.action.is_some() && !node.is_null() {
++            set_u32(node, MENU_NODE_FLAGS, MENU_FLAG_MARKED);
++        }
++        node
+     }
+ }
+ 
 diff --git a/tests/emulator/fixtures/cards/pad-insieme.toml b/tests/emulator/fixtures/cards/pad-insieme.toml
 new file mode 100644
 index 00000000..5d9689d9

@@ -45,7 +45,7 @@ config_keys! {
 }
 
 menu_items! {
-    MIXER => "Effetto Room" => submenu;
+    MIXER => "Effetto Room" => submenu(open_menu);
     SUBMENU => "TIMELAG" => action(choose_timelag);
     SUBMENU => "CORALE" => action(choose_corale);
     SUBMENU => "Room originale" => action(choose_stock);
@@ -185,6 +185,12 @@ unsafe fn choose(chosen: u32, save: bool) -> bool {
         unsafe { crate::efx_loader::variant_changed(1) };
     }
     saved
+}
+
+/// The mark goes on the effect in force.
+unsafe extern "C" fn open_menu() -> u32 {
+    unsafe { prepare() };
+    unsafe { menu_open_marked(STANZA_CURRENT.load(Ordering::Acquire)) }
 }
 
 unsafe fn menu_choice(chosen: u32) -> u32 {

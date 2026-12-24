@@ -215,7 +215,7 @@ action = "expect-display-after-press"
 action = "select-menu-item"
 menu = "main"
 path = ["Sound Pad"]
-title = "Pad per scena"
+title = "Pad al cambio"
 
 [[step]]
 action = "press"
@@ -227,8 +227,8 @@ action = "expect-display-after-press"
 [[step]]
 action = "select-menu-item"
 menu = "main"
-path = ["Sound Pad", "Pad per scena"]
-title = "Cambio: sfuma e riparti"
+path = ["Sound Pad", "Pad al cambio"]
+title = "Sfuma e riparti"
 
 [[step]]
 action = "press"

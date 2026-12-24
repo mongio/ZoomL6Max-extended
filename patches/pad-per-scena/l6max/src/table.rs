@@ -76,7 +76,6 @@ const EMPTY: Slot = Slot {
 
 #[repr(C)]
 struct Table {
-    loaded: bool,
     slots: [[Slot; PADS]; SCENES],
     /// Pads one at a time (1.0): 1 yes, 0 no, KEEP in tables without it.
     alone: [u8; SCENES],
@@ -84,7 +83,7 @@ struct Table {
 }
 
 #[unsafe(link_section = ".data.pad_per_scena")]
-static mut TABLE: Table = Table { loaded: false, slots: [[EMPTY; PADS]; SCENES], alone: [KEEP; SCENES], buffer: [0; FILE_LEN] };
+static mut TABLE: Table = Table { slots: [[EMPTY; PADS]; SCENES], alone: [KEEP; SCENES], buffer: [0; FILE_LEN] };
 
 fn table() -> &'static mut Table {
     unsafe { &mut *addr_of_mut!(TABLE) }
@@ -250,17 +249,19 @@ fn slot(table: &mut Table, scene: usize, pad: usize) -> Option<&mut Slot> {
     table.slots.get_mut(scene)?.get_mut(pad)
 }
 
+/// Read the table again each time (1.0.1): the card may have been changed, or
+/// not ready the first time. Without the file what is known stays.
 unsafe fn load(table: &mut Table) {
-    if table.loaded {
-        return;
-    }
-    table.loaded = true;
     let Ok(mut file) = (unsafe { File::open_read(FILE_PATH.as_ptr()) }) else {
         return;
     };
     let read = unsafe { file.read(&mut table.buffer) };
     let _ = unsafe { file.close() };
     let Ok(count) = read else { return };
+    for slot in table.slots.iter_mut().flatten() {
+        *slot = EMPTY;
+    }
+    table.alone = [KEEP; SCENES];
     // Read-only view of the buffer while the table is filled.
     let text = unsafe { core::slice::from_raw_parts(table.buffer.as_ptr(), count.min(FILE_LEN)) };
     for line in text.split(|&b| b == b'\n') {

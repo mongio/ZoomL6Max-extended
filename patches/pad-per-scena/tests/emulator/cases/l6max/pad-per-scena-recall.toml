@@ -216,6 +216,17 @@ name = "scene-b-aaa"
 
 # Saving scene C with the switch on writes pad 1 (AAA) into the table.
 
+# Held from scene B, C gets the mixer only; held again, as the scene in force, the pads too.
+[[step]]
+action = "hold"
+control = "scene-c"
+duration_ms = 3000
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+
 [[step]]
 action = "hold"
 control = "scene-c"

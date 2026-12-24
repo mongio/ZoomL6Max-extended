@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 23/12/2026, dopo la 1.0 (il mixer mostra 1.20). Le cose fatte sono nel [README](../README.md).
+Stato al 23/12/2026, dopo la 1.0.1 (il mixer mostra 1.21). Le cose fatte sono nel [README](../README.md).
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,

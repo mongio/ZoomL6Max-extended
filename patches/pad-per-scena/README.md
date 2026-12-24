@@ -15,19 +15,25 @@ Dalla 0.9 un pad salvato **senza campione** torna senza campione al richiamo (le
 prima lo lasciano com'è). Se il file di una scena non è più sulla scheda il display avvisa
 (`PAD 1 / FILE ASSENTE`) e il pad tiene quello che ha.
 
-**Pad per scena** → Acceso / Spento (di partenza Acceso), e cosa fare a un pad che
+**Pad per scena** → Acceso / Spento (di partenza Acceso). **Pad al cambio** → cosa fare a un pad che
 sta suonando quando cambi scena e il suo campione cambia:
 
 | Voce | Cosa succede |
 | --- | --- |
-| Cambio: ferma | il pad si ferma subito (come nella 0.3, di partenza) |
-| Cambio: sfuma | il pad sfuma con il fade out, poi arriva il nuovo campione, fermo |
-| Cambio: sfuma e riparti | il pad sfuma, poi il nuovo campione parte da solo con il fade in |
+| Ferma | il pad si ferma subito (come nella 0.3, di partenza) |
+| Sfuma | il pad sfuma con il fade out, poi arriva il nuovo campione, fermo |
+| Sfuma e riparti | il pad sfuma, poi il nuovo campione parte da solo con il fade in |
 
 Un vero crossfade (vecchio e nuovo campione insieme sullo stesso pad) non si può fare:
 ogni pad legge un solo file alla volta. "Sfuma e riparti" ci va vicino.
 
 Un pad a cui la scena non cambia né campione né modo continua a suonare (il volume si adegua).
+
+**Salvare su un'altra scena (1.0.1).** I pad si salvano solo tenendo premuta la scena in cui sei. Se
+sei in A e tieni premuto B, B riceve mixer, effetto e LFO di A, ma i suoi pad (file, volume, modo,
+fade, mandata, uno alla volta) restano com'erano e il mixer li carica subito, perché da lì sei in B.
+Se B non aveva pad salvati, restano quelli che hai: assegna i suoi e tieni premuto B di nuovo.
+Subito dopo l'accensione nessuna scena è attiva: la prima che tieni premuta prende i pad del momento.
 
 ## Un solo elenco di campioni (0.9)
 

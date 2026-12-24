@@ -61,14 +61,15 @@ config_keys! {
 }
 
 menu_items! {
-    SOUND_PAD => "Pad per scena" => submenu;
+    SOUND_PAD => "Pad per scena" => submenu(open_enabled);
     SUBMENU => "Acceso" => action(scene_on);
     SUBMENU => "Spento" => action(scene_off);
-    SUBMENU => "Cambio: ferma" => action(change_stop);
-    SUBMENU => "Cambio: sfuma" => action(change_fade);
-    SUBMENU => "Cambio: sfuma e riparti" => action(change_restart);
+    SOUND_PAD => "Pad al cambio" => submenu(open_change);
+    SUBMENU => "Ferma" => action(change_stop);
+    SUBMENU => "Sfuma" => action(change_fade);
+    SUBMENU => "Sfuma e riparti" => action(change_restart);
     SOUND_PAD => "Pad EFX e fade" => action(open_page);
-    SOUND_PAD => "Pad insieme" => submenu;
+    SOUND_PAD => "Pad insieme" => submenu(open_alone);
     SUBMENU => "Normale" => action(alone_off);
     SUBMENU => "Uno alla volta" => action(alone_on);
     TEXT => "Pausa" => info;
@@ -514,6 +515,16 @@ pub(crate) fn scene_change() -> u32 {
         .unwrap_or(CHANGE_STOP)
 }
 
+unsafe extern "C" fn open_enabled() -> u32 {
+    unsafe { menu_open_marked(u32::from(!enabled())) }
+}
+unsafe extern "C" fn open_change() -> u32 {
+    unsafe { menu_open_marked(scene_change()) }
+}
+unsafe extern "C" fn open_alone() -> u32 {
+    unsafe { menu_open_marked(u32::from(alone())) }
+}
+
 fn notify(ok: bool) -> u32 {
     unsafe { gui_notification_show(if ok { NOTICE_DONE } else { NOTICE_ERROR }) };
     0
@@ -757,6 +768,18 @@ unsafe fn pad_extended_event(pad: u32, arg: u32, event: u32) {
 
 // ---------------------------------------------------------------- scenes
 
+/// The scene the pads belong to: recalled or saved last.
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".data.pad_per_scena")]
+pub static PAD_SCENE: AtomicU32 = AtomicU32::new(u32::MAX);
+
+/// Before a save: the scene in force, or none.
+fn scene_in_force() -> Option<u32> {
+    let mine = PAD_SCENE.load(Acquire);
+    let scene = if (mine as usize) < table::SCENES { mine } else { unsafe { mixer_current_scene() } };
+    ((scene as usize) < table::SCENES).then_some(scene)
+}
+
 #[function_entry_hook(scene_recall)]
 pub unsafe fn pad_per_scena_recall(index: u32) -> i32 {
     // The stock recall runs first; then the pads follow the scene.
@@ -766,6 +789,7 @@ pub unsafe fn pad_per_scena_recall(index: u32) -> i32 {
     };
     if result == 0 && (index as usize) < table::SCENES && enabled() && unsafe { fs_ready() } != 0 {
         ensure_cache();
+        PAD_SCENE.store(index, Release);
         unsafe { wake_worker(index) };
     }
     action
@@ -773,9 +797,21 @@ pub unsafe fn pad_per_scena_recall(index: u32) -> i32 {
 
 #[function_entry_hook(scene_save)]
 pub unsafe fn pad_per_scena_save(index: u32) {
+    let before = scene_in_force();
     let action = hook_continue(index);
     if (index as usize) < table::SCENES && enabled() && unsafe { fs_ready() } != 0 {
-        unsafe { table::remember(index as usize) };
+        PAD_SCENE.store(index, Release);
+        match before {
+            // Saved over another scene (1.0.1): the mixer is copied, the pads
+            // of that scene stay its own, and come on with it.
+            Some(scene) if scene != index => {
+                let letter = [b'S', b'C', b'E', b'N', b'A', b' ', b'A' + index as u8];
+                page::dialog(&letter, b"SENZA PAD");
+                ensure_cache();
+                unsafe { wake_worker(index) };
+            }
+            _ => unsafe { table::remember(index as usize) },
+        }
     }
     action
 }

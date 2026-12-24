@@ -60,7 +60,7 @@ config_keys! {
 }
 
 menu_items! {
-    MIXER => "Effetto Spring" => submenu;
+    MIXER => "Effetto Spring" => submenu(open_menu);
     SUBMENU => "SCIA" => action(choose_scia);
     SUBMENU => "ORBITAL" => action(choose_orbital);
     SUBMENU => "CORO DELAY" => action(choose_corodelay);
@@ -211,6 +211,18 @@ unsafe fn choose(chosen: u32, save: bool) -> bool {
         unsafe { crate::efx_loader::variant_changed(2) };
     }
     saved
+}
+
+/// The mark goes on the effect in force.
+unsafe extern "C" fn open_menu() -> u32 {
+    unsafe { prepare() };
+    let row = match BANCO_CURRENT.load(Ordering::Acquire) {
+        ORBITAL => 1,
+        CORODELAY => 2,
+        STOCK => 3,
+        _ => 0,
+    };
+    unsafe { menu_open_marked(row) }
 }
 
 unsafe fn menu_choice(chosen: u32) -> u32 {

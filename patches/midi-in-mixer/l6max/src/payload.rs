@@ -17,7 +17,7 @@ config_keys! {
 }
 
 menu_items! {
-    MIXER => "Mixer da MIDI IN" => submenu;
+    MIXER => "Mixer da MIDI IN" => submenu(open_menu);
     SUBMENU => "Acceso" => action(switch_on);
     SUBMENU => "Spento" => action(switch_off);
 }
@@ -55,6 +55,10 @@ fn set(on: bool) -> u32 {
     });
     unsafe { gui_notification_show(if result.is_ok() { NOTICE_DONE } else { NOTICE_ERROR }) };
     0
+}
+
+unsafe extern "C" fn open_menu() -> u32 {
+    unsafe { menu_open_marked(u32::from(!enabled())) }
 }
 
 unsafe extern "C" fn switch_on() -> u32 {
