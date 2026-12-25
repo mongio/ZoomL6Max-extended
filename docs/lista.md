@@ -1,26 +1,32 @@
 # Lista per le prossime versioni
 
-Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il firmware 1.29. Le cose fatte sono nel
+Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il firmware 1.30. Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
 - Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
 - OCTO: preset legati alle scene (da decidere); gli 8 suoni di partenza da rivedere all'ascolto.
-- In prova (firmware 1.29): sedici banchi di preset per OCTO e per GRANA, un file per banco; un banco 2 pronto da venti
+- In prova (firmware 1.30): sedici banchi di preset per OCTO e per GRANA, un file per banco; un banco 2 pronto da venti
   suoni per ciascuno, che lascia stare quello che è già sulla scheda.
-- **GRANA dentro la L6max** (in prova, firmware 1.29): quattro strati da file, prese o canali dal vivo, quattro motori,
+- **GRANA dentro la L6max** (in prova, firmware 1.30): quattro strati da file, prese o canali dal vivo, quattro motori,
   preset, MIDI, tre modi di uscita, pad come strati, forma d'onda e grani sul display. Vedi [grana.md](grana.md). Da
   provare sul mixer.
 - GRANA, idee: campionare anche MASTER e i pad; strati e preset legati alle scene; quantità dei grani per strato e split della
   tastiera come sull'FM-1; soglia d'avvio per le prese.
 
+- Blocco del 25/12 sul mixer (GRANA/OCTO con SCIA): dalla 1.30 SCIA si ferma lei. Causa possibile, da confermare: la routine
+  di serie che riceve dal pannello (ITCM 0x38f0) legge i byte in un'area di 8 sullo stack finché ne arrivano; se l'audio al
+  100 % la interrompe di continuo può andare oltre. Nell'emulatore succede (HardFault) fermando per 0,6 s il processore
+  principale mentre si girano gli encoder: anche con il firmware Zoom 1.10 senza patch.
+  Idea: mettere un limite a quella lettura. La usa anche il MIDI, quindi solo in una versione di prova a parte.
+
 ## Editor
-- In prova con il firmware 1.29: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
+- In prova con il firmware 1.30: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
 - Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
   dell'effetto nei banchi Room e Spring. Con il collegamento nuovo si possono aggiungere.
 
 ## Frequenza di campionamento
-- In prova (firmware 1.29): 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
+- In prova (firmware 1.30): 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
   GRANA, effetti, pad, registratore, looper.
 
 ## Pad

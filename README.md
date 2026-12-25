@@ -10,10 +10,10 @@ partendo dal tuo `L6max.bin` 1.10.
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
-| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, forma d'onda e grani sul display, uscita in stereo sul canale 8 o uno strato per uscita | in prova (firmware 1.29), solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, forma d'onda e grani sul display, uscita in stereo sul canale 8 o uno strato per uscita | in prova (firmware 1.30), solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/strumenti`](patches/strumenti/README.md) |
-| **Banchi di preset** per OCTO e GRANA: sedici da trentadue posti, ognuno un file della microSD, scelti dal mixer o via MIDI; un banco pronto da venti suoni per ciascuno | in prova (firmware 1.29), solo nell'emulatore | [`banchi`](banchi), [OCTO](docs/octo.md#preset-e-banchi), [GRANA](docs/grana.md#preset-e-banchi) |
-| **44,1 kHz** (Menu → System → Sample Rate, di derekstavis): tutto il mixer, per lavorare con altri strumenti. Effetti, OCTO, GRANA, looper e fade restano intonati e a tempo | in prova (firmware 1.29), solo nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
+| **Banchi di preset** per OCTO e GRANA: sedici da trentadue posti, ognuno un file della microSD, scelti dal mixer o via MIDI; un banco pronto da venti suoni per ciascuno | in prova (firmware 1.30), solo nell'emulatore | [`banchi`](banchi), [OCTO](docs/octo.md#preset-e-banchi), [GRANA](docs/grana.md#preset-e-banchi) |
+| **44,1 kHz** (Menu → System → Sample Rate, di derekstavis): tutto il mixer, per lavorare con altri strumenti. Effetti, OCTO, GRANA, looper e fade restano intonati e a tempo | in prova (firmware 1.30), solo nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Banco Room**: nello slot Room TIMELAG, **CORALE** (chorus leggero → riverbero) o la Room originale, scelti da Menu → Mixer → Effetto Room e salvati con la scena | 0.9, provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco-room`](patches/efx-banco-room/README.md) |
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
@@ -150,7 +150,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.28 e 1.29 prove di GRANA).
+La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; da 1.28 a 1.30 prove di GRANA).
 
 ## Costruire il firmware
 
@@ -177,7 +177,8 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 - La CPU reale non si misura nell'emulatore. Sul mixer la 0.1 (NEBBIA, un po' più
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
 - Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
-- OCTO con gli effetti pesanti: SCIA lo manda in pausa, TIMELAG può farlo. Con un effetto più leggero riparte.
+- Con OCTO o GRANA accesi SCIA sta in pausa. TIMELAG e CORALE possono mandare in pausa lo strumento, che riparte con un
+  effetto più leggero.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
 - CORALE e CORO DELAY: CPU non misurata sul mixer. Sul computer CORALE costa un po' meno di

@@ -660,6 +660,7 @@ pub fn page_row(page: usize, encoder: u32) -> u32 {
     match (page, at) {
         (LAYERS_1, 0..LAYERS) => text::row(choice(at), choices() - 1),
         (LAYERS_1, _) => text::row(u32::from(value(engine::VOLUMES + at - LAYERS)), 100),
+        (PRESETS, 7) => text::row(u32::from(keys::hold()), 1),
         (PRESETS, _) => BANK.ring(encoder),
         (SAMPLER, 0) => text::row(chosen() as u32, LAYERS as u32 - 1),
         (SAMPLER, 1) => text::row(source(chosen()).input, 7),
@@ -671,10 +672,6 @@ pub fn page_row(page: usize, encoder: u32) -> u32 {
         (SAMPLER, 5) => text::row(source(chosen()).section, (slots::seconds(chosen()) / 5).max(1)),
         (SAMPLER, 6) => text::row(INPUT_DB.load(Relaxed), INPUT_LAST),
         (SAMPLER, 7) => text::row(u32::from((0..LAYERS).any(slots::frozen)), 1),
-        (SETUP, 0) => text::row(u32::from(keys::hold()), 1),
-        (SETUP, 1) => text::row(keys::channel(), keys::ALL),
-        (SETUP, 2) => text::row(OUTPUTS.load(Relaxed), 2),
-        (SETUP, 3) => text::row(PADS.load(Relaxed), 1),
         _ => 0,
     }
 }
@@ -744,9 +741,10 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
     match (page, at) {
         (LAYERS_1, 0..LAYERS) => choose_source(at, delta),
         (LAYERS_1, _) => move_value(engine::VOLUMES + at - LAYERS, delta),
+        (PRESETS, 7) => turn_hold(delta > 0),
         (PRESETS, _) => BANK.turn(encoder, delta),
         (SAMPLER, _) => sampler_turn(at, delta),
-        _ => setup_turn(at, delta),
+        _ => super::meter_turn(at),
     }
 }
 
@@ -837,31 +835,34 @@ pub fn follow_take() -> bool {
     true
 }
 
-fn setup_turn(at: usize, delta: i32) {
-    match at {
-        0 => {
-            keys::set_hold(delta > 0);
-            dialog(b"HOLD", if delta > 0 { b"ACCESO" } else { b"SPENTO" });
-        }
-        1 => {
-            keys::set_channel(text::choose(keys::channel(), delta, keys::ALL + 1));
-            super::midi::show_channel(keys::channel());
-        }
-        2 => {
-            const NAMES: [&[u8]; 3] = [b"STEREO SU 8", b"CANALI 7-8", b"MASTER + SUB"];
-            let to = text::choose(OUTPUTS.load(Relaxed), delta, 3);
-            OUTPUTS.store(to, Relaxed);
-            // With its switch on MASTER the SUB OUT plays a copy of the master.
-            let copy = to == 2 && unsafe { (SUB_OUT_SWITCH as *const u32).read_volatile() } != 0;
-            dialog(if copy { b"METTI SUB-MIX" } else { b"USCITE" }, NAMES[to as usize % 3]);
-        }
-        3 => {
-            PADS.store(u32::from(delta > 0), Relaxed);
-            dialog(b"PAD", if delta > 0 { b"STRATI" } else { b"NORMALI" });
-        }
-        _ => return super::meter_turn(at),
+/// On AUX 1 with the presets: it is for playing.
+fn turn_hold(on: bool) {
+    set_setting(0, u32::from(on));
+    dialog(b"HOLD", if on { b"ACCESO" } else { b"SPENTO" });
+}
+
+/// From the menu: HOLD, MIDI channel, outputs, pads.
+pub fn set_setting(which: u32, row: u32) {
+    match which {
+        0 => keys::set_hold(row != 0),
+        1 => keys::set_channel(row.min(keys::ALL)),
+        2 => OUTPUTS.store(row.min(2), Relaxed),
+        _ => PADS.store(row.min(1), Relaxed),
     }
     BANK.mark();
+}
+
+pub fn outputs() -> u32 {
+    OUTPUTS.load(Relaxed)
+}
+
+pub fn pads_play() -> u32 {
+    PADS.load(Relaxed)
+}
+
+/// The outputs need the SUB OUT's switch on SUB-MIX, and it is on MASTER.
+pub fn wants_sub_mix() -> bool {
+    outputs() == 2 && unsafe { (SUB_OUT_SWITCH as *const u32).read_volatile() } != 0
 }
 
 // ---------------------------------------------------------------- the editor

@@ -244,6 +244,7 @@ pub fn page_row(page: usize, encoder: u32) -> u32 {
         (SOUND_PAGE | REST_PAGE, _) => {
             placed(at + if page == REST_PAGE { 8 } else { 0 }).map_or(0, |i| text::row(value(i), last(i)))
         }
+        (PRESETS_PAGE, 7) => text::row(u32::from(keys::hold()), 1),
         (PRESETS_PAGE, _) => BANK.ring(encoder),
         (_, 0) => text::row(u32::from(keys::hold()), 1),
         (_, 1) => text::row(keys::channel(), keys::ALL),
@@ -292,8 +293,9 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
             let Some(index) = placed(at + if page == REST_PAGE { 8 } else { 0 }) else { return };
             index
         }
+        (PRESETS_PAGE, 7) => return turn_hold(delta > 0),
         (PRESETS_PAGE, _) => return BANK.turn(encoder, delta),
-        _ => return setup_turn(at, delta),
+        _ => return super::meter_turn(at),
     };
     let to = if index == SOURCE {
         text::choose(value(index), delta, 3)
@@ -304,20 +306,19 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
     show_value(index);
 }
 
-fn setup_turn(at: usize, delta: i32) {
-    match at {
-        0 => {
-            keys::set_hold(delta > 0);
-            BANK.mark();
-            dialog(b"HOLD", if delta > 0 { b"ACCESO" } else { b"SPENTO" });
-        }
-        1 => {
-            keys::set_channel(text::choose(keys::channel(), delta, keys::ALL + 1));
-            BANK.mark();
-            super::midi::show_channel(keys::channel());
-        }
-        _ => super::meter_turn(at),
+/// On AUX 1 with the presets: it is for playing.
+fn turn_hold(on: bool) {
+    set_setting(0, u32::from(on));
+    dialog(b"HOLD", if on { b"ACCESO" } else { b"SPENTO" });
+}
+
+/// From the menu: HOLD, MIDI channel.
+pub fn set_setting(which: u32, row: u32) {
+    match which {
+        0 => keys::set_hold(row != 0),
+        _ => keys::set_channel(row.min(keys::ALL)),
     }
+    BANK.mark();
 }
 
 /// What the page is, as it opens.

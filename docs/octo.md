@@ -27,7 +27,7 @@ Con OCTO acceso quattro pulsanti sono suoi. **LEVEL, PAN, LOW, MID, FREQ e HIGH 
 | 5 | intonazione 1 | filtro | tempo delay | nome: posto |
 | 6 | intonazione 2 | risonanza | delay | nome: lettera |
 | 7 | intonazione 3 | LFO sul filtro | distorsione | banco (1–16) |
-| 8 | intonazione 4 | velocità LFO | larghezza | – |
+| 8 | intonazione 4 | velocità LFO | larghezza | HOLD |
 
 - **TAP** su quei quattro pulsanti passa gli encoder al mixer, per le mandate SUB MIX, EFX e AUX. Di nuovo TAP su
   SUB MIX, AUX 2 o AUX 1 e tornano a OCTO. LED di TAP acceso = OCTO.
@@ -64,7 +64,7 @@ Senza file sulla scheda il banco 1 ha gli otto suoni di partenza. Il **banco 2 p
 ## MIDI
 
 Dalla presa **MIDI IN**, o via USB sulla porta **Mixer Control**. Canale 8 di partenza; si cambia in
-**Menu → OCTO → HOLD, MIDI, CPU**, encoder 2 (spento, 1–16, tutti). Meglio un canale diverso da quello del mixer.
+**Menu → OCTO → Hold, MIDI → Canale MIDI** (spento, 1–16, tutti). Meglio un canale diverso da quello del mixer.
 
 | Messaggio | Cosa fa |
 | --- | --- |
@@ -89,9 +89,10 @@ Con **Menu → System → Sample Rate** a 44,1 kHz OCTO funziona uguale, intonat
 
 ## Il processore
 
-La pagina **HOLD, MIDI, CPU** mostra quanto usa OCTO, quanto usa tutto l'audio e il massimo (encoder 8 lo azzera).
+**Menu → OCTO → Processore** mostra quanto usa OCTO, quanto usa tutto l'audio e il massimo (encoder 8 lo azzera, TAP esce).
 Sopra l'80 % OCTO toglie il delay, poi due voci, poi va in pausa e lo scrive sul display. Quando scegli un effetto più
-leggero riparte da solo. Sul mixer vero **SCIA lo manda in pausa**; anche TIMELAG può farlo.
+leggero riparte da solo. Con OCTO acceso è **SCIA a stare in pausa** (il display lo scrive) e riparte
+quando lo spegni; TIMELAG e CORALE possono ancora mandare in pausa OCTO.
 
 ## Provato e no
 

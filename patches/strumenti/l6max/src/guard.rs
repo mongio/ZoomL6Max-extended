@@ -5,7 +5,7 @@
 
 /// Over this (per mille of the block's time, smoothed) one step less.
 const HIGH: u32 = 800;
-/// Three blocks in a row over this take OCTO out at once.
+/// Two blocks over this close together take the instrument out at once.
 const DANGER: u32 = 920;
 /// Under this for `CALM` blocks, one step back.
 const LOW: u32 = 640;
@@ -38,7 +38,8 @@ impl Guard {
         // Average over about 16 blocks.
         self.average = self.average - self.average / 16 + load;
         let average = self.average / 16;
-        self.danger = if load > DANGER { self.danger + 1 } else { 0 };
+        // Every other block too long is as bad as all of them.
+        self.danger = if load > DANGER { self.danger + 2 } else { self.danger.saturating_sub(1) };
         self.wait = self.wait.saturating_sub(1);
         if self.level >= OFF {
             self.calm = if average + self.cost < ROOM { self.calm + 1 } else { 0 };
@@ -58,6 +59,7 @@ impl Guard {
             };
         }
         if self.danger >= 3 {
+            self.danger = 0;
             self.level = OFF;
             self.calm = 0;
         } else if average > HIGH {

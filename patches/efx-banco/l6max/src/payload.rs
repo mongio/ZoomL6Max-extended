@@ -181,6 +181,9 @@ pub unsafe fn process_sample(state: *mut u8, left: f32, right: f32) -> (f32, f32
     match BANCO_RUNNING.load(Ordering::Relaxed) {
         ORBITAL => unsafe { &mut *state.cast::<orbital::Orbital>() }.process_sample(left, right),
         CORODELAY => unsafe { &mut *state.cast::<corodelay::CoroDelay>() }.process_sample(left, right),
+        // With OCTO or GRANA the processor is not enough for SCIA too: it froze
+        // the mixer. The instrument plays, SCIA waits.
+        _ if crate::efx_loader::instrument_on() => (0.0, 0.0),
         _ => unsafe { &mut *state.cast::<scia::Scia>() }.process_sample(left, right),
     }
 }

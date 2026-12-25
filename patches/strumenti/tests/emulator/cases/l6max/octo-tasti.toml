@@ -81,8 +81,8 @@ path = "patches/strumenti/tests/emulator/fragments/menu.toml"
 [[step]]
 action = "select-menu-item"
 menu = "main"
-path = ["OCTO"]
-title = "HOLD, MIDI, CPU"
+path = ["OCTO", "Hold, MIDI", "Hold"]
+title = "Spento"
 
 [[step]]
 action = "press"
@@ -93,9 +93,12 @@ action = "delay"
 guest_ms = 700
 
 [[step]]
-action = "encoder"
-channel = 1
-steps = 1
+action = "include"
+path = "patches/strumenti/tests/emulator/fragments/menu.toml"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
 
 [[step]]
 action = "delay"

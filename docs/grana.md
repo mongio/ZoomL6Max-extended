@@ -40,7 +40,7 @@ LOW, MID, FREQ e HIGH restano del mixer. **TAP** passa gli encoder al mixer e di
 | 5 | stereo | LFO 2 forma | nome: posto | salva la presa sulla microSD |
 | 6 | salto | LFO 2 velocità | nome: lettera | sezione dei file lunghi |
 | 7 | ripartenza | LFO 2 intensità | banco (1–16) | livello d'ingresso |
-| 8 | tempo | LFO 2 destinazione | – | congela tutti |
+| 8 | tempo | LFO 2 destinazione | HOLD | congela tutti |
 
 ## Il display
 
@@ -69,7 +69,7 @@ La manopola del suono passa da *nessuno* agli otto canali *dal vivo* e poi ai fi
 
 ## Le uscite
 
-**Menu → GRANA → Uscite, MIDI**, encoder 3.
+**Menu → GRANA → Uscite, MIDI → Uscite**.
 
 | Scelta | Cosa fa |
 | --- | --- |
@@ -77,7 +77,7 @@ La manopola del suono passa da *nessuno* agli otto canali *dal vivo* e poi ai fi
 | **CANALI 7-8** | uno strato per lato: 1 e 2 a sinistra e a destra del 7, 3 e 4 dell'8. Quattro suoni separati in TRACK07 e TRACK08, da mandare dove vuoi con i comandi dei due canali |
 | **MASTER + SUB** | gli strati vanno diretti a MASTER L, MASTER R, SUB L e SUB R. L'interruttore del SUB OUT deve stare su SUB-MIX, altrimenti il display lo ricorda. In registrazione vanno solo i primi due, nella traccia MASTER |
 
-Nella stessa pagina: encoder 1 HOLD, 2 canale MIDI, 4 PAD, 7 velocità del processore, 8 azzera il massimo.
+Nello stesso menu: **Canale MIDI** (spento, 1–16, tutti), **Hold** e **Pad**.
 
 ## I pad come strati
 
@@ -135,7 +135,9 @@ preset e banchi via USB.
 
 ## Il processore
 
-La pagina **Uscite, MIDI** mostra quanto usano GRANA e tutto l'audio. Sopra l'80 % GRANA dimezza i grani, poi scende a due
+Con GRANA acceso **SCIA sta in pausa**: insieme bloccavano il mixer. Riparte da sola quando lo spegni.
+
+**Menu → GRANA → Processore** mostra quanto usano GRANA e tutto l'audio (encoder 8 azzera il massimo, TAP esce). Sopra l'80 % GRANA dimezza i grani, poi scende a due
 voci, poi va in pausa e lo scrive; riparte da sola quando c'è posto.
 
 ## Provato e no

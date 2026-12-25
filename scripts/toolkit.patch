@@ -184,10 +184,10 @@ index 71af928f..e48dfe98 100644
 +    };
  }
 diff --git a/patches/api/firmware/l6max/menu.rs b/patches/api/firmware/l6max/menu.rs
-index aaec50db..452a5e60 100644
+index aaec50db..f9b2a8b3 100644
 --- a/patches/api/firmware/l6max/menu.rs
 +++ b/patches/api/firmware/l6max/menu.rs
-@@ -61,10 +61,37 @@ pub const MENU_TEXT_CANCEL: u16 = 174;
+@@ -61,10 +61,79 @@ pub const MENU_TEXT_CANCEL: u16 = 174;
  
  /// menu-loader's language-0 heap block: header, pointers, then lengths.
  pub const MENU_TEXT_MAGIC: u32 = 0x4d4c_4452;
@@ -200,24 +200,66 @@ index aaec50db..452a5e60 100644
 +/// Node flag of the stock value lists: the row in force has a check mark.
 +pub const MENU_FLAG_MARKED: u32 = 4;
 +
++/// The node whose rows are on the display: its row just chosen is in
++/// `MENU_NODE_SELECTED`.
++#[cfg(all(target_arch = "arm", target_os = "none"))]
++unsafe fn menu_active_node() -> usize {
++    use core::ptr::read_volatile as read;
++    unsafe {
++        let base = MENU_CONTROLLER as usize;
++        let context = read((base + MENU_CONTROLLER_CONTEXT) as *const u8) as usize;
++        let depth = read((base + MENU_CONTROLLER_DEPTHS + context) as *const u8) as usize;
++        let entry = context * MENU_CONTROLLER_STACK_LEN + depth;
++        read((base + MENU_CONTROLLER_STACKS + 4 * entry) as *const u32) as usize
++    }
++}
++
++/// The row just chosen, for an action that several rows share.
++#[cfg(all(target_arch = "arm", target_os = "none"))]
++pub unsafe fn menu_chosen_row() -> u32 {
++    unsafe { ((menu_active_node() + MENU_NODE_SELECTED) as *const u16).read_volatile() as u32 }
++}
++
++#[cfg(all(target_arch = "arm", target_os = "none"))]
++unsafe fn menu_chosen_node() -> Option<usize> {
++    use core::ptr::read_volatile as read;
++    unsafe {
++        let parent = menu_active_node();
++        let selected = menu_chosen_row() as usize;
++        if selected >= read((parent + MENU_NODE_CHILD_COUNT) as *const u16) as usize {
++            return None;
++        }
++        let children = read((parent + MENU_NODE_CHILDREN) as *const u32) as *const u32;
++        Some(read(children.add(selected)) as usize)
++    }
++}
++
 +/// Action of a `submenu(open)` item: open it with the mark and the cursor on
 +/// row `row`.
 +#[cfg(all(target_arch = "arm", target_os = "none"))]
 +pub unsafe fn menu_open_marked(row: u32) -> u32 {
 +    use core::ptr::{read_volatile as read, write_volatile as write};
 +    unsafe {
-+        let base = MENU_CONTROLLER as usize;
-+        let context = read((base + MENU_CONTROLLER_CONTEXT) as *const u8) as usize;
-+        let depth = read((base + MENU_CONTROLLER_DEPTHS + context) as *const u8) as usize;
-+        let entry = context * MENU_CONTROLLER_STACK_LEN + depth;
-+        let parent = read((base + MENU_CONTROLLER_STACKS + 4 * entry) as *const u32) as usize;
-+        let selected = read((parent + MENU_NODE_SELECTED) as *const u16) as usize;
-+        if selected < read((parent + MENU_NODE_CHILD_COUNT) as *const u16) as usize {
-+            let children = read((parent + MENU_NODE_CHILDREN) as *const u32) as *const u32;
-+            let node = read(children.add(selected)) as usize;
++        if let Some(node) = menu_chosen_node() {
++            write((node + MENU_NODE_FLAGS) as *mut u32, MENU_FLAG_MARKED);
 +            if row < read((node + MENU_NODE_CHILD_COUNT) as *const u16) as u32 {
 +                write((node + MENU_NODE_SELECTED) as *mut u16, row as u16);
 +            }
++        }
++        menu_open_submenu()
++    }
++}
++
++/// Action of a `submenu(open)` item inside a marked list: open it as a plain
++/// list. The list it is in loses its mark until it is opened again, or the
++/// mark would be on this row.
++#[cfg(all(target_arch = "arm", target_os = "none"))]
++pub unsafe fn menu_open_inside() -> u32 {
++    use core::ptr::write_volatile as write;
++    unsafe {
++        write((menu_active_node() + MENU_NODE_FLAGS) as *mut u32, 0);
++        if let Some(node) = menu_chosen_node() {
++            write((node + MENU_NODE_FLAGS) as *mut u32, 0);
 +        }
 +        menu_open_submenu()
 +    }
@@ -415,10 +457,21 @@ index ddfc5fa3..290bc68d 100644
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
 diff --git a/patches/api/rust/mod.rs b/patches/api/rust/mod.rs
-index 63df9391..4a5b51bb 100644
+index 63df9391..8eb490d1 100644
 --- a/patches/api/rust/mod.rs
 +++ b/patches/api/rust/mod.rs
-@@ -190,6 +190,9 @@ macro_rules! menu_items {
+@@ -82,6 +82,10 @@ pub mod menu_parent {
+     pub const SUBMENU: u32 = 5;
+     /// A text resource, not a visible row.
+     pub const TEXT: u32 = 6;
++    /// L6max Extended: children of the `SUBMENU` submenu just above, and of
++    /// the `LEVEL_3` one.
++    pub const LEVEL_3: u32 = 7;
++    pub const LEVEL_4: u32 = 8;
+ }
+ 
+ /// Loader-only parent flag. Older loaders ignore the entire declaration.
+@@ -190,6 +194,9 @@ macro_rules! menu_items {
      (@action action($action:path)) => { Some($action) };
      (@action info) => { None };
      (@action submenu) => { None };
@@ -582,7 +635,7 @@ index f40eaaf0..f08eadad 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..143bb333 100644
+index fd9cf285..9aee28ba 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -961,7 +1014,7 @@ index fd9cf285..143bb333 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +607,75 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +607,109 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -985,7 +1038,11 @@ index fd9cf285..143bb333 100644
 +        return;
 +    }
 +    let _ = crate::knob_dialog::prepare_external_text();
-+    let _ = crate::knob_dialog::show_external_text(b"EFFETTO", name);
++    let _ = if gives_way(effect_type) {
++        crate::knob_dialog::show_external_text(name, b"IN PAUSA")
++    } else {
++        crate::knob_dialog::show_external_text(b"EFFETTO", name)
++    };
 +}
 +
 +/// L6max Extended: patches linked on their own (the mixer LFOs) reach the
@@ -1000,6 +1057,32 @@ index fd9cf285..143bb333 100644
 +/// 1 a page of ours, 2 an instrument's (OCTO, GRANA), 4 the mixer's with TAP going to it.
 +static OTHER_PAGE_OPEN: AtomicU32 = AtomicU32::new(0);
 +
++/// OCTO or GRANA sounds (0x105): effects too heavy to share the processor with
++/// them stay silent until it goes out.
++static INSTRUMENT_ON: AtomicU32 = AtomicU32::new(0);
++
++pub fn instrument_on() -> bool {
++    INSTRUMENT_ON.load(Ordering::Relaxed) != 0
++}
++
++/// The effect in the slot gives way to the instrument.
++fn gives_way(slot: u32) -> bool {
++    instrument_on() && slot == 2 && variants::name(slot) == b"SCIA"
++}
++
++/// Bit 0: an instrument is on; bit 1: say so if an effect stands still for it.
++unsafe fn instrument_message(state: u32) {
++    let was = INSTRUMENT_ON.swap(state & 1, Ordering::AcqRel);
++    let slot = unsafe { mixer_get_efx_type(0) };
++    if was != 0 && state & 1 == 0 && slot == 2 && variants::name(slot) == b"SCIA" {
++        // From silence, not from the echoes of when it stopped.
++        unsafe { variant_changed(slot) };
++    }
++    if state & 2 != 0 && gives_way(slot) {
++        announce_effect(slot);
++    }
++}
++
 +unsafe fn dialog_message(title: u32, title_len: u32, value: u32, value_len: u32) {
 +    if title_len == 0 && title == 0x101 {
 +        // The instruments ask who has the encoders: a page (bits 0-2), the editor (8).
@@ -1011,6 +1094,10 @@ index fd9cf285..143bb333 100644
 +    if title_len == 0 && title == 0x104 {
 +        let _ = crate::knob_dialog::prepare_external_text();
 +        crate::knob_dialog::set_painter(value);
++        return;
++    }
++    if title_len == 0 && title == 0x105 {
++        unsafe { instrument_message(value_len) };
 +        return;
 +    }
 +    if title_len == 0 {
@@ -1037,7 +1124,7 @@ index fd9cf285..143bb333 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +684,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +718,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -1045,7 +1132,7 @@ index fd9cf285..143bb333 100644
 +        unsafe { move_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
-+    if channel == DIALOG_MAGIC && (absolute != 0 || mode <= 0x101 || mode == 0x104) {
++    if channel == DIALOG_MAGIC && (absolute != 0 || mode <= 0x101 || mode == 0x104 || mode == 0x105) {
 +        unsafe { dialog_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
@@ -1056,7 +1143,7 @@ index fd9cf285..143bb333 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +724,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +758,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -1067,7 +1154,7 @@ index fd9cf285..143bb333 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -379,7 +741,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -379,7 +775,9 @@ pub unsafe fn effect_replacements_encoder_event(
  
  #[function_entry_hook(l6max_tap_press_handler)]
  pub unsafe fn effect_replacements_tap_event() {
@@ -1078,7 +1165,7 @@ index fd9cf285..143bb333 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -389,7 +753,9 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -389,7 +787,9 @@ pub unsafe fn effect_replacements_tap_event() {
          {
              let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
              if enabled {
@@ -1089,7 +1176,7 @@ index fd9cf285..143bb333 100644
                  PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
                  if previous != EFX_PARAMETER_MODE {
                      unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
-@@ -428,6 +794,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +828,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -1100,7 +1187,7 @@ index fd9cf285..143bb333 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -444,6 +814,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +848,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -1108,7 +1195,7 @@ index fd9cf285..143bb333 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +829,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +863,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -1141,7 +1228,7 @@ index fd9cf285..143bb333 100644
      }
      continuation
  }
-@@ -487,8 +864,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +898,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -1167,7 +1254,7 @@ index fd9cf285..143bb333 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +909,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +943,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -1182,7 +1269,7 @@ index fd9cf285..143bb333 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +984,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1018,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -1578,10 +1665,82 @@ index 2e684b14..b9474431 100644
      }
  }
 diff --git a/patches/menu-loader/src/payload.rs b/patches/menu-loader/src/payload.rs
-index 77a474f4..88c5ef22 100644
+index 77a474f4..7fa3ba84 100644
 --- a/patches/menu-loader/src/payload.rs
 +++ b/patches/menu-loader/src/payload.rs
-@@ -259,7 +259,9 @@ unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *m
+@@ -99,6 +99,16 @@ unsafe fn add_text(state: *mut State, parts: &[&[u8]]) -> u16 {
+             return 0;
+         }
+         let length = parts.iter().map(|part| text_len(part)).sum::<usize>();
++        // L6max Extended: the same words once ("Spento", the channels).
++        for old in GUI_TEXT_RESOURCE_COUNT..id {
++            let text = read(text_pointers(state).add(old)) as *const u16;
++            let mut letters = parts.iter().flat_map(|part| &part[..text_len(part)]).enumerate();
++            if usize::from(read(text_lengths(state).add(old))) == length
++                && letters.all(|(i, &letter)| read(text.add(i)) == u16::from(letter))
++            {
++                return old as u16;
++            }
++        }
+         let buffer = pvPortMalloc((length + 1) * 2) as *mut u16;
+         if buffer.is_null() {
+             return 0;
+@@ -230,7 +240,7 @@ unsafe fn add_menu_group(state: *mut State, mut items: &[MenuItem]) {
+             let children = if submenu {
+                 let count = rest
+                     .iter()
+-                    .take_while(|child| child.parent == menu_parent::SUBMENU)
++                    .take_while(|child| LEVELS.contains(&(child.parent & !MENU_ITEM_SUBMENU)))
+                     .count();
+                 items = &rest[count..];
+                 if count == 0 {
+@@ -241,25 +251,49 @@ unsafe fn add_menu_group(state: *mut State, mut items: &[MenuItem]) {
+                 &[]
+             };
+             let node = add_menu_node(state, item, submenu);
+-            if !node.is_null()
+-                && children.iter().all(|child| {
+-                    let child = add_menu_node(state, child, false);
+-                    !child.is_null() && append_child(node, child)
+-                })
+-            {
++            if !node.is_null() && add_children(state, node, children, &LEVELS) {
+                 append_child(parent as *mut u8, node);
+             }
+         }
+     }
+ }
+ 
++/// L6max Extended: a submenu can hold others.
++const LEVELS: [u32; 3] = [menu_parent::SUBMENU, menu_parent::LEVEL_3, menu_parent::LEVEL_4];
++
++unsafe fn add_children(state: *mut State, node: *mut u8, mut items: &[MenuItem], levels: &[u32]) -> bool {
++    let Some((&level, deeper)) = levels.split_first() else { return true };
++    while let Some((item, rest)) = items.split_first() {
++        items = rest;
++        if item.parent & !MENU_ITEM_SUBMENU != level {
++            continue;
++        }
++        let count = rest
++            .iter()
++            .take_while(|child| deeper.contains(&(child.parent & !MENU_ITEM_SUBMENU)))
++            .count();
++        let (children, rest) = rest.split_at(count);
++        items = rest;
++        let done = unsafe {
++            let child = add_menu_node(state, item, item.parent & MENU_ITEM_SUBMENU != 0);
++            !child.is_null() && add_children(state, child, children, deeper) && append_child(node, child)
++        };
++        if !done {
++            return false;
++        }
++    }
++    true
++}
++
+ unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *mut u8 {
+     unsafe {
+         let title = add_text(state, &[&item.title]);
          if title == 0 {
              return core::ptr::null_mut();
          }
@@ -1592,7 +1751,7 @@ index 77a474f4..88c5ef22 100644
              read((MENU_NODE_SYSTEM as *const u8).add(MENU_NODE_ACTION) as *const u32)
          } else {
              match item.action {
-@@ -267,7 +269,11 @@ unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *m
+@@ -267,7 +301,11 @@ unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *m
                  None => leaf_action(),
              }
          };

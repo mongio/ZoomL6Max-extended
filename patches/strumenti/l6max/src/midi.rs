@@ -4,22 +4,11 @@
 
 use core::sync::atomic::Ordering::*;
 
-use super::text::{Text, dialog};
 use super::{GRANA, INSTRUMENT, OCTO, grana, octo};
 use crate::rust::prelude::*;
 
 /// Channel setting: 0 none, 1-16, 17 all.
 pub const ALL: u32 = 17;
-
-pub fn show_channel(channel: u32) {
-    let value = Text::new();
-    let value = match channel {
-        0 => value.put(b"SPENTO"),
-        ALL => value.put(b"TUTTI"),
-        n => value.number(n),
-    };
-    dialog(b"CANALE MIDI", value.get());
-}
 
 /// A channel message for channel setting `wanted`: true if it is exactly that
 /// channel. With "all", controls may well be the mixer's.

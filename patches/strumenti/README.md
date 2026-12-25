@@ -33,7 +33,8 @@ GRANA, in `grana`:
 
 Le patch si parlano con `mixer_apply_channel_parameter` sul canale 0x4c464f31: 0x100 e 0x101 di chi sono gli encoder
 (`efx-loader`, in `scripts/toolkit.patch`), 0x102 dov'è il clock MIDI (`aux-stereo`), 0x103 se un pad è uno strato
-(`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA.
+(`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA, 0x105 uno strumento
+è acceso (`efx-loader`: SCIA sta ferma).
 
 `l6max/linker/opt-level` chiede al toolkit di compilare per velocità: a `z` il ciclo dei grani chiama una funzione a ogni campione.
 

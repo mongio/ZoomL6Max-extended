@@ -80,6 +80,9 @@ fn run(e: &mut Engine, d: Option<&mut [i16; 2 * LINE]>, p: &Parameters, blocks: 
     for _ in 0..200000 { g.step(700, 0); } assert_eq!(g.level, 3);
     for _ in 0..3000 { g.step(400, 0); } assert_eq!(g.level, 2);
     for _ in 0..8000 { g.step(490, 90); } assert_eq!(g.level, 0);
+    // Un blocco lungo da solo non conta, uno si' e uno no sono troppi.
+    g.step(1300, 90); for _ in 0..10 { g.step(490, 90); } assert_eq!(g.level, 0);
+    for n in 0..6 { g.step(if n % 2 == 0 { 1300 } else { 650 }, 90); } assert_eq!(g.level, 3);
 }
 #[test] fn glides_and_filters() {
     let mut e = zeroed::<Engine>(); let mut q = p(); q.delay = 0.0; q.drive = 0.0; q.sweep = 0.0; q.modulation = [0.0; 2]; q.shape = 1.0; q.resonance = 0.0;

@@ -62,11 +62,64 @@ menu_items! {
     MAIN => "OCTO" => submenu(open_octo);
     SUBMENU => "Spento" => action(octo_off);
     SUBMENU => "Acceso" => action(octo_on);
-    SUBMENU => "HOLD, MIDI, CPU" => action(octo_setup);
+    SUBMENU => "Hold, MIDI" => submenu(open_settings);
+    LEVEL_3 => "Hold" => submenu(open_octo_hold);
+    LEVEL_4 => "Spento" => action(octo_hold);
+    LEVEL_4 => "Acceso" => action(octo_hold);
+    LEVEL_3 => "Canale MIDI" => submenu(open_octo_channel);
+    LEVEL_4 => "Spento" => action(octo_channel);
+    LEVEL_4 => "1" => action(octo_channel);
+    LEVEL_4 => "2" => action(octo_channel);
+    LEVEL_4 => "3" => action(octo_channel);
+    LEVEL_4 => "4" => action(octo_channel);
+    LEVEL_4 => "5" => action(octo_channel);
+    LEVEL_4 => "6" => action(octo_channel);
+    LEVEL_4 => "7" => action(octo_channel);
+    LEVEL_4 => "8" => action(octo_channel);
+    LEVEL_4 => "9" => action(octo_channel);
+    LEVEL_4 => "10" => action(octo_channel);
+    LEVEL_4 => "11" => action(octo_channel);
+    LEVEL_4 => "12" => action(octo_channel);
+    LEVEL_4 => "13" => action(octo_channel);
+    LEVEL_4 => "14" => action(octo_channel);
+    LEVEL_4 => "15" => action(octo_channel);
+    LEVEL_4 => "16" => action(octo_channel);
+    LEVEL_4 => "Tutti" => action(octo_channel);
+    SUBMENU => "Processore" => action(octo_meter);
     MAIN => "GRANA" => submenu(open_grana);
     SUBMENU => "Spento" => action(grana_off);
     SUBMENU => "Acceso" => action(grana_on);
-    SUBMENU => "Uscite, MIDI" => action(grana_setup);
+    SUBMENU => "Uscite, MIDI" => submenu(open_settings);
+    LEVEL_3 => "Uscite" => submenu(open_grana_outputs);
+    LEVEL_4 => "Stereo su 8" => action(grana_outputs);
+    LEVEL_4 => "Canali 7-8" => action(grana_outputs);
+    LEVEL_4 => "Master + Sub" => action(grana_outputs);
+    LEVEL_3 => "Canale MIDI" => submenu(open_grana_channel);
+    LEVEL_4 => "Spento" => action(grana_channel);
+    LEVEL_4 => "1" => action(grana_channel);
+    LEVEL_4 => "2" => action(grana_channel);
+    LEVEL_4 => "3" => action(grana_channel);
+    LEVEL_4 => "4" => action(grana_channel);
+    LEVEL_4 => "5" => action(grana_channel);
+    LEVEL_4 => "6" => action(grana_channel);
+    LEVEL_4 => "7" => action(grana_channel);
+    LEVEL_4 => "8" => action(grana_channel);
+    LEVEL_4 => "9" => action(grana_channel);
+    LEVEL_4 => "10" => action(grana_channel);
+    LEVEL_4 => "11" => action(grana_channel);
+    LEVEL_4 => "12" => action(grana_channel);
+    LEVEL_4 => "13" => action(grana_channel);
+    LEVEL_4 => "14" => action(grana_channel);
+    LEVEL_4 => "15" => action(grana_channel);
+    LEVEL_4 => "16" => action(grana_channel);
+    LEVEL_4 => "Tutti" => action(grana_channel);
+    LEVEL_3 => "Hold" => submenu(open_grana_hold);
+    LEVEL_4 => "Spento" => action(grana_hold);
+    LEVEL_4 => "Acceso" => action(grana_hold);
+    LEVEL_3 => "Pad" => submenu(open_grana_pads);
+    LEVEL_4 => "Normali" => action(grana_pads);
+    LEVEL_4 => "Strati" => action(grana_pads);
+    SUBMENU => "Processore" => action(grana_meter);
 }
 
 // ---------------------------------------------------------------- places
@@ -110,8 +163,13 @@ cells! {
     LOAD_MAX = 0;
     OWN_LOAD = 0;
     LEVEL = 0;
-    /// Cycles from a block to the next.
+    /// Cycles from a block to the next: the shortest seen, as a full processor
+    /// makes the blocks late.
     PERIOD = 0;
+    /// 2 when the blocks were timed once: before, nothing would protect the mixer.
+    TIMED = 0;
+    /// When an instrument was turned on, and what efx-loader was told.
+    STARTED_AT = 0;
     RESET_MAX = 0;
     /// The meter leaves the dialog to other texts until this tick.
     QUIET_UNTIL = 0;
@@ -127,6 +185,7 @@ struct Audio {
     guard: Guard,
     blocks: u32,
     counted_from: u32,
+    last_start: u32,
 }
 const AUDIO_WORDS: usize = core::mem::size_of::<Audio>() / 4 + 1;
 #[unsafe(link_section = ".data.octo")]
@@ -177,8 +236,10 @@ unsafe extern "C" fn octo_block() {
         audio.guard = Guard::NEW;
     }
     let level = audio.guard.level;
+    let timed = TIMED.load(Relaxed) == 2;
     let sounds = unsafe {
-        octo::synth(&mut audio.octo, octo::on(), level) | grana::synth(&mut audio.grana, grana::on(), level)
+        octo::synth(&mut audio.octo, timed && octo::on(), level)
+            | grana::synth(&mut audio.grana, timed && grana::on(), level)
     };
     let middle = cycles();
     let stock: unsafe extern "C" fn() = unsafe { core::mem::transmute(STOCK_BLOCK as usize) };
@@ -188,16 +249,31 @@ unsafe extern "C" fn octo_block() {
     // The time from a block to the next, over 256 of them.
     audio.blocks += 1;
     if audio.blocks >= 256 {
-        PERIOD.store(start.wrapping_sub(audio.counted_from) / 256, Relaxed);
+        let period = start.wrapping_sub(audio.counted_from) / 256;
+        let best = PERIOD.load(Relaxed);
+        // The first count starts from nowhere.
+        if TIMED.load(Relaxed) != 0 {
+            if best == 0 || period < best {
+                PERIOD.store(period, Relaxed);
+            }
+            TIMED.store(2, Relaxed);
+        } else {
+            TIMED.store(1, Relaxed);
+        }
         audio.counted_from = start;
         audio.blocks = 0;
     }
+    let gap = start.wrapping_sub(audio.last_start);
+    audio.last_start = start;
     let period = PERIOD.load(Relaxed) / 100;
     if period < 1000 {
         return;
     }
     let share = |cycles: u32| cycles.min(20_000_000) * 10 / period;
     let load = share(end.wrapping_sub(start));
+    // A block that came late: the ones before it lasted too long. (A longer
+    // silence is the audio stopping.)
+    let load = if gap > period * 150 && gap < period * 1000 { load.max(1000) } else { load };
     let own = share(middle.wrapping_sub(start));
     audio.guard.step(load, if sounds { own } else { 0 });
     LEVEL.store(audio.guard.level, Relaxed);
@@ -252,6 +328,8 @@ unsafe extern "C" fn task(_: *mut u8) {
     let mut link = link::Link::NEW;
     let mut shown_at = 0u32;
     let mut was_out = false;
+    // Steps since the instrument went out: it takes one to fade.
+    let mut gone = u32::MAX;
     loop {
         unsafe { task_delay(STEP_MS) };
         // Ours again if the stock audio setup ran since.
@@ -260,6 +338,20 @@ unsafe extern "C" fn task(_: *mut u8) {
         }
 
         let on = INSTRUMENT.load(Relaxed) != 0;
+        if on {
+            gone = 0;
+            let started = STARTED_AT.load(Relaxed);
+            // After the page's name.
+            if started != 0 && now().wrapping_sub(started) > 1800 {
+                STARTED_AT.store(0, Relaxed);
+                tell_effects(3);
+            }
+        } else if gone < 5 {
+            gone += 1;
+            if gone == 5 {
+                tell_effects(0);
+            }
+        }
         let out = on && LEVEL.load(Relaxed) >= guard::OFF;
         if out != was_out && on {
             quiet(3000);
@@ -409,6 +501,8 @@ fn old_sound() -> Option<([u32; octo::SOUNDS], [u32; 4])> {
 
 /// One at a time: the other one goes out.
 fn start(which: u32) {
+    tell_effects(1);
+    STARTED_AT.store(now().max(1), Relaxed);
     octo::keys::release_all();
     grana::keys::release_all();
     if which != GRANA {
@@ -416,6 +510,11 @@ fn start(which: u32) {
     }
     REARM.store(1, Release);
     INSTRUMENT.store(which, Release);
+}
+
+/// efx-loader (0x105): SCIA stands still while an instrument is on.
+fn tell_effects(state: u32) {
+    unsafe { mixer_apply_channel_parameter(text::DIALOG_MAGIC, 0x105, 0, 0, state) };
 }
 
 fn stop(which: u32) {
@@ -457,6 +556,7 @@ unsafe fn setup(page: usize) -> u32 {
 }
 
 unsafe extern "C" fn open_octo() -> u32 {
+    ensure_task();
     unsafe { menu_open_marked(u32::from(octo::on())) }
 }
 unsafe extern "C" fn octo_off() -> u32 {
@@ -465,10 +565,11 @@ unsafe extern "C" fn octo_off() -> u32 {
 unsafe extern "C" fn octo_on() -> u32 {
     unsafe { turn_on(OCTO) }
 }
-unsafe extern "C" fn octo_setup() -> u32 {
+unsafe extern "C" fn octo_meter() -> u32 {
     unsafe { setup(octo::SETUP) }
 }
 unsafe extern "C" fn open_grana() -> u32 {
+    ensure_task();
     unsafe { menu_open_marked(u32::from(grana::on())) }
 }
 unsafe extern "C" fn grana_off() -> u32 {
@@ -477,6 +578,40 @@ unsafe extern "C" fn grana_off() -> u32 {
 unsafe extern "C" fn grana_on() -> u32 {
     unsafe { turn_on(GRANA) }
 }
-unsafe extern "C" fn grana_setup() -> u32 {
+unsafe extern "C" fn grana_meter() -> u32 {
     unsafe { setup(GRANA_PAGES + grana::SETUP) }
+}
+
+unsafe extern "C" fn open_settings() -> u32 {
+    unsafe { menu_open_inside() }
+}
+
+/// The settings that are lists: how each opens, and what the chosen row does.
+macro_rules! settings {
+    ($($open:ident($row:expr), $pick:ident($set:expr);)+) => {$(
+        unsafe extern "C" fn $open() -> u32 {
+            unsafe { menu_open_marked($row) }
+        }
+        unsafe extern "C" fn $pick() -> u32 {
+            let set: fn(u32) = $set;
+            set(unsafe { menu_chosen_row() });
+            // With its switch on MASTER the SUB OUT plays a copy of the master.
+            if grana::wants_sub_mix() && stringify!($pick) == "grana_outputs" {
+                unsafe { edit::leave_menu(None) };
+                dialog(b"SUB OUT", b"METTI SUB-MIX");
+            } else {
+                unsafe { gui_notification_show(NOTICE_DONE) };
+            }
+            0
+        }
+    )+};
+}
+
+settings! {
+    open_octo_hold(u32::from(octo::keys::hold())), octo_hold(|row| octo::set_setting(0, row));
+    open_octo_channel(octo::keys::channel()), octo_channel(|row| octo::set_setting(1, row));
+    open_grana_hold(u32::from(grana::keys::hold())), grana_hold(|row| grana::set_setting(0, row));
+    open_grana_channel(grana::keys::channel()), grana_channel(|row| grana::set_setting(1, row));
+    open_grana_outputs(grana::outputs()), grana_outputs(|row| grana::set_setting(2, row));
+    open_grana_pads(grana::pads_play()), grana_pads(|row| grana::set_setting(3, row));
 }
