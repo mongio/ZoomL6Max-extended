@@ -20,6 +20,10 @@ Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il f
   principale mentre si girano gli encoder: anche con il firmware Zoom 1.10 senza patch.
   Idea: mettere un limite a quella lettura. La usa anche il MIDI, quindi solo in una versione di prova a parte.
 
+- GRANA, campioni lenti dalla SD (Mario, prova 1.30: di più con più strati o file lunghi). Oggi: 8 ms di lettura e 20 di
+  pausa, pezzi da 8 KB, uno strato alla volta, muto finché non ha finito. Proposta: pausa più corta mentre carica, pezzi più
+  grandi, prima lo strato scelto, avanzamento sul display, SEZIONE che rilegge solo la parte nuova. Prudenti in registrazione.
+
 ## Editor
 - In prova con il firmware 1.30: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
 - Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
