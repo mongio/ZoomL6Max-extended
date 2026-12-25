@@ -11,9 +11,11 @@ pub use super::coro::{MAX_RATE_HZ, MIN_RATE_HZ};
 use super::coro::{Coro, Line};
 use super::math::{abs, audio_input, clamp, sin, TWO_PI};
 
-pub const SAMPLE_RATE: f32 = 48000.0;
+/// The fastest rate: the lines are long enough for it.
+const MOST_RATE: f32 = 48000.0;
 /// Dattorro's lengths were given at 29761 Hz.
-const RATE_SCALE: f32 = SAMPLE_RATE / 29761.0;
+const REFERENCE: f32 = 29761.0;
+const MOST_SCALE: f32 = MOST_RATE / REFERENCE;
 pub const MIN_SIZE: f32 = 0.5;
 pub const MAX_SIZE: f32 = 1.5;
 pub const MAX_PREDELAY_MS: f32 = 250.0;
@@ -88,6 +90,13 @@ pub struct Corale {
     ap2_r: Line<8192>,
     d2_r: Line<8192>,
     pub current: Parameters,
+    /// The mixer's sample rate: a second, a millisecond, against Dattorro's,
+    /// and the input diffusers there.
+    rate: f32,
+    per_ms: f32,
+    scale: f32,
+    diff_l: [usize; 4],
+    diff_r: [usize; 4],
     size: f32,
     predelay: f32,
     low_coef: f32,
@@ -100,14 +109,14 @@ pub struct Corale {
     tick: u32,
 }
 
-const _: () = assert!((D1_L * RATE_SCALE * MAX_SIZE) as usize + 64 < 16384);
-const _: () = assert!((D2_L * RATE_SCALE * MAX_SIZE) as usize + 64 < 16384);
-const _: () = assert!((D1_R * RATE_SCALE * MAX_SIZE) as usize + 64 < 16384);
-const _: () = assert!((D2_R * RATE_SCALE * MAX_SIZE) as usize + 64 < 8192);
-const _: () = assert!((AP2_L * RATE_SCALE * MAX_SIZE) as usize + 64 < 8192);
-const _: () = assert!((AP2_R * RATE_SCALE * MAX_SIZE) as usize + 64 < 8192);
-const _: () = assert!(((AP1_L + EXCURSION) * RATE_SCALE * MAX_SIZE) as usize + 64 < 2048);
-const _: () = assert!(((AP1_R + EXCURSION) * RATE_SCALE * MAX_SIZE) as usize + 64 < 4096);
+const _: () = assert!((D1_L * MOST_SCALE * MAX_SIZE) as usize + 64 < 16384);
+const _: () = assert!((D2_L * MOST_SCALE * MAX_SIZE) as usize + 64 < 16384);
+const _: () = assert!((D1_R * MOST_SCALE * MAX_SIZE) as usize + 64 < 16384);
+const _: () = assert!((D2_R * MOST_SCALE * MAX_SIZE) as usize + 64 < 8192);
+const _: () = assert!((AP2_L * MOST_SCALE * MAX_SIZE) as usize + 64 < 8192);
+const _: () = assert!((AP2_R * MOST_SCALE * MAX_SIZE) as usize + 64 < 8192);
+const _: () = assert!(((AP1_L + EXCURSION) * MOST_SCALE * MAX_SIZE) as usize + 64 < 2048);
+const _: () = assert!(((AP1_R + EXCURSION) * MOST_SCALE * MAX_SIZE) as usize + 64 < 4096);
 const _: () = assert!((MAX_PREDELAY_MS * 48.0) as usize + 4 < 16384);
 
 /// One smoothing step towards `target`, landing on it when close.
@@ -118,22 +127,29 @@ fn glide(current: f32, target: f32, k: f32) -> f32 {
 }
 
 impl Corale {
-    pub fn init(&mut self, params: Parameters) {
+    /// At `rate` samples a second.
+    pub fn init(&mut self, params: Parameters, rate: f32) {
+        self.rate = rate;
+        self.per_ms = rate / 1000.0;
+        self.scale = rate / REFERENCE;
+        let here = |n: usize| (n as f32 * (rate / MOST_RATE) + 0.5) as usize;
+        self.diff_l = DIFF_L.map(here);
+        self.diff_r = DIFF_R.map(here);
         self.set_parameters(params);
-        self.coro.init(params.chorus);
+        self.coro.init(params.chorus, rate);
         self.size = clamp(params.size, MIN_SIZE, MAX_SIZE);
-        self.predelay = Self::predelay_samples(params.predelay_ms);
+        self.predelay = self.predelay_samples(params.predelay_ms);
     }
 
     pub fn set_parameters(&mut self, params: Parameters) {
         self.current = params;
         let t = clamp(params.low_cut, 0.0, 1.0);
-        let w = TWO_PI * (20.0 + 480.0 * t * t) / SAMPLE_RATE;
+        let w = TWO_PI * (20.0 + 480.0 * t * t) / self.rate;
         self.low_coef = w / (1.0 + w);
     }
 
-    fn predelay_samples(ms: f32) -> f32 {
-        clamp(ms, 0.0, MAX_PREDELAY_MS) * 48.0 + 1.0
+    fn predelay_samples(&self, ms: f32) -> f32 {
+        clamp(ms, 0.0, MAX_PREDELAY_MS) * self.per_ms + 1.0
     }
 
     pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
@@ -141,7 +157,7 @@ impl Corale {
         let right = audio_input(right);
         let p = self.current;
         self.size = glide(self.size, clamp(p.size, MIN_SIZE, MAX_SIZE), 0.0002);
-        self.predelay = glide(self.predelay, Self::predelay_samples(p.predelay_ms), 0.0003);
+        self.predelay = glide(self.predelay, self.predelay_samples(p.predelay_ms), 0.0003);
 
         let (l, r) = self.coro.process(left, right, p.chorus, p.rate_hz);
 
@@ -154,20 +170,20 @@ impl Corale {
         let mut vr = self.pre_r.read(self.predelay);
 
         // ---- Reverb ----
-        vl = self.diff_l0.diffuse(vl, DIFF_L[0], 0.75);
-        vl = self.diff_l1.diffuse(vl, DIFF_L[1], 0.75);
-        vl = self.diff_l2.diffuse(vl, DIFF_L[2], 0.625);
-        vl = self.diff_l3.diffuse(vl, DIFF_L[3], 0.625);
-        vr = self.diff_r0.diffuse(vr, DIFF_R[0], 0.75);
-        vr = self.diff_r1.diffuse(vr, DIFF_R[1], 0.75);
-        vr = self.diff_r2.diffuse(vr, DIFF_R[2], 0.625);
-        vr = self.diff_r3.diffuse(vr, DIFF_R[3], 0.625);
+        vl = self.diff_l0.diffuse(vl, self.diff_l[0], 0.75);
+        vl = self.diff_l1.diffuse(vl, self.diff_l[1], 0.75);
+        vl = self.diff_l2.diffuse(vl, self.diff_l[2], 0.625);
+        vl = self.diff_l3.diffuse(vl, self.diff_l[3], 0.625);
+        vr = self.diff_r0.diffuse(vr, self.diff_r[0], 0.75);
+        vr = self.diff_r1.diffuse(vr, self.diff_r[1], 0.75);
+        vr = self.diff_r2.diffuse(vr, self.diff_r[2], 0.625);
+        vr = self.diff_r3.diffuse(vr, self.diff_r[3], 0.625);
 
         // Slow LFOs for the tank allpasses, updated every 16 samples.
         if self.tick & 15 == 0 {
             const RATES: [f32; 2] = [0.5, 0.31];
             for ((phase, value), rate) in self.lfo_phase.iter_mut().zip(self.lfo.iter_mut()).zip(RATES) {
-                *phase += 16.0 * TWO_PI * rate / SAMPLE_RATE;
+                *phase += 16.0 * TWO_PI * rate / self.rate;
                 if *phase > TWO_PI {
                     *phase -= TWO_PI;
                 }
@@ -175,7 +191,7 @@ impl Corale {
             }
         }
         self.tick = self.tick.wrapping_add(1);
-        let s = self.size * RATE_SCALE;
+        let s = self.size * self.scale;
         let excursion = EXCURSION * s * clamp(p.modulation, 0.0, 1.0);
         let decay = 0.1 + 0.88 * clamp(p.decay, 0.0, 1.0);
         let damping = clamp(p.damping, 0.0, 1.0) * 0.9;

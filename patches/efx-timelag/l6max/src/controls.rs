@@ -93,5 +93,6 @@ pub unsafe fn initialize(state: *mut u8) {
             assign(&mut p, index, v);
         }
     }
-    unsafe { processor(state) }.init(p);
+    let rate = unsafe { crate::firmware::pad_mixer_rate() } as f32;
+    unsafe { processor(state) }.init(p, rate);
 }

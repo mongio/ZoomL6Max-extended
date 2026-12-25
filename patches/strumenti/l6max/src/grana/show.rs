@@ -81,6 +81,10 @@ fn semitones(cents: i32) -> Text {
     }
 }
 
+pub fn engine_name(engine: u8) -> &'static [u8] {
+    ENGINES.get(usize::from(engine)).copied().unwrap_or(b"")
+}
+
 pub fn name(index: usize) -> &'static [u8] {
     if (KNOB..KNOB + 4).contains(&index) {
         let engine = usize::from(value(ENGINE) & 3);
@@ -101,7 +105,7 @@ fn text(index: usize) -> Text {
         DENSITY => {
             let hz = density_hz(f);
             let text = Text::new();
-            if hz < 20.0 { text.tenths(whole(hz * 10.0)) } else { text.number(whole(hz)) }.put(b" AL SEC")
+            if hz < 20.0 { text.tenths(whole(hz * 10.0)) } else { text.number(whole(hz)) }.put(b"/SEC")
         }
         PITCH => Text::new().signed(n as i32 - 24).put(b" ST"),
         ENGINE => pick(&ENGINES, n),

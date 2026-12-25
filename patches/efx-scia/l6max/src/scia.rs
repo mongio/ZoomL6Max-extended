@@ -10,13 +10,14 @@
 //! The reverb follows the published figure-of-eight plate topology
 //! (J. Dattorro, "Effect Design, Part 1", JAES 1997): four input diffusers
 //! and two cross-coupled tank branches with modulated allpasses, damping and
-//! output taps, scaled to 48 kHz and by the DIMENSIONE control.
+//! output taps, scaled to the mixer's rate and by the DIMENSIONE control.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use super::math::{abs, audio_input, clamp, cos, exp2, sin, soft_clip, TWO_PI};
 
-pub const SAMPLE_RATE: f32 = 48000.0;
+/// The fastest rate: the lines are long enough for it.
+const MOST_RATE: f32 = 48000.0;
 pub const MAX_TIME_MS: f32 = 2000.0;
 pub const MIN_TIME_MS: f32 = 20.0;
 /// Delay ring in samples (16-bit stereo).
@@ -25,7 +26,8 @@ const I16_SCALE: f32 = 32767.0;
 const I16_INV: f32 = 1.0 / 32767.0;
 
 /// Dattorro's lengths were given at 29761 Hz.
-const RATE_SCALE: f32 = SAMPLE_RATE / 29761.0;
+const REFERENCE: f32 = 29761.0;
+const MOST_SCALE: f32 = MOST_RATE / REFERENCE;
 pub const MIN_SIZE: f32 = 0.5;
 pub const MAX_SIZE: f32 = 1.5;
 
@@ -131,6 +133,10 @@ pub struct Scia {
     d2_r: Line<8192>,
     dl_write: usize,
     pub current: Parameters,
+    /// The mixer's sample rate: a second, a millisecond, against Dattorro's.
+    rate: f32,
+    per_ms: f32,
+    scale: f32,
     // Smoothed values.
     delay_len: f32,
     feedback: f32,
@@ -148,16 +154,16 @@ pub struct Scia {
     tick: u32,
 }
 
-const _: () = assert!((D1_L * RATE_SCALE * MAX_SIZE) as usize + 64 < 16384);
-const _: () = assert!((D2_L * RATE_SCALE * MAX_SIZE) as usize + 64 < 16384);
-const _: () = assert!((D1_R * RATE_SCALE * MAX_SIZE) as usize + 64 < 16384);
-const _: () = assert!((D2_R * RATE_SCALE * MAX_SIZE) as usize + 64 < 8192);
-const _: () = assert!((AP2_L * RATE_SCALE * MAX_SIZE) as usize + 64 < 8192);
-const _: () = assert!((AP2_R * RATE_SCALE * MAX_SIZE) as usize + 64 < 8192);
-const _: () = assert!(((AP1_L + EXCURSION) * RATE_SCALE * MAX_SIZE) as usize + 64 < 2048);
-const _: () = assert!(((AP1_R + EXCURSION) * RATE_SCALE * MAX_SIZE) as usize + 64 < 4096);
-const _: () = assert!((IN_DIFF[2] * RATE_SCALE) as usize + 4 < 1024);
-const _: () = assert!((IN_DIFF[0] * RATE_SCALE) as usize + 4 < 512);
+const _: () = assert!((D1_L * MOST_SCALE * MAX_SIZE) as usize + 64 < 16384);
+const _: () = assert!((D2_L * MOST_SCALE * MAX_SIZE) as usize + 64 < 16384);
+const _: () = assert!((D1_R * MOST_SCALE * MAX_SIZE) as usize + 64 < 16384);
+const _: () = assert!((D2_R * MOST_SCALE * MAX_SIZE) as usize + 64 < 8192);
+const _: () = assert!((AP2_L * MOST_SCALE * MAX_SIZE) as usize + 64 < 8192);
+const _: () = assert!((AP2_R * MOST_SCALE * MAX_SIZE) as usize + 64 < 8192);
+const _: () = assert!(((AP1_L + EXCURSION) * MOST_SCALE * MAX_SIZE) as usize + 64 < 2048);
+const _: () = assert!(((AP1_R + EXCURSION) * MOST_SCALE * MAX_SIZE) as usize + 64 < 4096);
+const _: () = assert!((IN_DIFF[2] * MOST_SCALE) as usize + 4 < 1024);
+const _: () = assert!((IN_DIFF[0] * MOST_SCALE) as usize + 4 < 512);
 
 /// One smoothing step towards `target`, landing on it when close.
 #[inline(always)]
@@ -173,9 +179,13 @@ fn to_i16(x: f32) -> i16 {
 }
 
 impl Scia {
-    pub fn init(&mut self, params: Parameters) {
+    /// At `rate` samples a second.
+    pub fn init(&mut self, params: Parameters, rate: f32) {
+        self.rate = rate;
+        self.per_ms = rate / 1000.0;
+        self.scale = rate / REFERENCE;
         self.set_parameters(params);
-        self.delay_len = Self::delay_samples(params.time_ms);
+        self.delay_len = self.delay_samples(params.time_ms);
         self.feedback = params.feedback;
         self.mix = params.mix;
         self.size = clamp(params.size, MIN_SIZE, MAX_SIZE);
@@ -185,12 +195,12 @@ impl Scia {
         self.current = params;
         let t = clamp(params.tone, 0.0, 1.0);
         let cutoff = 900.0 * exp2(t * 4.15);
-        let w = TWO_PI * cutoff / SAMPLE_RATE;
+        let w = TWO_PI * cutoff / self.rate;
         self.tone_coef = clamp(w / (1.0 + w), 0.0, 1.0);
     }
 
-    fn delay_samples(ms: f32) -> f32 {
-        clamp(ms, MIN_TIME_MS, MAX_TIME_MS) * (SAMPLE_RATE / 1000.0)
+    fn delay_samples(&self, ms: f32) -> f32 {
+        clamp(ms, MIN_TIME_MS, MAX_TIME_MS) * self.per_ms
     }
 
     #[inline(always)]
@@ -212,7 +222,7 @@ impl Scia {
 
         // Smoothing (it lands on the target, so a knob at 0 never leaves
         // denormal values behind: on the computer they tripled the cost).
-        self.delay_len = glide(self.delay_len, Self::delay_samples(p.time_ms), 0.0002);
+        self.delay_len = glide(self.delay_len, self.delay_samples(p.time_ms), 0.0002);
         self.feedback = glide(self.feedback, clamp(p.feedback, 0.0, 1.0), 0.001);
         self.mix = glide(self.mix, clamp(p.mix, 0.0, 1.0), 0.001);
         self.size = glide(self.size, clamp(p.size, MIN_SIZE, MAX_SIZE), 0.0002);
@@ -248,19 +258,19 @@ impl Scia {
         let rv_in = 0.5 * (echoes_in * (echo_l + echo_r) + dry_in * (left + right));
 
         // ---- Reverb ----
-        let s = self.size * RATE_SCALE;
+        let s = self.size * self.scale;
         // Input diffusion (fixed lengths).
         let mut v = rv_in;
-        v = self.diff0.allpass(v, IN_DIFF[0] * RATE_SCALE, 0.75);
-        v = self.diff1.allpass(v, IN_DIFF[1] * RATE_SCALE, 0.75);
-        v = self.diff2.allpass(v, IN_DIFF[2] * RATE_SCALE, 0.625);
-        v = self.diff3.allpass(v, IN_DIFF[3] * RATE_SCALE, 0.625);
+        v = self.diff0.allpass(v, IN_DIFF[0] * self.scale, 0.75);
+        v = self.diff1.allpass(v, IN_DIFF[1] * self.scale, 0.75);
+        v = self.diff2.allpass(v, IN_DIFF[2] * self.scale, 0.625);
+        v = self.diff3.allpass(v, IN_DIFF[3] * self.scale, 0.625);
 
         // Slow LFOs for the tank allpasses, updated every 16 samples.
         if self.tick & 15 == 0 {
             const RATES: [f32; 2] = [0.5, 0.31];
             for k in 0..2 {
-                self.lfo_phase[k] += 16.0 * TWO_PI * RATES[k] / SAMPLE_RATE;
+                self.lfo_phase[k] += 16.0 * TWO_PI * RATES[k] / self.rate;
                 if self.lfo_phase[k] > TWO_PI {
                     self.lfo_phase[k] -= TWO_PI;
                 }

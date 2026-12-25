@@ -76,7 +76,7 @@ unsafe fn apply(state: *mut u8, index: usize, v: f32) {
 
 pub unsafe fn initialize(state: *mut u8) {
     let o = unsafe { processor(state) };
-    o.init();
+    o.init(unsafe { crate::firmware::pad_mixer_rate() } as f32);
     for index in 0..PARAMETER_COUNT {
         if let Some(v) = CONTROLS.saved(index) {
             assign(o, index, v);

@@ -1,56 +1,93 @@
 # Editor HTML
 
-Versione attuale: per L6max Extended 1.3 (il mixer mostra 1.27, base Zoom 1.10).
-
-Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in
-Chrome/Edge con WebMIDI (serve il permesso SysEx).
+Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
+permesso SysEx), anche su Android. È fatto per il firmware in prova (il mixer mostra 1.29) e va anche con la 1.3: lì le
+pagine OCTO e GRANA restano spente.
 
 ## Porte
 
 La L6max ha tre porte MIDI USB. L'editor usa:
 
-- **Mixer Control** per i Control Change (cursori, mute, tipo effetto, compressore)
-  e i Program Change delle scene;
-- **Editor** (la terza porta) per la SysEx Zoom: impostazioni, pad, parametri degli effetti.
+- **Mixer Control** per i Control Change (cursori, mute, tipo effetto, compressore), i Program Change delle scene e le note
+  delle tastiere di OCTO e GRANA;
+- **Editor** (la terza porta) per la SysEx: impostazioni, pad e parametri degli effetti con i messaggi di Zoom; OCTO, GRANA e
+  la lettura del mixer con i nostri.
 
-Se i nomi non vengono riconosciuti, scegli le porte a mano nella scheda **Porte MIDI**
-(la scelta resta salvata).
+Se i nomi non vengono riconosciuti, scegli le porte a mano nella scheda **Porte MIDI** (la scelta resta salvata).
 
 ## Collegamento
 
-Identità → dump delle impostazioni globali (`2B`) → versione applicazione
-(2.0.0.39, come l'editor Zoom) → informazioni SD → elenco file dei pad.
-Poi un keep-alive (`31 0B`) ogni secondo; se il mixer non risponde 4 volte
-l'editor si ricollega.
+Prima il nostro saluto, poi quello di Zoom: identità → dump delle impostazioni globali (`2B`) → versione applicazione
+(2.0.0.39, come l'editor Zoom) → informazioni SD → elenco file dei pad. Poi un keep-alive (`31 0B`) ogni secondo. Se il
+mixer si spegne e si riaccende, per esempio per cambiare frequenza, l'editor si ricollega da solo.
+
+Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer, OCTO e GRANA non importa.
 
 ## Schede
 
-- **Mixer**: 8 canali (alti, freq. medi, medi, bassi, sub-mix, AUX 1/2, mandata EFX,
-  pan, livello, mute), scene A–D, tipo effetto, CH5/CH6 MONO, USB, compressore.
-  La L6max manda i CC solo quando muovi un controllo, quindi i cursori si
-  aggiornano mentre usi il mixer.
-- **Pad**: file dalla SD per ogni pad, modo (one-shot/loop/hold), livello, nota MIDI,
-  sync al clock, play/stop.
-- **Pad per scena**: serve solo con il firmware di serie. Con Extended li fa il mixer da solo
-  (dalla 0.3). Vedi [pad-per-scena.md](pad-per-scena.md).
-- **Effetti**: i due parametri di serie di ogni effetto (come l'editor Zoom) e la
-  tabella degli encoder dei nostri: TIMELAG e CORALE (Banco Room), SCIA, ORBITAL e
-  CORO DELAY (Banco Spring). Questi si regolano dal mixer: scegli l'effetto e premi TAP.
-- **Impostazioni**: batteria, spegnimento automatico, modo registratore, MIDI
-  (controllo mixer via MIDI, OUT/THRU, canale, sorgente clock), punti monitor/sub-out,
-  mix-minus, modo audio USB (riavvia l'USB), AUX pre/post, data e ora.
-- **Mappa CC** e **Log** (tutto il traffico MIDI, copiabile).
+- **Mixer**: 8 canali (alti, freq. medi, medi, bassi, sub-mix, AUX 1/2, mandata EFX, pan, livello, mute), scene A–D, tipo
+  effetto, CH5/CH6 MONO, USB, compressore. Dalla 1.29 i valori si leggono dal mixer appena ti colleghi e seguono quello che
+  fai lì, scene comprese.
+- **Pad**: file dalla SD per ogni pad, modo (one-shot/loop/hold), livello, nota MIDI, sync al clock, play/stop.
+- **Pad per scena**: serve solo con il firmware di serie. Con Extended li fa il mixer da solo.
+  Vedi [pad-per-scena.md](pad-per-scena.md).
+- **Effetti**: i due parametri di serie di ogni effetto (come l'editor Zoom) e la tabella degli encoder dei nostri, che si
+  regolano dal mixer: scegli l'effetto e premi TAP.
+- **OCTO** e **GRANA**: vedi sotto.
+- **Impostazioni**: batteria, spegnimento automatico, modo registratore, MIDI, punti monitor/sub-out, mix-minus, modo audio
+  USB, AUX pre/post, data e ora. La frequenza di campionamento si legge soltanto.
+- **Mappa CC** e **Log** (il traffico MIDI, copiabile).
 
-## Fonti del protocollo
+### OCTO e GRANA
+
+- Tutte le manopole nell'ordine degli encoder, con il pulsante del mixer accanto al titolo. Si trascinano in su e in giù
+  (con Maiuscole più fini), con le frecce, o con la rotella se sono scelte; doppio clic torna al valore del preset. Se giri
+  sul mixer si muovono qui, se giri qui si muovono gli anelli del mixer.
+- Accendere e spegnere, HOLD, canale MIDI e, per GRANA, uscite, pad come strati, livello d'ingresso. Il carico del
+  processore è quello vero del mixer.
+- **Strati** di GRANA: il suono (canale dal vivo o file, dall'elenco della scheda), muto, congela, registra, salva la presa,
+  e il punto di partenza dei file lunghi.
+- **Tastiera** con il mouse, le dita o i tasti del computer (A W S E D …), sul canale MIDI dello strumento.
+- **Preset e banchi**: un clic carica; trascinando un posto su un altro si scambiano, con Alt si copia. Si salva, si rinomina,
+  si copia da un banco all'altro, si annulla l'ultima scrittura. Un banco si esporta e si importa come file `.BIN`, lo stesso
+  della microSD. In un banco vuoto si possono mettere i venti suoni pronti.
+
+## I messaggi nostri
+
+`F0 52 00 00 4D <comando> … F7`, sulla porta Editor. 4D non è fra i numeri che il firmware Zoom conosce (2B, 31, 45, 46, 52,
+53, 67): lo ignora. Il codice è in `patches/strumenti/l6max/src/link.rs`. *Quale* è 1 OCTO, 2 GRANA. I numeri da 14 bit vanno
+con i sette bassi prima; «…8» vuol dire byte interi impacchettati sette in otto, come nei messaggi Zoom.
+
+| Comando | Dal computer | Risposta |
+| --- | --- | --- |
+| `00` saluto | – | versione (1), 0 = 48 o 1 = 44,1 kHz, strumento acceso, banchi, posti |
+| `01` segui | quale (3 = mixer) [, 1 = tutto subito] | quale, valori…8; di nuovo a ogni cambio, per quattro secondi dall'ultima richiesta |
+| `02` valore | quale, numero, valore (14 bit) | – |
+| `03` `04` `06` | quale, posto | carica, salva, svuota |
+| `05` nome | quale, dodici lettere | – |
+| `07` banco | quale, banco | – |
+| `08` leggi | quale, primo posto, quanti (otto) | per ognuno: quale, banco, posto, parole…8 |
+| `09` scrivi | quale, banco, posto, parole…8 | quale, banco, posto, 1 = preso |
+| `0A` ordine | quale, cosa, valore (14 bit) | 0 acceso, 1 HOLD, 2 canale; GRANA: 3 uscite, 4 pad, 5 ingresso, 6 muto, 7 congela, 8 registra, 9 salva la presa, 10 strato |
+| `0B` campioni | primo (14 bit) | otto alla volta: numero, quanti, cartella, (codice, nome UTF-16)…8 |
+| `0C` suono | strato, due parole…8 | – |
+| `0D` scheda | quale | scrive il banco adesso |
+| `0F` | – | strumento, protezione, carichi e MHz, due volte al secondo mentre si segue |
+
+I valori muovono il suono subito; il resto passa dal task degli strumenti, che è l'unico a toccare la microSD. Senza un
+editor che chiede, il mixer non manda niente.
+
+## Fonti del protocollo Zoom
 
 - [editor-midi.md](https://github.com/derekstavis/zoom-l6-hacks/blob/main/docs/firmware/protocols/editor-midi.md)
   e [mixer-midi.md](https://github.com/derekstavis/zoom-l6-hacks/blob/main/docs/firmware/protocols/mixer-midi.md)
 - catture di [philmillman/zoom-l6-companion](https://github.com/philmillman/zoom-l6-companion) (MIT):
   valori CC del tipo effetto, scene con Program Change 0–3.
 
-## Da verificare sul mixer
+## Provato e no
 
-- Che il mixer mandi un Program Change quando si cambia scena dai suoi tasti
-  (serve per i pad per scena «da mixer»). Guarda il Log mentre premi A–D.
-- La decodifica dei nomi dei file (UTF-16 impacchettato 7→8): se i nomi appaiono
-  strani l'assegnazione funziona lo stesso, perché l'editor rimanda i byte ricevuti.
+- **Con il firmware vero nell'emulatore**: collegamento, valori nei due sensi, preset e banchi scritti sulla scheda, strati,
+  prese, tastiera, pad, 44,1 kHz.
+- **Da provare sul mixer vero**: tutto quello che è nuovo, su Chrome del Mac e di Windows.
+- La decodifica dei nomi dei file dei pad (UTF-16 impacchettato 7→8): se i nomi appaiono strani l'assegnazione funziona lo
+  stesso, perché l'editor rimanda i byte ricevuti.

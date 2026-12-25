@@ -8,7 +8,7 @@
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
-use super::super::midi;
+use super::super::{edit, midi};
 use super::{BANK, LEVELS, NOTE_HIGH, NOTE_LOW, VOICES, last, placed, set_note, set_value, value};
 
 pub use midi::ALL;
@@ -166,6 +166,7 @@ pub fn message(status: u32, a: u32, b: u32) -> bool {
             release_all();
             return false;
         }
+        0xb0 if exact && a == 0 => BANK.bank_select(b),
         0xc0 if exact => BANK.program_change(a),
         // The other controls only on a channel of its own: with "all" they
         // may well be the mixer's.
@@ -179,6 +180,7 @@ pub fn message(status: u32, a: u32, b: u32) -> bool {
             } else {
                 return false;
             }
+            edit::stale();
         }
         _ => return false,
     }

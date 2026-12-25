@@ -8,7 +8,7 @@
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
-use super::super::midi;
+use super::super::{edit, midi};
 use super::engine::{self, Key, VOICES};
 use super::{BANK, LAYERS, set_muted, set_value};
 
@@ -194,18 +194,22 @@ pub fn message(status: u32, a: u32, b: u32) -> bool {
             release_all();
             return false;
         }
+        0xb0 if exact && a == 0 => BANK.bank_select(b),
         0xc0 if exact => BANK.program_change(a),
         // The other controls only on a channel of its own: with "all" they
         // may well be the mixer's.
-        0xb0 if exact => match a {
-            53 => super::freeze_all(b >= 64),
-            54 => super::take(super::chosen(), b >= 64),
-            90..=93 => set_muted((a - 90) as usize % LAYERS, b < 64),
-            _ => {
-                let Some(index) = control(a) else { return false };
-                set_value(index, (b * u32::from(engine::TOP[index]) + 63) / 127);
+        0xb0 if exact => {
+            match a {
+                53 => super::freeze_all(b >= 64),
+                54 => super::take(super::chosen(), b >= 64),
+                90..=93 => set_muted((a - 90) as usize % LAYERS, b < 64),
+                _ => {
+                    let Some(index) = control(a) else { return false };
+                    set_value(index, (b * u32::from(engine::TOP[index]) + 63) / 127);
+                }
             }
-        },
+            edit::stale();
+        }
         _ => return false,
     }
     true

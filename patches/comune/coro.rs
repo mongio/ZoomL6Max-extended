@@ -58,7 +58,7 @@ impl<const N: usize> Line<N> {
     }
 }
 
-/// Sweep around the centre, in samples (7 ms, up to 2.4 ms each way).
+/// Sweep around the centre, in samples at 48 kHz (7 ms, up to 2.4 ms each way).
 const CENTRE: f32 = 336.0;
 const SWEEP: f32 = 115.0;
 
@@ -71,28 +71,36 @@ pub struct Coro {
     /// LFO, 0..1.
     phase: f32,
     amount: f32,
+    /// The mixer's sample rate; the sweep's centre and width there.
+    rate: f32,
+    centre: f32,
+    sweep: f32,
 }
 
 impl Coro {
-    pub fn init(&mut self, amount: f32) {
+    /// At `rate` samples a second, 48000 at most.
+    pub fn init(&mut self, amount: f32, rate: f32) {
         self.amount = clamp(amount, 0.0, 1.0);
+        self.rate = rate;
+        self.centre = CENTRE * (rate / 48000.0);
+        self.sweep = SWEEP * (rate / 48000.0);
     }
 
-    /// `amount` 0..=1 (0 = the input as it is), at 48 kHz.
+    /// `amount` 0..=1 (0 = the input as it is).
     #[inline(always)]
     pub fn process(&mut self, left: f32, right: f32, amount: f32, rate_hz: f32) -> (f32, f32) {
         let away = clamp(amount, 0.0, 1.0) - self.amount;
         self.amount += if away.abs() < 1e-6 { away } else { 0.001 * away };
-        self.phase += clamp(rate_hz, MIN_RATE_HZ, MAX_RATE_HZ) / 48000.0;
+        self.phase += clamp(rate_hz, MIN_RATE_HZ, MAX_RATE_HZ) / self.rate;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
         let triangle = if self.phase < 0.5 { 4.0 * self.phase - 1.0 } else { 3.0 - 4.0 * self.phase };
         self.left.write(left);
         self.right.write(right);
-        let swing = SWEEP * triangle;
-        let wet_l = self.left.read(CENTRE + swing);
-        let wet_r = self.right.read(CENTRE - swing);
+        let swing = self.sweep * triangle;
+        let wet_l = self.left.read(self.centre + swing);
+        let wet_r = self.right.read(self.centre - swing);
         // About 7 kHz, one pole.
         self.tone_l += 0.6 * (wet_l - self.tone_l) + 1e-20;
         self.tone_r += 0.6 * (wet_r - self.tone_r) + 1e-20;

@@ -34,6 +34,9 @@ static ACTIVE: AtomicU32 = AtomicU32::new(0);
 static TOLD: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static DRAWING: AtomicU32 = AtomicU32::new(0);
+/// Values moved without the encoders: MIDI, a preset, the editor.
+#[unsafe(link_section = ".data.octo")]
+static STALE: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static STOCK_RING: [AtomicU32; 8] = [const { AtomicU32::new(NONE) }; 8];
 
@@ -56,6 +59,11 @@ fn tell(state: u32) {
 
 pub fn active() -> Option<usize> {
     (ACTIVE.load(Acquire) as usize).checked_sub(1)
+}
+
+/// The rings follow at the next step of the task.
+pub fn stale() {
+    STALE.store(1, Release);
 }
 
 pub fn recorder() -> bool {
@@ -103,7 +111,8 @@ fn tap_takes(mode: u32) -> bool {
 fn change(page: Option<usize>) {
     let to = page.map_or(0, |n| n as u32 + 1);
     let from = ACTIVE.swap(to, AcqRel);
-    if from == to {
+    let stale = STALE.swap(0, AcqRel) != 0 && page.is_some();
+    if from == to && !stale {
         return;
     }
     for ring in 0..8u32 {
@@ -158,6 +167,12 @@ pub fn show_first() {
         // Through our own hook, which shows the page's name.
         unsafe { l6max_panel_select_parameter_mode(SUB_MIX, 1) };
     }
+}
+
+/// Turned on by the editor: the encoders are the instrument's on its buttons.
+pub fn own() {
+    OWN.store(1, Release);
+    stale();
 }
 
 /// The instrument turned off.

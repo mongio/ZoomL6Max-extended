@@ -10,8 +10,10 @@ partendo dal tuo `L6max.bin` 1.10.
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
-| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, 32 preset, uscita in stereo sul canale 8 o uno strato per uscita | in prova (firmware 1.28), solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, forma d'onda e grani sul display, uscita in stereo sul canale 8 o uno strato per uscita | in prova (firmware 1.29), solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **Banchi di preset** per OCTO e GRANA: sedici da trentadue posti, ognuno un file della microSD, scelti dal mixer o via MIDI; un banco pronto da venti suoni per ciascuno | in prova (firmware 1.29), solo nell'emulatore | [`banchi`](banchi), [OCTO](docs/octo.md#preset-e-banchi), [GRANA](docs/grana.md#preset-e-banchi) |
+| **44,1 kHz** (Menu → System → Sample Rate, di derekstavis): tutto il mixer, per lavorare con altri strumenti. Effetti, OCTO, GRANA, looper e fade restano intonati e a tempo | in prova (firmware 1.29), solo nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Banco Room**: nello slot Room TIMELAG, **CORALE** (chorus leggero → riverbero) o la Room originale, scelti da Menu → Mixer → Effetto Room e salvati con la scena | 0.9, provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco-room`](patches/efx-banco-room/README.md) |
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
@@ -28,7 +30,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
 | **SysEx lunghi da MIDI IN a USB**: passano interi (per esempio il pattern del volca FM2 letto da STROMBOLI) e il MIDI IN non si blocca più | 1.2, provato sul mixer | [`patches/sysex-lunghi`](patches/sysex-lunghi/README.md) |
 | **Valori grandi sul display** (knob-dialog di derekstavis) | incluso | toolkit |
-| **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC | 0.1, da provare sul mixer | [`editor/l6max-editor.html`](editor/l6max-editor.html) |
+| **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC; con il firmware in prova anche OCTO, GRANA, preset e banchi, e i valori del mixer letti al collegamento | le pagine nuove provate nell'emulatore con il firmware vero | [`editor/l6max-editor.html`](editor/l6max-editor.html), [guida](docs/editor.md) |
 | **Pad diversi per ogni scena**, salvati sullo strumento (dalla 0.4 anche volume e modo) | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Fade in / fade out dei pad** regolabili, e al cambio scena: ferma, sfuma, sfuma e riparti | 0.4, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Pausa**, quarto Play Mode dei pad: clic parte, pausa alla pressione, riprende al rilascio, 1,3 s premuto riavvolge | 0.4, rivisto nella 0.8, nel Play Mode dalla 0.9, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
@@ -84,13 +86,20 @@ Spring è già acceso). Le scene salvate prima della 0.5 non cambiano l'effetto.
 
 **Menu → OCTO → Acceso** (abbassa prima il livello del canale 8). Da lì SUB MIX, EFX, AUX 2 e AUX 1 sono le sue pagine:
 voci, timbro, tempo e spazio, preset. LEVEL, PAN e l'EQ restano del mixer, e **TAP** ridà gli encoder al mixer.
-Tabella dei comandi, preset e MIDI nella [guida](docs/octo.md).
+Tabella dei comandi, preset, banchi e MIDI nella [guida](docs/octo.md).
 
 ## GRANA, il granulatore
 
 **Menu → GRANA → Acceso.** Stessi pulsanti di OCTO: SUB MIX gli strati, EFX i grani e il motore, AUX 2 forma e LFO, AUX 1
 preset e sampler; premendo di nuovo lo stesso pulsante si passa alla pagina dopo. I suoni dei preset di fabbrica si fanno
 con `python3 scripts/campioni-grana.py CARTELLA` e vanno in `SOUND_PAD/COMUNE`. Tutto il resto nella [guida](docs/grana.md).
+
+## 44,1 kHz
+
+**Menu → System → Sample Rate** (il segno è sulla frequenza in uso) → 44.1kHz → **Yes**: il mixer si spegne, e alla
+riaccensione tutto lavora a 44,1 kHz: ingressi, USB, registrazioni, effetti. Allo stesso modo si torna a 48.
+A 44,1 kHz i pad e il registratore leggono solo file a 44,1 kHz; a 48 tutto come di serie. GRANA li legge tutti in ogni
+caso. I progetti del Looper si riaprono alla frequenza con cui sono nati.
 
 ## Pad per scena, fade e Pausa
 
@@ -124,7 +133,7 @@ Dettagli in [`patches/pad-per-scena`](patches/pad-per-scena/README.md).
 CH1–CH8 o MIDI), la prima ripresa decide la lunghezza, REC per registrare e sovraincidere,
 SCENE A–D per mettere in muto le parti (solo nella schermata del Looper: fuori di lì
 i tasti SCENE richiamano le scene e i pad come sempre). I progetti si salvano sulla microSD.
-Tieni il mixer a 48 kHz. Istruzioni complete:
+Istruzioni complete:
 [README del Looper](https://github.com/derekstavis/zoom-l6-hacks/tree/main/patches/looper).
 
 ## Mixer da MIDI IN
@@ -141,7 +150,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO).
+La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.28 e 1.29 prove di GRANA).
 
 ## Costruire il firmware
 

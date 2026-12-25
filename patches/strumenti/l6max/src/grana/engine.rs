@@ -3,7 +3,7 @@
 //! layers that sound. Four engines: CLASSICO, STIRAMENTO, FORMANTI, RISONATORE.
 //!
 //! The rules and the curves are those of the FM-1's GRANA (integers, 44.1 kHz),
-//! written again in `f32` at 48 kHz without its effects. New here: layers
+//! written again in `f32` at the mixer's rate without its effects. New here: layers
 //! read from a sound still being recorded, each layer to a lane of its own,
 //! volumes heard at once, a scan at each sound's own pace.
 //!
@@ -16,13 +16,12 @@ pub const VOICES: usize = 4;
 pub const GRAINS: usize = 8;
 pub const LAYERS: usize = 4;
 pub const FRAMES: usize = 64;
-/// The longest string of RISONATORE, samples (47 Hz).
+/// The longest string of RISONATORE, samples (47 Hz at 48 kHz).
 pub const STRING: usize = 1024;
 /// Loudest sample out, full scale 1.
 pub const CEILING: f32 = 0.3;
 /// Before the limiter: grains have high peaks and little body.
 const DRIVE: f32 = 3.2;
-const RATE: f32 = 48_000.0;
 const BLOCK: f32 = FRAMES as f32;
 /// The window moves in straight lines this long.
 const LINE: usize = 8;
@@ -126,6 +125,8 @@ pub struct Key {
 
 #[derive(Clone, Copy)]
 pub struct Now {
+    /// Samples a second.
+    pub rate: f32,
     pub keys: [Key; VOICES],
     /// Semitones.
     pub bend: f32,
@@ -197,11 +198,16 @@ pub struct Engine {
     filter: [[f32; 2]; LAYERS],
     dc: [f32; LAYERS],
     limit: [f32; LAYERS],
+    /// For the display: where each layer's area starts and how long it is, and
+    /// the way of the scan.
+    shown: [[f32; 2]; LAYERS],
+    way: u32,
     bus: [[f32; FRAMES]; LAYERS],
 }
 
 /// A block's numbers, from the parameters.
 struct Shape {
+    rate: f32,
     engine: u8,
     direction: u8,
     head: [f32; LAYERS],
@@ -339,7 +345,7 @@ impl Engine {
             }
             let before = self.lfo[n];
             let phase = if speed < IN_TIME {
-                fraction(before + lfo_hz(f32::from(speed)) * (BLOCK / RATE))
+                fraction(before + lfo_hz(f32::from(speed)) * (BLOCK / now.rate))
             } else {
                 fraction(now.beats / lfo_beats(speed))
             };
@@ -389,8 +395,8 @@ impl Engine {
             FORMANT => 2.0 + 28.0 * m2 * m2,
             _ => size,
         };
-        let grain = grain_ms * (RATE * 0.001);
-        let period = if stretch { grain * 0.25 } else { RATE / density };
+        let grain = grain_ms * (now.rate * 0.001);
+        let period = if stretch { grain * 0.25 } else { now.rate / density };
         // About two at once in FORMANTI: `spawn` evens them out.
         let overlap = match engine {
             STRETCH => 4.0,
@@ -411,6 +417,7 @@ impl Engine {
         let classic = engine == CLASSIC;
 
         let mut s = Shape {
+            rate: now.rate,
             engine,
             direction,
             head: [0.0; LAYERS],
@@ -431,8 +438,8 @@ impl Engine {
             },
             window: if stretch { 0 } else { usize::from(v[WINDOW] & 3) },
             reverse: if stretch { 0.0 } else { f32::from(v[REVERSE]) * 0.01 },
-            attack: 1000.0 / (RATE * envelope_ms(f32::from(v[ATTACK]))),
-            release: 1000.0 / (RATE * envelope_ms(f32::from(v[RELEASE]))),
+            attack: 1000.0 / (now.rate * envelope_ms(f32::from(v[ATTACK]))),
+            release: 1000.0 / (now.rate * envelope_ms(f32::from(v[RELEASE]))),
             spread: moved(SPREAD, TO_SPREAD) * 0.01,
             gain: 1.2 * (1.0 + self.moves[TO_VOLUME]) / root(overlap),
             rhythm: 0.0,
@@ -476,7 +483,7 @@ impl Engine {
             if sound.live {
                 // Back in time from now: fine where it is recent.
                 s.place[n] = start * start * frames;
-                s.spray[n] = spray * spray * 2.0 * RATE;
+                s.spray[n] = spray * spray * 2.0 * now.rate;
                 // Its time already runs: STIRAMENTO holds it back.
                 s.head[n] = if stretch && !sound.frozen { paced - sound.rate } else { paced };
             } else {
@@ -485,9 +492,9 @@ impl Engine {
                 s.head[n] = paced;
             }
             if stretch {
-                s.spray[n] = m2 * m2 * 0.5 * RATE * sound.rate;
+                s.spray[n] = m2 * m2 * 0.5 * now.rate * sound.rate;
             } else if formant {
-                s.spray[n] = m3 * 0.003 * RATE;
+                s.spray[n] = m3 * 0.003 * now.rate;
             }
             s.head[n] *= BLOCK / s.area[n];
             match direction {
@@ -538,6 +545,8 @@ impl Engine {
     ) {
         self.lfos(v, now);
         let s = self.shape(v, now, sounds);
+        self.shown = core::array::from_fn(|n| [s.place[n], s.area[n]]);
+        self.way = s.direction.into();
         let count = if now.separate { LAYERS } else { 2 };
         for lane in out.iter_mut() {
             *lane = [0.0; FRAMES];
@@ -592,7 +601,7 @@ impl Engine {
 
             let base = s.pitch + key.note;
             if s.engine == FORMANT && voice.period == 0.0 {
-                voice.period = RATE / 261.626 * exp2(-base * (1.0 / 12.0));
+                voice.period = now.rate / 261.626 * exp2(-base * (1.0 / 12.0));
             }
             while gate && voice.timer < BLOCK {
                 let at = voice.timer.max(0.0);
@@ -600,7 +609,7 @@ impl Engine {
                 let seed = &mut self.seed;
                 voice.timer += if s.engine == FORMANT {
                     let note = base + s.vibrato * sine(voice.vibrato);
-                    let period = RATE / 261.626 * exp2(-note * (1.0 / 12.0));
+                    let period = now.rate / 261.626 * exp2(-note * (1.0 / 12.0));
                     voice.period = period * (1.0 + s.breath * either(seed));
                     voice.period
                 } else if s.rhythm > 0.0 {
@@ -625,7 +634,7 @@ impl Engine {
                 .max(16.0);
             }
             voice.timer -= BLOCK;
-            voice.vibrato = fraction(voice.vibrato + 5.5 * BLOCK / RATE);
+            voice.vibrato = fraction(voice.vibrato + 5.5 * BLOCK / now.rate);
             for n in 0..LAYERS {
                 voice.heads[n] = fraction(voice.heads[n] + s.head[n]);
             }
@@ -677,11 +686,11 @@ impl Engine {
             }
         }
 
-        self.finish(v, count, out);
+        self.finish(v, now.rate, count, out);
     }
 
     /// The low-pass and the limiter.
-    fn finish(&mut self, v: &Values, count: usize, out: &mut [[f32; FRAMES]; LAYERS]) {
+    fn finish(&mut self, v: &Values, rate: f32, count: usize, out: &mut [[f32; FRAMES]; LAYERS]) {
         let to = (f32::from(v[CUTOFF]) + 200.0 * self.moves[TO_CUTOFF]).max(0.0).min(200.0);
         let before = self.cutoff;
         self.cutoff += (to - self.cutoff) * 0.2;
@@ -690,7 +699,7 @@ impl Engine {
         }
         let through = before == 200.0 && self.cutoff == 200.0 && v[PEAK] == 0;
         let peak = (f32::from(v[PEAK]) * 0.01 + self.moves[TO_PEAK]).max(0.0).min(1.0);
-        let x = (core::f32::consts::PI / RATE * cutoff_hz(self.cutoff)).min(1.2);
+        let x = (core::f32::consts::PI / rate * cutoff_hz(self.cutoff)).min(1.2);
         // tan(x), good to 1.2.
         let g = x * (15.0 - x * x) / (15.0 - 6.0 * x * x);
         let damp = 2.0 * exp2(-4.3 * peak);
@@ -738,6 +747,53 @@ impl Engine {
     /// Grains that sound now.
     pub fn grains(&self) -> usize {
         self.voices.iter().map(|v| v.grains.iter().filter(|g| g.on).count()).sum()
+    }
+}
+
+/// The engine as the display sees it, while the interrupt goes on writing it:
+/// a grain out of its place in one picture is no harm.
+#[derive(Clone, Copy)]
+pub struct Sight(pub *const Engine);
+
+impl Sight {
+    fn voice(self, v: usize) -> *const Voice {
+        unsafe { (&raw const (*self.0).voices).cast::<Voice>().add(v % VOICES) }
+    }
+
+    /// Layer `n`'s grains come from here: first frame and how many. Of a live
+    /// sound the first is so much before the last one written.
+    pub unsafe fn area(self, n: usize) -> [f32; 2] {
+        unsafe { (&raw const (*self.0).shown).cast::<[f32; 2]>().add(n % LAYERS).read_volatile() }
+    }
+
+    /// The scan of voice `v` in layer `n`'s area, 0-1, if it goes anywhere.
+    pub unsafe fn head(self, v: usize, n: usize, live: bool) -> Option<f32> {
+        unsafe {
+            let way = (&raw const (*self.0).way).read_volatile();
+            let voice = self.voice(v);
+            if way == 3 || !(&raw const (*voice).active).read_volatile() {
+                return None;
+            }
+            let head = (&raw const (*voice).heads).cast::<f32>().add(n % LAYERS).read_volatile();
+            Some(match way {
+                2 => if head < 0.5 { 2.0 * head } else { 2.0 - 2.0 * head },
+                _ if live => fraction(-head),
+                _ => head,
+            })
+        }
+    }
+
+    /// Grain `g` of voice `v`: its layer, the frames where it is, it started
+    /// and it will end, how loud it is.
+    pub unsafe fn grain(self, v: usize, g: usize) -> Option<(usize, [f32; 3], f32)> {
+        let grain = unsafe { (&raw const (*self.voice(v)).grains).cast::<Grain>().add(g % GRAINS).read_volatile() };
+        if !grain.on || !(grain.speed > 0.0) {
+            return None;
+        }
+        let place = grain.place as f32 * (1.0 / ONE);
+        let whole = grain.step as f32 * (1.0 / ONE) / grain.speed;
+        let start = place - whole * grain.phase;
+        Some((grain.layer as usize % LAYERS, [place, start, start + whole], grain.level))
     }
 }
 
@@ -932,7 +988,7 @@ impl Voice {
         line: &mut [f32; STRING],
         bus: &mut [[f32; FRAMES]; LAYERS],
     ) {
-        let mut length = RATE / 261.626 * exp2(-base * (1.0 / 12.0));
+        let mut length = s.rate / 261.626 * exp2(-base * (1.0 / 12.0));
         while length > STRING as f32 - 8.0 {
             length *= 0.5;
         }

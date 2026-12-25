@@ -1,16 +1,27 @@
 # Lista per le prossime versioni
 
-Stato al 24/12/2026, dopo la 1.3 (il mixer mostra 1.27). Le cose fatte sono nel [README](../README.md).
+Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il firmware 1.29. Le cose fatte sono nel
+[README](../README.md).
 
 ## Strumenti interni
 - Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
 - OCTO: preset legati alle scene (da decidere); gli 8 suoni di partenza da rivedere all'ascolto.
-- OCTO: almeno 20 preset di fabbrica su 32 (oggi 8). I nuovi devono entrare nei posti vuoti di una scheda che ha già i suoi,
-  senza toccare quelli salvati.
-- **GRANA dentro la L6max** (in prova, firmware 1.28): quattro strati da file, prese o canali dal vivo, quattro motori,
-  preset, MIDI, tre modi di uscita, pad come strati. Vedi [grana.md](grana.md). Da provare sul mixer.
+- In prova (firmware 1.29): sedici banchi di preset per OCTO e per GRANA, un file per banco; un banco 2 pronto da venti
+  suoni per ciascuno, che lascia stare quello che è già sulla scheda.
+- **GRANA dentro la L6max** (in prova, firmware 1.29): quattro strati da file, prese o canali dal vivo, quattro motori,
+  preset, MIDI, tre modi di uscita, pad come strati, forma d'onda e grani sul display. Vedi [grana.md](grana.md). Da
+  provare sul mixer.
 - GRANA, idee: campionare anche MASTER e i pad; strati e preset legati alle scene; quantità dei grani per strato e split della
   tastiera come sull'FM-1; soglia d'avvio per le prese.
+
+## Editor
+- In prova con il firmware 1.29: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
+- Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
+  dell'effetto nei banchi Room e Spring. Con il collegamento nuovo si possono aggiungere.
+
+## Frequenza di campionamento
+- In prova (firmware 1.29): 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
+  GRANA, effetti, pad, registratore, looper.
 
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,

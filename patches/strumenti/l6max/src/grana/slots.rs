@@ -1,4 +1,4 @@
-//! The sounds of the four layers: ten seconds each in the part of the SDRAM no
+//! The sounds of the four layers: ten seconds each (eleven at 44.1 kHz) in the part of the SDRAM no
 //! stock code names. A slot holds a file of the card, a sound taken from a
 //! channel, or the last ten seconds of a channel, always written on.
 //!
@@ -12,7 +12,7 @@
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::super::text::{Text, digit};
-use super::super::{UPPER, now};
+use super::super::{UPPER, hertz, now};
 use super::engine::{FRAMES, LAYERS, Sound, even_gain};
 use super::files::{self, File as Sample};
 use crate::firmware::rec_mode;
@@ -141,9 +141,32 @@ pub fn seconds(n: usize) -> u32 {
     get(&LONG, n)
 }
 
-/// Tenths of a second in a slot, or taken so far.
+/// Frames the display spans with a slot's sound, and the next to be written.
+pub fn span(n: usize) -> u32 {
+    if mode(n) == SAMPLE { get(&LENGTH, n).min(FRAMES_MAX) } else { FRAMES_MAX }
+}
+
+pub fn written(n: usize) -> u32 {
+    get(&WRITE, n).min(FRAMES_MAX - 1)
+}
+
+pub fn generation(n: usize) -> u32 {
+    get(&GENERATION, n)
+}
+
+/// For the display: a sample of a slot, whatever is writing it.
+pub fn sample(n: usize, frame: usize) -> i16 {
+    unsafe { slot(n).add(frame.min(FRAMES_MAX as usize)).read_volatile() }
+}
+
+/// Tenths of a second in a slot, at the sound's own pace, or taken so far.
 pub fn tenths(n: usize) -> u32 {
-    if mode(n) == TAKING { get(&WRITE, n) / 4800 } else { get(&LENGTH, n) / 4800 }
+    let (frames, rate) = match mode(n) {
+        TAKING => (get(&WRITE, n), 1.0),
+        SAMPLE => (get(&LENGTH, n), f32::from_bits(get(&RATE, n)).max(0.01)),
+        _ => (get(&LENGTH, n), 1.0),
+    };
+    (frames as f32 * 10.0 / (hertz() as f32 * rate) + 0.01) as u32
 }
 
 pub fn frozen(n: usize) -> bool {
@@ -411,7 +434,7 @@ unsafe fn open(layer: usize, source: Source, path: &[u16]) -> Option<Reading> {
             thin: thin as usize,
             left,
             done: 0,
-            rate: hertz as f32 / (48_000 * thin) as f32,
+            rate: hertz as f32 / (super::super::hertz() * thin) as f32,
             peak: 0,
             power: 0.0,
         }),
@@ -697,8 +720,8 @@ unsafe fn create(n: usize) -> Option<Writing> {
             u32::from_le_bytes(*b"fmt "),
             16,
             1 | 1 << 16,
-            48_000,
-            96_000,
+            hertz(),
+            2 * hertz(),
             2 | 16 << 16,
             u32::from_le_bytes(*b"data"),
             bytes,

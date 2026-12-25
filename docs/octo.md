@@ -26,7 +26,7 @@ Con OCTO acceso quattro pulsanti sono suoi. **LEVEL, PAN, LOW, MID, FREQ e HIGH 
 | 4 | livello 4 | forma | deriva | svuota |
 | 5 | intonazione 1 | filtro | tempo delay | nome: posto |
 | 6 | intonazione 2 | risonanza | delay | nome: lettera |
-| 7 | intonazione 3 | LFO sul filtro | distorsione | – |
+| 7 | intonazione 3 | LFO sul filtro | distorsione | banco (1–16) |
 | 8 | intonazione 4 | velocità LFO | larghezza | – |
 
 - **TAP** su quei quattro pulsanti passa gli encoder al mixer, per le mandate SUB MIX, EFX e AUX. Di nuovo TAP su
@@ -35,17 +35,31 @@ Con OCTO acceso quattro pulsanti sono suoi. **LEVEL, PAN, LOW, MID, FREQ e HIGH 
 - **Sorgente MOD**: la voce compagna, l'altra coppia, tutte le altre.
 - **Intonazione**: girando piano si muove di un decimo di semitono, veloce di più.
 
-## Preset
+## Preset e banchi
 
-Trentadue posti sulla microSD; i primi otto hanno già un suono e si possono cambiare.
+Sedici banchi da trentadue posti. **Ogni banco è un file** nella radice della microSD: `OCTO.BIN` è il banco 1,
+`OCTO02.BIN` il 2, e così via fino a `OCTO16.BIN`. Per aggiungere suoni basta copiare un file.
 
+- **Banco**: gira l'encoder 7. Il mixer legge il file quando ti fermi e dice quanti suoni ci sono. Il suono che stai
+  suonando non cambia finché non ne carichi un altro.
 - **Carica**: scegli il posto, gira l'encoder 2 a destra.
 - **Salva**: scegli il posto, scrivi il nome (8 lettere), gira l'encoder 3 a destra per cinque scatti di seguito.
   L'anello si riempie. **Svuota** funziona allo stesso modo.
-- Mentre il mixer registra, il file si scrive allo STOP.
-- I file sono `OCTO.BIN` e `OCTO.BAK` (la copia, usata se il primo è rovinato) nella radice della scheda. Tengono
-  anche HOLD, canale MIDI e ultimo preset. Una scheda che ha già i suoi preset non viene mai sovrascritta quando la
-  inserisci.
+- Mentre il mixer registra, il file si scrive allo STOP, e fino ad allora un banco con modifiche non si cambia.
+- Ogni file ha una copia `.BAK`, usata se il primo è rovinato. HOLD, canale MIDI, banco e ultimo preset stanno in
+  `OCTO.SET`. Una scheda che ha già i suoi preset non viene mai sovrascritta quando la inserisci.
+
+Senza file sulla scheda il banco 1 ha gli otto suoni di partenza. Il **banco 2 pronto** è [`banchi/OCTO02.BIN`](../banchi/OCTO02.BIN)
+(si può caricare anche dall'[editor](editor.md)):
+
+| Posti | Suoni | |
+| --- | --- | --- |
+| 1–4 | ABISSO, NEBBIA, TAMPURA, MOTORE | droni scuri |
+| 5–8 | ALBA, MAREA, VETRO, VOCE | accordi larghi |
+| 9–10 | GONG, LAMIERA | metalli |
+| 11–12 | TUONO, PULSAR | bassi |
+| 13–17 | ARCHI, TASTIERA, SOLISTA, PIZZICA, DUB | da tastiera, con HOLD spento |
+| 18–20 | VENTO, INSETTI, RADIO | rumori e caos |
 
 ## MIDI
 
@@ -57,11 +71,21 @@ Dalla presa **MIDI IN**, o via USB sulla porta **Mixer Control**. Canale 8 di pa
 | Note, **HOLD acceso** | le voci suonano sempre, ogni tasto reintona quella toccata da più tempo |
 | Note, **HOLD spento** | ogni tasto apre una voce, lasciandolo sfuma; quattro insieme |
 | CC 64, pitch bend, CC 123 | pedale, ±2 semitoni, tutto spento |
-| Program Change 1–32 * | carica il preset |
+| Program Change 1–32 * | carica il preset del banco in uso |
+| CC 0 (Bank Select) 0–15 * | banco 1–16 per i Program Change che seguono |
 | CC 20–23, 24–27 * | livelli, intonazioni |
 | CC 102–109, 110–117 * | le pagine EFX e AUX 2, nell'ordine della tabella |
 
 \* solo con un canale scelto, non con «tutti».
+
+## Dal computer
+
+L'[editor](editor.md) ha la pagina OCTO: le stesse 24 manopole, che seguono il mixer mentre le giri, una tastiera, i preset e i
+banchi da riordinare, copiare, esportare e importare via USB, senza togliere la scheda.
+
+## A 44,1 kHz
+
+Con **Menu → System → Sample Rate** a 44,1 kHz OCTO funziona uguale, intonato e con gli stessi tempi.
 
 ## Il processore
 
@@ -72,9 +96,9 @@ leggero riparte da solo. Sul mixer vero **SCIA lo manda in pausa**; anche TIMELA
 ## Provato e no
 
 - **Sul mixer**: suono, comandi, pausa e ripartenza con gli effetti pesanti.
-- **Nell'emulatore**: preset (scheda assente, inserita dopo, file rovinato, salvataggio in registrazione), MIDI da
-  DIN e USB, TRACK08 con le altre tracce invariate.
-- **Da provare**: il MIDI sul mixer vero, il canale 8 impostato su USB.
+- **Nell'emulatore**: preset e banchi (scheda assente, inserita dopo, file rovinato, salvataggio in registrazione), MIDI da
+  DIN e USB, TRACK08 con le altre tracce invariate, l'editor, i 44,1 kHz.
+- **Da provare**: il MIDI, i banchi e l'editor sul mixer vero, i suoni del banco 2 all'ascolto, il canale 8 impostato su USB.
 
 L'idea viene dai synth organici a voci accoppiate come il Lyra-8 di SOMA Laboratory. Codice, nome e suoni sono nostri.
 Il codice è in [`patches/strumenti`](../patches/strumenti/README.md).

@@ -15,6 +15,7 @@ use core::sync::atomic::{AtomicU32, AtomicU8, Ordering::*};
 
 use super::presets::{self, Bank, State};
 use super::text::{self, Text, dialog};
+use super::wire::Block;
 use super::{INSTRUMENT, LANES, guard, math, now, quiet};
 use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
@@ -24,17 +25,22 @@ mod engine;
 #[path = "factory.rs"]
 mod factory;
 #[path = "files.rs"]
-mod files;
+pub mod files;
 #[path = "keys.rs"]
 pub mod keys;
+#[path = "screen.rs"]
+mod screen;
 #[path = "show.rs"]
 mod show;
 #[path = "slots.rs"]
 mod slots;
 #[path = "tables.rs"]
 mod tables;
+#[path = "view.rs"]
+mod view;
 
 use engine::{COUNT, Engine, FRAMES, KNOBS, LAYERS, Now, STRING, TOP, VOICES, Values};
+pub use screen::{Viewer, say};
 use slots::{Card, News, Source};
 
 macro_rules! cells {
@@ -209,12 +215,10 @@ static mut BUSES: Buses = Buses([[0.0; FRAMES]; LAYERS]);
 #[unsafe(link_section = ".data.octo")]
 static BUSES_READY: AtomicU32 = AtomicU32::new(0);
 
-const RATE: f32 = 48_000.0;
-
 /// Beats a frame, and the place in sixteen beats brought along.
-fn tempo(audio: &mut Audio) -> f32 {
+fn tempo(audio: &mut Audio, rate: f32) -> f32 {
     let bpm = f32::from(value(engine::TEMPO)) + 20.0;
-    let mut beat = bpm / (60.0 * RATE);
+    let mut beat = bpm / (60.0 * rate);
     let cell = |n: usize| CLOCK[n].load(Relaxed) as *const AtomicU32;
     let mut heard = 0;
     if !cell(0).is_null() {
@@ -223,8 +227,8 @@ fn tempo(audio: &mut Audio) -> f32 {
         let since = now().wrapping_sub(at);
         if period > 4.0 && since < 500 {
             // 24 clocks a beat.
-            beat = 1.0 / (24.0 * period * (RATE / 1000.0));
-            heard = 0x1_0000 | (beat * 60.0 * RATE + 0.5) as u32 & 0xffff;
+            beat = 1.0 / (24.0 * period * (rate / 1000.0));
+            heard = 0x1_0000 | (beat * 60.0 * rate + 0.5) as u32 & 0xffff;
             let there = ((clocks % 384) as f32 + (since as f32 / period).min(1.0)) * (1.0 / 24.0);
             let mut away = there - audio.beats;
             if away > 8.0 {
@@ -254,7 +258,8 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
         }
     }
     let beats = audio.beats;
-    let beat = tempo(audio);
+    let rate = super::hertz() as f32;
+    let beat = tempo(audio, rate);
     let mine = [audio.route == 1, audio.route != 2];
     let db = INPUT_DB.load(Relaxed) as f32 - 12.0;
     let sounds = unsafe { slots::sounds(&mut audio.seen, math::exp2(db * (1.0 / 6.0206)), mine) };
@@ -264,6 +269,7 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
     }
     let separate = audio.route != 0;
     let now = Now {
+        rate,
         keys: keys::voices(),
         bend: keys::bend(),
         beats,
@@ -433,7 +439,7 @@ impl Keeper {
                 }
                 if changed {
                     BANK.put(place, &words);
-                    BANK.mark();
+                    BANK.edited();
                 }
             }
         }
@@ -600,6 +606,27 @@ fn first_value(page: usize) -> Option<usize> {
         SHAPE_2 => Some(engine::LFO),
         _ => None,
     }
+}
+
+/// The page in the picture's band.
+fn page_title(page: usize) -> &'static [u8] {
+    match page {
+        LAYERS_1 => b"STRATI 1/3",
+        LAYERS_2 => b"PITCH 2/3",
+        LAYERS_3 => b"INIZIO 3/3",
+        GRAINS_1 => b"GRANI 1/2",
+        GRAINS_2 => b"MOTORE 2/2",
+        SHAPE_1 => b"FORMA 1/2",
+        SHAPE_2 => b"LFO 2/2",
+        PRESETS => b"PRESET 1/2",
+        SAMPLER => b"SAMPLER 2/2",
+        _ => b"USCITE",
+    }
+}
+
+/// The engine, for the display.
+pub fn sight(audio: *const Audio) -> engine::Sight {
+    engine::Sight(unsafe { &raw const (*audio).engine })
 }
 
 pub fn show_page(page: usize) {
@@ -837,6 +864,74 @@ fn setup_turn(at: usize, delta: i32) {
     BANK.mark();
 }
 
+// ---------------------------------------------------------------- the editor
+
+/// The values in their stored order, the layers' sounds and how they are.
+pub fn report(out: &mut Block) {
+    (0..COUNT).for_each(|i| out.byte(u32::from(value(i))));
+    for n in 0..LAYERS {
+        let source = source(n);
+        out.word(source.word());
+        out.word(source.hash);
+    }
+    (0..LAYERS).for_each(|n| out.byte(slots::mode(n)));
+    out.byte(MUTED.load(Relaxed));
+    out.byte((0..LAYERS).fold(0, |bits, n| bits | u32::from(slots::frozen(n)) << n));
+    out.byte(TO_SAVE.load(Relaxed));
+    for n in 0..LAYERS {
+        out.half(slots::tenths(n));
+        out.half(slots::seconds(n));
+    }
+    out.byte(OUTPUTS.load(Relaxed));
+    out.byte(PADS.load(Relaxed));
+    out.byte(INPUT_DB.load(Relaxed));
+    out.byte(chosen() as u32);
+    let (bpm, clock) = tempo_now();
+    out.half(bpm | u32::from(clock) << 15);
+    out.half(files::count() as u32);
+}
+
+/// Layer `n` plays another sound. Of a take only the channel of the next one
+/// can change.
+pub fn give_source(n: usize, words: [u32; 2]) {
+    if n >= LAYERS {
+        return;
+    }
+    let (before, to) = (source(n), Source::from(words[0], words[1]));
+    let to = match to.kind {
+        slots::TAKE if before.kind != slots::TAKE => return,
+        slots::TAKE => Source { input: to.input, ..before },
+        _ => to,
+    };
+    ASKED_AT[n].store(now(), Relaxed);
+    set_source(n, to);
+    if to.kind != slots::CHANNEL {
+        slots::set_input(n, to.input);
+    }
+    if (to.kind, to.hash) != (before.kind, before.hash) {
+        set_muted(n, false);
+    }
+}
+
+/// What the editor asks besides values and presets. A layer's orders have its
+/// number in the low bits, 16 = on.
+pub fn order(what: u32, value: u32) {
+    let (n, on) = ((value & 0xf) as usize % LAYERS, value & 0x10 != 0);
+    match what {
+        3 => OUTPUTS.store(value.min(2), Relaxed),
+        4 => PADS.store(value.min(1), Relaxed),
+        5 => INPUT_DB.store(value.min(INPUT_LAST), Relaxed),
+        6 => set_muted(n, on),
+        7 => slots::freeze(n, on && slots::mode(n) == slots::LIVE),
+        8 => take(n, on),
+        9 => {
+            save_take(n);
+        }
+        10 => CHOSEN.store(n as u32, Relaxed),
+        _ => {}
+    }
+}
+
 // ---------------------------------------------------------------- presets
 
 const VALUE_WORDS: usize = COUNT / 4;
@@ -845,8 +940,6 @@ const WORDS: usize = 3 + VALUE_WORDS + 2 * LAYERS + 1;
 const _: () = assert!(WORDS <= presets::WORDS);
 #[unsafe(link_section = ".data.octo")]
 static TABLE: [AtomicU32; presets::COUNT * WORDS] = [const { AtomicU32::new(0) }; presets::COUNT * WORDS];
-static FILE: [u16; 14] = presets::path(b"A:\\GRANA.BIN");
-static COPY: [u16; 14] = presets::path(b"A:\\GRANA.BAK");
 
 #[unsafe(link_section = ".data.octo")]
 pub static BANK: Bank = Bank {
@@ -854,8 +947,7 @@ pub static BANK: Bank = Bank {
     words: WORDS,
     name_words: 3,
     magic: u32::from_le_bytes(*b"GRNA"),
-    file: &FILE,
-    copy: &COPY,
+    stem: b"GRANA",
     take: |words| {
         pack(words, value, source);
         // A take kept only here goes on the card with its preset.
@@ -864,6 +956,7 @@ pub static BANK: Bank = Bank {
         }
     },
     give,
+    busy: || TO_SAVE.load(Relaxed) != 0,
     settings: || {
         let packed = OUTPUTS.load(Relaxed) | PADS.load(Relaxed) << 8 | INPUT_DB.load(Relaxed) << 16;
         [u32::from(keys::hold()), keys::channel(), packed, 0]

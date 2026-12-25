@@ -4,7 +4,7 @@ Il granulatore [GRANA per M-VAVE FM-1](https://github.com/mongio/grana-fm1) dent
 strato può essere un campione della microSD, una presa fatta al momento da un canale, o un canale **dal vivo**.
 
 Ci sono i quattro motori, i due LFO e i preset dell'FM-1. Non ci sono i suoi effetti (ci pensa il mixer), il sequencer e
-l'arpeggiatore. Il suono è a 48 kHz.
+l'arpeggiatore. Funziona a 48 e a 44,1 kHz (**Menu → System → Sample Rate**), sempre intonato.
 
 ## Accendere
 
@@ -39,8 +39,20 @@ LOW, MID, FREQ e HIGH restano del mixer. **TAP** passa gli encoder al mixer e di
 | 4 | risonanza | LFO 1 destinazione | svuota | registra (destra parte, sinistra ferma) |
 | 5 | stereo | LFO 2 forma | nome: posto | salva la presa sulla microSD |
 | 6 | salto | LFO 2 velocità | nome: lettera | sezione dei file lunghi |
-| 7 | ripartenza | LFO 2 intensità | – | livello d'ingresso |
+| 7 | ripartenza | LFO 2 intensità | banco (1–16) | livello d'ingresso |
 | 8 | tempo | LFO 2 destinazione | – | congela tutti |
+
+## Il display
+
+Con le pagine di GRANA aperte il display mostra i suoni degli strati, uno sotto l'altro:
+
+- la **forma d'onda**: bianca dentro l'area dei grani, grigia fuori, punteggiata se lo strato è spento;
+- la **linea tratteggiata** è il punto di lettura, che si muove con *scan*;
+- i **quadratini** sono i grani che suonano, con la loro posizione;
+- la **doppia linea** degli strati dal vivo e delle prese è il punto in cui si scrive adesso.
+
+In alto c'è una fascia: di solito pagina, motore, nome del suono e processore; girando un encoder diventa bianca con nome e
+valore grandi, e la forma d'onda resta visibile sotto. La pagina SAMPLER mostra solo lo strato scelto, a tutta altezza.
 
 ## Gli strati
 
@@ -87,21 +99,39 @@ Dalla presa **MIDI IN**, o via USB sulla porta **Mixer Control**. Canale 8 di pa
 | Note, **HOLD spento** | quattro note insieme, con la dinamica |
 | CC 64, pitch bend, CC 123 | pedale, ±2 semitoni, tutto spento |
 | Clock | dà il tempo a RITMO e agli LFO a battute |
-| Program Change 1–32 * | carica il preset |
+| Program Change 1–32 * | carica il preset del banco in uso |
+| CC 0 (Bank Select) 0–15 * | banco 1–16 per i Program Change che seguono |
 | CC 20–32, 34, 48, 57, 58, 78, 79, 82–89, 110–114 * | gli stessi parametri dell'FM-1 |
 | CC 74–77, 102–105, 106–109, 36–39, 40–43 * | volume, pitch, pan, inizio e area degli strati 1–4 |
 | CC 53, 54, 90–93 * | congela tutti, registra lo strato scelto, strati 1–4 accesi |
 
 \* solo con un canale scelto, non con «tutti».
 
-## Preset
+## Preset e banchi
 
-Trentadue, nei file `GRANA.BIN` e `GRANA.BAK` della microSD, con gli stessi gesti di OCTO e nomi di dodici lettere.
+Sedici banchi da trentadue posti, uno per file (`GRANA.BIN`, `GRANA02.BIN` … `GRANA16.BIN`), con gli
+[stessi gesti di OCTO](octo.md#preset-e-banchi) e nomi di dodici lettere. Nel banco 1, senza file sulla scheda:
 
 - **1–14** quelli dell'FM-1: VOCI, CAMPANA, ARPA, PIOGGIA, ORGANO, RITMO, VETRO, MOTORE, MARE FERMO, CATTEDRALE, CORO BASSO,
   SUSSURRO, CORDE, CAMPANE. Qui sono asciutti: aggiungi tu eco e riverbero.
 - **15–16** a quattro strati: GIOSTRA (un LFO gira fra i suoni), QUARTETTO.
 - **17–21** dal canale 1: DAL VIVO, OTTAVE, A RITROSO, AL RALLENTO, CORDE VIVE.
+
+Il **banco 2 pronto** è [`banchi/GRANA02.BIN`](../banchi/GRANA02.BIN), con gli stessi campioni `GRANA ….WAV`:
+
+| Posti | Suoni | |
+| --- | --- | --- |
+| 1–4 | NUBE, AURORA, GHIACCIO, SCIAME | nuvole |
+| 5–8 | CARILLON, TELAIO, ROTTAMI, OROLOGIO | a tempo |
+| 9–12 | FONDALE, TURBINA, CORO ALTO, FLAUTO | bassi e voci |
+| 13–15 | SITAR, TETTO, GAMELAN | corde |
+| 16 | STAGIONI | quattro strati |
+| 17–20 | ECO DI GRANI, SPECCHIO, NEVE VIVA, ROBOT | dal canale 1, dal vivo |
+
+## Dal computer
+
+L'[editor](editor.md) ha la pagina GRANA: strati con l'elenco dei campioni, prese e congela, tutte le manopole, una tastiera,
+preset e banchi via USB.
 
 ## Il processore
 
@@ -110,8 +140,8 @@ voci, poi va in pausa e lo scrive; riparte da sola quando c'è posto.
 
 ## Provato e no
 
-- **Nell'emulatore**: tutto quello che è scritto qui sopra, con l'audio misurato.
+- **Nell'emulatore**: tutto quello che è scritto qui sopra, con l'audio misurato, anche a 44,1 kHz.
 - **Sul mixer vero**: ancora niente. Da guardare per primi il carico del processore, le prese mentre il mixer registra e il
-  livello degli strati dal vivo.
+  livello degli strati dal vivo. Nessuno ha ancora ascoltato i suoni del banco 2.
 
 Il codice è in [`patches/strumenti`](../patches/strumenti/README.md).

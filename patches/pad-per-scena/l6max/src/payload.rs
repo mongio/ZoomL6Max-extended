@@ -80,7 +80,6 @@ const NOTICE_ERROR: u32 = 0x14;
 
 pub(crate) const PADS: usize = 4;
 const BLOCK: f32 = 64.0;
-const RATE_PER_MS: u32 = 48;
 /// A press held this long (ms) stops and rewinds a Pausa pad.
 const LONG_PRESS_TICKS: u32 = 1300;
 // What a Pausa pad's held press did, in PRESS_KIND.
@@ -187,7 +186,7 @@ fn set_step(pad: usize, v: f32) {
 }
 
 fn frames(ms: u32) -> f32 {
-    (ms * RATE_PER_MS).max(1) as f32
+    (ms * (unsafe { pad_mixer_rate() } / 100) / 10).max(1) as f32
 }
 
 fn phase(pad: usize) -> u32 {

@@ -16,7 +16,10 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
-pub const SAMPLE_RATE: f32 = 48000.0;
+/// I filtri che dividono le bande, a 48 kHz (come nel C) e a 44,1: le stesse
+/// frequenze.
+const BANDS: [f32; 3] = [0.0233, 0.1053, 0.3594];
+const BANDS_44K1: [f32; 3] = [0.025_334, 0.114_061, 0.384_139];
 const DN: usize = 1024;
 const DM: usize = DN - 1;
 const NMUL: usize = 6;
@@ -77,6 +80,9 @@ pub struct Orbital {
     pub p: [f32; P_NUM],
     sm: [f32; P_NUM],
     pub mode: u32,
+    /// Frequenza di campionamento del mixer, e i filtri delle bande.
+    rate: f32,
+    bands: [f32; 3],
     lp: [[f32; 3]; 2],
     phase: f32,
     pan: [f32; 4],
@@ -114,7 +120,10 @@ pub struct Orbital {
 impl Orbital {
     /// Valori iniziali di ORBITAL14 (SPEED 409, SPREAD 921, MODE ORBIT, EQ AMT 850,
     /// MOTION 700, DEPTH 450, SWEEP 800, Q 650, PEAK 850, MIX 1000).
-    pub fn init(&mut self) {
+    /// `rate`: campioni al secondo, 48000 o 44100.
+    pub fn init(&mut self, rate: f32) {
+        self.rate = rate;
+        self.bands = if rate < 46_000.0 { BANDS_44K1 } else { BANDS };
         self.p = [0.0; P_NUM];
         self.p[P_SPEED] = 409.0 / 1023.0;
         self.p[P_SPREAD] = 921.0 / 1023.0;
@@ -133,8 +142,8 @@ impl Orbital {
         self.xas = [0.0; 2];
         self.xs = [[0.0; 16]; 2];
         self.xfbs = [0.0; 2];
-        self.xd = [96.0; 2];
-        self.xd_t = [96.0; 2];
+        self.xd = [rate / 500.0; 2];
+        self.xd_t = [rate / 500.0; 2];
         self.pw = [0.0; 2];
         self.clear();
     }
@@ -151,8 +160,8 @@ impl Orbital {
             self.req[k] = 0.0;
             self.tpos[k] = 0.0;
             self.teq[k] = 0.0;
-            self.dly[k] = 6.0 * 48.0;
-            self.dly_t[k] = 6.0 * 48.0;
+            self.dly[k] = 6.0 * (self.rate / 1000.0);
+            self.dly_t[k] = 6.0 * (self.rate / 1000.0);
             self.dark[k] = 1.0;
             self.blp[k] = [0.0; 2];
         }
@@ -164,7 +173,7 @@ impl Orbital {
         self.dw = 0;
         for b in 0..2 {
             self.peak[b] = Biquad::NEW;
-            update_peak(&mut self.peak[b], if b != 0 { 1800.0 } else { 450.0 }, 0.0, 1.0);
+            update_peak(&mut self.peak[b], if b != 0 { 1800.0 } else { 450.0 }, 0.0, 1.0, self.rate);
         }
         self.horn_ph = 0.0;
         self.drum_ph = 0.0;
@@ -205,7 +214,6 @@ impl Orbital {
         let input = [in_l, in_r];
         let mut wet_l = 0.0f32;
         let mut wet_r = 0.0f32;
-        const COEFF: [f32; 3] = [0.0233, 0.1053, 0.3594];
         let dw = self.dw as usize;
         for c in 0..2 {
             let mut x = input[c];
@@ -216,7 +224,7 @@ impl Orbital {
                 x = self.xfx(c, x, mode);
             }
             for k in 0..3 {
-                self.lp[c][k] += COEFF[k] * (x - self.lp[c][k]);
+                self.lp[c][k] += self.bands[k] * (x - self.lp[c][k]);
             }
             let lp = self.lp[c];
             let band = [lp[0], lp[1] - lp[0], lp[2] - lp[1], x - lp[2]];
@@ -260,7 +268,7 @@ impl Orbital {
         eqmix: f32,
     ) {
         let hz = 0.012 * fpow2(speed * 11.3807);
-        let dph = hz * 32.0 / 48000.0;
+        let dph = hz * 32.0 / self.rate;
         self.phase += dph;
         const MUL: [f32; NMUL] = [0.35, 0.27, 0.7, 1.25, 0.8, 1.6];
         for k in 0..NMUL {
@@ -308,7 +316,7 @@ impl Orbital {
                 envelope = fcos(t * 2.0 + offset);
             }
             let db = 24.0 * amount * eqmix * envelope;
-            update_peak(&mut self.peak[k], clipf(center, 55.0, 12500.0), db, q);
+            update_peak(&mut self.peak[k], clipf(center, 55.0, 12500.0), db, q, self.rate);
         }
         if mode == M_DOPPLER {
             self.doppler(hz, width, amount, motion, depth);
@@ -364,14 +372,14 @@ impl Orbital {
             }
             self.eq[b] = g * (1.0 + amount * 0.3 * (1.0 - dist));
             let fc = 16000.0 * fpow2(-z * motion * 2.2 - 0.6);
-            let xx = 6.2831853 * (if fc > 18000.0 { 18000.0 } else { fc }) / SAMPLE_RATE;
+            let xx = 6.2831853 * (if fc > 18000.0 { 18000.0 } else { fc }) / self.rate;
             self.dark[b] = xx / (1.0 + xx);
             let w = 6.2831853 * hz * absf(RATIO[b]);
             let mut amp = depth * 0.06 / (if w > 0.01 { w } else { 0.01 });
             if amp > 0.0045 {
                 amp = 0.0045;
             }
-            self.dly_t[b] = (0.0062 + z * amp) * SAMPLE_RATE;
+            self.dly_t[b] = (0.0062 + z * amp) * self.rate;
         }
     }
 
@@ -379,7 +387,7 @@ impl Orbital {
         let veloce = speed >= 0.5;
         let horn_t = if veloce { 6.8 } else { 0.8 };
         let drum_t = if veloce { 5.9 } else { 0.67 };
-        let dt = 32.0 / SAMPLE_RATE;
+        let dt = 32.0 / self.rate;
         self.horn_hz += (horn_t - self.horn_hz) * (dt / 0.8);
         self.drum_hz += (drum_t - self.drum_hz) * (dt / 3.0);
         self.horn_ph += self.horn_hz * dt;
@@ -400,10 +408,10 @@ impl Orbital {
             let am = 1.0 - motion * (if horn { 0.45 } else { 0.3 }) * (0.5 - 0.5 * c);
             self.eq[b] = am * (1.0 + amount * 0.15 * c) * 2.0;
             let xx = 6.2831853 * (if horn { 9000.0 + 6000.0 * c } else { 5000.0 + 2000.0 * c })
-                / SAMPLE_RATE;
+                / self.rate;
             self.dark[b] = xx / (1.0 + xx);
             self.dly_t[b] =
-                (if horn { 1.2 + depth * 0.9 * s } else { 1.0 + depth * 0.35 * s }) * 48.0;
+                (if horn { 1.2 + depth * 0.9 * s } else { 1.0 + depth * 0.35 * s }) * (self.rate / 1000.0);
         }
     }
 
@@ -432,13 +440,13 @@ impl Orbital {
             let oct = motion * 3.0;
             let f_l = clipf(fc0 * fpow2(oct * l_l), 30.0, 16000.0);
             let f_r = clipf(fc0 * fpow2(oct * l_r), 30.0, 16000.0);
-            let a_l = coef_a(f_l);
-            let a_r = coef_a(f_r);
+            let a_l = coef_a(f_l, self.rate);
+            let a_r = coef_a(f_r, self.rate);
             self.xas[0] = (a_l - self.xa[0]) * (1.0 / 32.0);
             self.xas[1] = (a_r - self.xa[1]) * (1.0 / 32.0);
             let fm = (f_l + f_r) * 0.5;
-            update_peak(&mut self.peak[0], clipf(fm, 55.0, 12500.0), bdb, q);
-            update_peak(&mut self.peak[1], clipf(fm * 2.2, 55.0, 12500.0), bdb * 0.8, q);
+            update_peak(&mut self.peak[0], clipf(fm, 55.0, 12500.0), bdb, q, self.rate);
+            update_peak(&mut self.peak[1], clipf(fm * 2.2, 55.0, 12500.0), bdb * 0.8, q, self.rate);
         } else {
             let jet = mode == M_XJET;
             self.xfb = amount * 0.97 * if jet { -1.0 } else { 1.0 };
@@ -446,16 +454,17 @@ impl Orbital {
             let dep = motion * 0.008;
             let d_l = man + dep * (0.5 + 0.5 * l_l);
             let d_r = man + dep * (0.5 + 0.5 * l_r);
-            self.xd_t[0] = d_l * SAMPLE_RATE;
-            self.xd_t[1] = d_r * SAMPLE_RATE;
+            self.xd_t[0] = d_l * self.rate;
+            self.xd_t[1] = d_r * self.rate;
             let dm = (d_l + d_r) * 0.5;
             let f1 = if jet { 0.5 / dm } else { 1.0 / dm };
-            update_peak(&mut self.peak[0], clipf(f1, 55.0, 12500.0), bdb, q);
+            update_peak(&mut self.peak[0], clipf(f1, 55.0, 12500.0), bdb, q, self.rate);
             update_peak(
                 &mut self.peak[1],
                 clipf(f1 * if jet { 3.0 } else { 2.0 }, 55.0, 12500.0),
                 bdb * 0.8,
                 q,
+                self.rate,
             );
         }
         for b in 0..4 {
@@ -508,8 +517,8 @@ impl Orbital {
     }
 }
 
-fn update_peak(f: &mut Biquad, hz: f32, db: f32, q: f32) {
-    let w = 6.28318530718 * hz / 48000.0;
+fn update_peak(f: &mut Biquad, hz: f32, db: f32, q: f32, rate: f32) {
+    let w = 6.28318530718 * hz / rate;
     let sh = fsin(w * 0.5);
     let cs = 1.0 - 2.0 * sh * sh;
     let sn = fsin(w);
@@ -532,8 +541,8 @@ fn run_peak(f: &mut Biquad, c: usize, x: f32) -> f32 {
 }
 
 #[inline(always)]
-fn coef_a(f: f32) -> f32 {
-    let x = 3.14159265 * f / SAMPLE_RATE;
+fn coef_a(f: f32, rate: f32) -> f32 {
+    let x = 3.14159265 * f / rate;
     let x2 = x * x;
     let t = x * (1.0 + x2 * (0.3333333 + x2 * (0.1333333 + x2 * 0.0539683)));
     (t - 1.0) / (t + 1.0)

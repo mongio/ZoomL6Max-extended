@@ -2,7 +2,7 @@
 use crate::grana::*;
 use crate::math::exp2;
 
-fn zeroed<T>() -> Box<T> { unsafe { Box::from_raw(std::alloc::alloc_zeroed(std::alloc::Layout::new::<T>()) as *mut T) } }
+pub fn zeroed<T>() -> Box<T> { unsafe { Box::from_raw(std::alloc::alloc_zeroed(std::alloc::Layout::new::<T>()) as *mut T) } }
 struct Rnd(u32);
 impl Rnd {
     fn next(&mut self) -> u32 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 17; self.0 ^= self.0 << 5; self.0 }
@@ -18,18 +18,18 @@ fn values() -> Values {
 }
 fn now() -> Now {
     let off = Key { gate: false, count: 0, note: 0.0, velocity: 1.0 };
-    Now { keys: [Key { gate: true, count: 1, ..off }, off, off, off], bend: 0.0, beats: 0.0, beat: 2.0 / 48000.0, muted: 0, voices: 4, grains: 8, separate: false }
+    Now { rate: 48000.0, keys: [Key { gate: true, count: 1, ..off }, off, off, off], bend: 0.0, beats: 0.0, beat: 2.0 / 48000.0, muted: 0, voices: 4, grains: 8, separate: false }
 }
-const NO: Sound = Sound { data: &[], frames: 0, rate: 1.0, gain: 1.0, live: false, frozen: false, write: 0, generation: 0, closing: false };
-fn sound(data: &[i16]) -> Sound<'_> { Sound { data, frames: data.len() as u32 - 1, ..NO } }
+pub const NO: Sound = Sound { data: &[], frames: 0, rate: 1.0, gain: 1.0, live: false, frozen: false, write: 0, generation: 0, closing: false };
+pub fn sound(data: &[i16]) -> Sound<'_> { Sound { data, frames: data.len() as u32 - 1, ..NO } }
 fn tone(hz: f32, frames: usize) -> Vec<i16> {
     let mut d: Vec<i16> = (0..frames).map(|i| ((i as f64 * hz as f64 / 48000.0 * std::f64::consts::TAU).sin() * 20000.0) as i16).collect();
     d.push(d[0]); d
 }
-struct Run { e: Box<Engine>, s: Box<[[f32; STRING]; 4]>, now: Now }
+pub struct Run { pub e: Box<Engine>, s: Box<[[f32; STRING]; 4]>, pub now: Now }
 impl Run {
-    fn new() -> Self { Run { e: zeroed(), s: zeroed(), now: now() } }
-    fn block(&mut self, v: &Values, sounds: &[Sound; 4]) -> [[f32; 64]; 4] {
+    pub fn new() -> Self { Run { e: zeroed(), s: zeroed(), now: now() } }
+    pub fn block(&mut self, v: &Values, sounds: &[Sound; 4]) -> [[f32; 64]; 4] {
         let mut out = [[0.0; 64]; 4];
         self.e.render(v, &self.now, sounds, &mut self.s, &mut out);
         self.now.beats = (self.now.beats + self.now.beat * 64.0) % 16.0;
@@ -43,9 +43,9 @@ impl Run {
 }
 fn rms(a: &[f32]) -> f32 { (a.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / a.len() as f64).sqrt() as f32 }
 /// La frequenza piu' forte fra `lo` e `hi`, a passi di 1 Hz.
-fn loudest(a: &[f32], lo: usize, hi: usize) -> usize {
+fn loudest(a: &[f32], lo: usize, hi: usize, rate: f32) -> usize {
     (lo..hi).map(|f| {
-        let w = f as f64 * std::f64::consts::TAU / 48000.0; let (mut c, mut s) = (0.0, 0.0);
+        let w = f as f64 * std::f64::consts::TAU / rate as f64; let (mut c, mut s) = (0.0, 0.0);
         for (i, x) in a.iter().enumerate() { let h = 0.5 - 0.5 * (i as f64 / a.len() as f64 * std::f64::consts::TAU).cos(); c += *x as f64 * h * (w * i as f64).cos(); s += *x as f64 * h * (w * i as f64).sin(); }
         (f, c * c + s * s)
     }).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0
@@ -53,21 +53,25 @@ fn loudest(a: &[f32], lo: usize, hi: usize) -> usize {
 
 #[test] fn grana_in_tune() {
     let data = tone(500.0, 96_000);
-    for (note, want) in [(0.0, 500.0), (12.0, 1000.0), (-12.0, 250.0), (7.0, 749.2)] {
-        let mut r = Run::new(); r.now.keys[0].note = note; let mut v = values(); v[SIZE] = 55;
-        let a = r.many(&v, &[sound(&data), NO, NO, NO], 750);
-        let f = loudest(&a[0][24000..], 200, 1100) as f32;
-        println!("nota {note}: {f} Hz"); assert!((f - want).abs() <= 2.0, "{f} {want}");
-    }
     // FORMANTI e RISONATORE suonano la nota, non il campione.
     let noise: Vec<i16> = { let mut r = Rnd(5); (0..48001).map(|_| (r.next() >> 17) as i16).collect() };
-    for (engine, d) in [(FORMANT, &data), (RESONATOR, &noise)] {
-        let mut r = Run::new(); let mut v = values(); v[ENGINE] = engine; v[KNOB..KNOB + 4].copy_from_slice(&KNOBS[engine as usize]);
-        if engine == FORMANT { v[KNOB + 2] = 0; v[KNOB + 3] = 0; } else { v[KNOB] = 95; v[KNOB + 3] = 100; v[SIZE] = 5; v[DENSITY] = 60; }
-        let a = r.many(&v, &[sound(d), NO, NO, NO], 1500);
-        if std::env::var("DUMP").is_ok() { std::fs::write(format!("/tmp/ot/m{engine}.f32"), a[0].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap(); }
-        let peak = loudest(&a[0][48000..], 100, 1000) as f32; let turns = peak / 261.63;
-        println!("motore {engine}: {peak} Hz, armonica {turns}"); assert!((turns - turns.round()).abs() < 0.02 && turns > 0.9);
+    for rate in crate::RATES {
+        let at = |rate: f32| { let mut r = Run::new(); r.now.rate = rate; r };
+        // I file sono a 48 kHz.
+        let file = |d| Sound { rate: 48000.0 / rate, ..sound(d) };
+        for (note, want) in [(0.0, 500.0), (12.0, 1000.0), (-12.0, 250.0), (7.0, 749.2)] {
+            let mut r = at(rate); r.now.keys[0].note = note; let mut v = values(); v[SIZE] = 55;
+            let a = r.many(&v, &[file(&data), NO, NO, NO], 750);
+            let f = loudest(&a[0][24000..], 200, 1100, rate) as f32;
+            println!("a {rate}, nota {note}: {f} Hz"); assert!((f - want).abs() <= 2.0, "{f} {want}");
+        }
+        for (engine, d) in [(FORMANT, &data), (RESONATOR, &noise)] {
+            let mut r = at(rate); let mut v = values(); v[ENGINE] = engine; v[KNOB..KNOB + 4].copy_from_slice(&KNOBS[engine as usize]);
+            if engine == FORMANT { v[KNOB + 2] = 0; v[KNOB + 3] = 0; } else { v[KNOB] = 95; v[KNOB + 3] = 100; v[SIZE] = 5; v[DENSITY] = 60; }
+            let a = r.many(&v, &[file(d), NO, NO, NO], 1500);
+            let peak = loudest(&a[0][48000..], 100, 1000, rate) as f32; let turns = peak / 261.63;
+            println!("a {rate}, motore {engine}: {peak} Hz, armonica {turns}"); assert!((turns - turns.round()).abs() < 0.02 && turns > 0.9);
+        }
     }
 }
 
@@ -157,25 +161,52 @@ fn wild(rnd: &mut Rnd) -> Values { let mut v = values(); for (n, x) in v.iter_mu
     }
 }
 
-/// I preset di fabbrica con i loro suoni (GRANA_WAV = la cartella dei WAV): livello e picco.
-#[test] fn grana_factory_levels() {
+/// Che cosa suona uno strato di un preset.
+pub enum Da { Niente, Vivo, File(u32) }
+/// I preset di fabbrica, poi quelli del banco pronto (`banchi/`), letti come li legge il mixer.
+pub fn suoni() -> Vec<(String, Values, [Da; 4])> {
     use crate::grana_factory::{FACTORY, Source};
+    let mut all: Vec<_> = FACTORY.iter().map(|(name, v, s)| (String::from_utf8_lossy(*name).trim().to_string(), *v, s.each_ref().map(|s| match s { Source::Nothing => Da::Niente, Source::Live(_) => Da::Vivo, Source::File(n) => Da::File(numero(n)) }))).collect();
+    for w in crate::banco("GRANA02.BIN", b"GRNA", 25) {
+        let bytes: Vec<u8> = w.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let da = [0, 1, 2, 3].map(|n| match w[16 + 2 * n] & 15 { 0 => Da::Niente, 1 => Da::Vivo, 3 => Da::File(w[17 + 2 * n]), x => panic!("sorgente {x}") });
+        all.push((String::from_utf8_lossy(&bytes[..12]).trim().to_string(), bytes[12..64].try_into().unwrap(), da));
+    }
+    all
+}
+/// Il numero di un nome, come files.rs.
+pub fn numero(name: &[u8]) -> u32 { name.iter().fold(0x811c_9dc5u32, |h, c| (h ^ c.to_ascii_lowercase() as u32).wrapping_mul(0x0100_0193)) }
+/// I preset con i loro suoni (GRANA_WAV = la cartella dei WAV): livello e picco. DUMP = dove scriverli.
+#[test] fn grana_factory_levels() {
     let Ok(dir) = std::env::var("GRANA_WAV") else { return };
-    let wav = |name: &[u8]| -> Vec<i16> { let b = std::fs::read(format!("{dir}/{}", String::from_utf8_lossy(name))).unwrap(); let mut d: Vec<i16> = b[44..].chunks(2).map(|x| i16::from_le_bytes([x[0], x[1]])).collect(); d.push(d[0]); d };
-    let live = wav(b"GRANA ARPA.WAV");
-    for (name, v, sources) in &FACTORY {
-        assert!(v.iter().zip(TOP).all(|(a, b)| *a <= b), "{name:?}");
-        let data: Vec<Vec<i16>> = sources.iter().map(|s| match s { Source::Nothing => vec![], Source::File(n) => wav(n), Source::Live(_) => live.clone() }).collect();
-        let sounds: Vec<Sound> = data.iter().zip(sources).map(|(d, s)| if d.is_empty() { NO } else { { let f = |x: &i16| *x as f32 / 32768.0; let peak = d.iter().map(f).fold(0.0f32, |p, x| p.max(x.abs())); let power = d.iter().map(f).map(|x| x * x).sum::<f32>() / d.len() as f32; let live = matches!(s, Source::Live(_)); Sound { live, gain: if live { 1.0 } else { even_gain(peak, power) }, ..sound(d) } } }).collect();
-        let sounds: [Sound; 4] = sounds.try_into().ok().unwrap();
-        for (what, keys) in [("una nota", 1), ("accordo", 4)] {
-            let mut r = Run::new(); r.now.beat = (v[TEMPO] as f32 + 20.0) / 60.0 / 48000.0;
+    let wavs: Vec<(u32, Vec<i16>)> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap()).filter(|f| f.file_name().to_string_lossy().ends_with(".WAV")).map(|f| {
+        let b = std::fs::read(f.path()).unwrap(); let mut d: Vec<i16> = b[44..].chunks(2).map(|x| i16::from_le_bytes([x[0], x[1]])).collect(); d.push(d[0]);
+        (numero(f.file_name().to_string_lossy().as_bytes()), d)
+    }).collect();
+    let wav = |n: u32| &wavs.iter().find(|w| w.0 == n).unwrap_or_else(|| panic!("manca un campione")).1;
+    let live = wav(numero(b"GRANA ARPA.WAV"));
+    for (name, v, from) in suoni() {
+        assert!(v.iter().zip(TOP).all(|(a, b)| *a <= b), "{name}");
+        for (what, keys, rate) in [("una nota", 1, 48000.0), ("accordo", 4, 48000.0), ("accordo a 44,1", 4, 44100.0f32)] {
+            let sounds: Vec<Sound> = from.iter().map(|s| match s {
+                Da::Niente => NO,
+                Da::Vivo => Sound { live: true, ..sound(live) },
+                Da::File(n) => { let d = wav(*n); let f = |x: &i16| *x as f32 / 32768.0; let peak = d.iter().map(f).fold(0.0f32, |p, x| p.max(x.abs())); let power = d.iter().map(f).map(|x| x * x).sum::<f32>() / d.len() as f32; Sound { gain: even_gain(peak, power), rate: 48000.0 / rate, ..sound(d) } }
+            }).collect();
+            let mut sounds: [Sound; 4] = sounds.try_into().ok().unwrap();
+            let mut r = Run::new(); r.now.rate = rate; r.now.beat = (v[TEMPO] as f32 + 20.0) / 60.0 / rate;
             for n in 0..keys { r.now.keys[n] = Key { gate: true, count: 1, note: [0.0, 4.0, 7.0, 12.0][n], velocity: 0.9 }; }
-            let a = r.many(v, &sounds, 9000); let all: Vec<f32> = a[0].iter().chain(&a[1]).copied().collect();
+            // Il suono dal vivo si scrive mentre si legge.
+            let mut a: [Vec<f32>; 2] = Default::default();
+            for block in 0..15000u32 {
+                for s in sounds.iter_mut().filter(|s| s.live) { s.write = block * 64 % s.frames; }
+                let out = r.block(&v, &sounds); for (a, o) in a.iter_mut().zip(out) { a.extend(o); }
+            }
+            let all: Vec<f32> = a[0].iter().chain(&a[1]).copied().collect();
             let peak = all.iter().fold(0.0f32, |p, x| p.max(x.abs()));
-            println!("{} {what}: rms {:.1} dB picco {:.2} grani {}", String::from_utf8_lossy(*name), 20.0 * rms(&all).log10(), peak, r.e.grains());
-            if std::env::var("DUMP").is_ok() { std::fs::write(format!("/tmp/ot/p_{}_{keys}.f32", String::from_utf8_lossy(*name).trim()), a[0].iter().zip(&a[1]).flat_map(|(l, r)| [l.to_le_bytes(), r.to_le_bytes()].concat()).collect::<Vec<u8>>()).unwrap(); }
-            assert!(rms(&all) > 0.004);
+            println!("{name:12} {what}: rms {:.1} dB picco {:.2} grani {}", 20.0 * rms(&all).log10(), peak, r.e.grains());
+            if let Ok(to) = std::env::var("DUMP") { std::fs::write(format!("{to}/{name}_{keys}{}.f32", if rate < 48000.0 { "_44" } else { "" }), a[0].iter().zip(&a[1]).flat_map(|(l, r)| [l.to_le_bytes(), r.to_le_bytes()].concat()).collect::<Vec<u8>>()).unwrap(); }
+            assert!(rms(&all) > 0.004, "{name}");
         }
     }
 }

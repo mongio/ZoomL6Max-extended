@@ -1,0 +1,76 @@
+# I messaggi dell'editor web (docs/editor.md): saluto, valori, preset, uno strumento acceso da lì.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+card = "pad-sfuma"
+patches = ["strumenti"]
+state = "none"
+
+[case]
+suites = []
+wall_timeout_s = 900
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-setup.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-enumerate.toml"
+
+[[step]]
+action = "usb-sysex-begin"
+guest_timeout_ms = 40000
+wall_timeout_s = 240
+
+# Senza la sessione Zoom: versione 1, 48 kHz, niente acceso, 16 banchi, 32 posti.
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 77, 0, 247]
+expect_prefix = [240, 82, 0, 0, 77, 0, 1, 0, 0, 16, 32, 247]
+complete_on_match = true
+
+# La scheda non ha banchi: il posto 1 di OCTO è DRONE, quello di GRANA è VOCI.
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 77, 8, 1, 0, 1, 247]
+expect_prefix = [240, 82, 0, 0, 77, 8, 1, 0, 0, 0, 68, 82, 79, 78, 69, 32]
+complete_on_match = true
+
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 77, 8, 2, 0, 1, 247]
+expect_prefix = [240, 82, 0, 0, 77, 8, 2, 0, 0, 0, 86, 79, 67, 73, 32, 32]
+complete_on_match = true
+
+# OCTO acceso, livello della voce 1 a 33, poi tutto quello che ha: 1 = OCTO in funzione.
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 77, 10, 1, 0, 1, 0, 247]
+
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 77, 2, 1, 0, 33, 0, 247]
+
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 77, 1, 1, 1, 247]
+expect_prefix = [240, 82, 0, 0, 77, 1, 1]
+min_reply_bytes = 70
+complete_on_match = true
+
+# Quella di Zoom risponde come prima.
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 126, 0, 6, 1, 247]
+expect_prefix = [240, 126]
+complete_on_match = true
+
+[[step]]
+action = "usb-sysex-exchange"
+bytes = [240, 82, 0, 0, 43, 247]
+expect_prefix = [240, 82, 0, 0, 42]
+min_reply_bytes = 182
+
+[[step]]
+action = "usb-sysex-end"

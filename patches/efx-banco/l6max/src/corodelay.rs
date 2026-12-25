@@ -13,9 +13,9 @@ pub use super::coro::{MAX_RATE_HZ, MIN_RATE_HZ};
 use super::coro::Coro;
 use super::math::{audio_input, clamp, exp2, TWO_PI};
 
-pub const SAMPLE_RATE: f32 = 48000.0;
 pub const MAX_TIME_MS: f32 = 3000.0;
 pub const MIN_TIME_MS: f32 = 20.0;
+/// The longest delay at 48 kHz.
 const RING: usize = 144_064;
 const FADE_SAMPLES: f32 = 1920.0;
 const MAX_FEEDBACK: f32 = 0.98;
@@ -59,6 +59,9 @@ pub struct CoroDelay {
     ring_r: [i16; RING],
     coro: Coro,
     pub current: Parameters,
+    /// The mixer's sample rate: a second and a millisecond.
+    rate: f32,
+    per_ms: f32,
     write: usize,
     /// Delay in use and the one it is fading to, in samples.
     now: usize,
@@ -100,10 +103,13 @@ fn glide(current: f32, target: f32, k: f32) -> f32 {
 }
 
 impl CoroDelay {
-    pub fn init(&mut self, params: Parameters) {
+    /// At `rate` samples a second, 48000 at most.
+    pub fn init(&mut self, params: Parameters, rate: f32) {
+        self.rate = rate;
+        self.per_ms = rate / 1000.0;
         self.set_parameters(params);
-        self.coro.init(params.chorus);
-        self.now = Self::samples(params.time_ms);
+        self.coro.init(params.chorus, rate);
+        self.now = self.samples(params.time_ms);
         self.next = self.now;
         self.feedback = clamp(params.feedback, 0.0, 1.0) * MAX_FEEDBACK;
         self.direct = clamp(params.direct, 0.0, 1.0);
@@ -113,18 +119,18 @@ impl CoroDelay {
     pub fn set_parameters(&mut self, params: Parameters) {
         self.current = params;
         // 1 kHz to about 18 kHz.
-        let w = TWO_PI * 1000.0 * exp2(clamp(params.tone, 0.0, 1.0) * 4.17) / SAMPLE_RATE;
+        let w = TWO_PI * 1000.0 * exp2(clamp(params.tone, 0.0, 1.0) * 4.17) / self.rate;
         self.tone_coef = clamp(w / (1.0 + w), 0.0, 1.0);
         if params.tone >= 0.995 {
             self.tone_coef = 1.0;
         }
         let t = clamp(params.low_cut, 0.0, 1.0);
-        let w = TWO_PI * (20.0 + 480.0 * t * t) / SAMPLE_RATE;
+        let w = TWO_PI * (20.0 + 480.0 * t * t) / self.rate;
         self.low_coef = w / (1.0 + w);
     }
 
-    fn samples(ms: f32) -> usize {
-        (clamp(ms, MIN_TIME_MS, MAX_TIME_MS) * (SAMPLE_RATE / 1000.0) + 0.5) as usize
+    fn samples(&self, ms: f32) -> usize {
+        (clamp(ms, MIN_TIME_MS, MAX_TIME_MS) * self.per_ms + 0.5) as usize
     }
 
     #[inline(always)]
@@ -150,7 +156,7 @@ impl CoroDelay {
                 self.now = self.next;
             }
         } else {
-            let wanted = Self::samples(p.time_ms);
+            let wanted = self.samples(p.time_ms);
             if wanted != self.now {
                 self.next = wanted;
                 self.fade = 0.0;

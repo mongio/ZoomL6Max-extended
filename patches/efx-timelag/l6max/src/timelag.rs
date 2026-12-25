@@ -13,12 +13,11 @@
 
 use super::math::{abs, audio_input, clamp, sin, soft_clip, TWO_PI};
 
-pub const SAMPLE_RATE: f32 = 48000.0;
 /// Longest delay, in milliseconds.
 pub const MAX_TIME_MS: f32 = 3400.0;
 pub const MIN_TIME_MS: f32 = 20.0;
-/// Ring length in samples: the longest delay plus room for the modulation
-/// and the fractional read.
+/// Ring length in samples: the longest delay at 48 kHz plus room for the
+/// modulation and the fractional read.
 pub const RING: usize = (MAX_TIME_MS as usize) * 48 + 512;
 
 const I16_SCALE: f32 = 32767.0;
@@ -66,6 +65,9 @@ pub struct TimeLag {
     right: [i16; RING],
     write: usize,
     pub current: Parameters,
+    /// The mixer's sample rate: a second and a millisecond.
+    rate: f32,
+    per_ms: f32,
     // Smoothed delay lengths in samples (tape-style glide when changed).
     delay_l: f32,
     delay_r: f32,
@@ -81,6 +83,8 @@ pub struct TimeLag {
     // Modulation.
     wow_phase: f32,
     flutter_phase: f32,
+    wow_step: f32,
+    flutter_step: f32,
     drift: f32,
     drift_target: f32,
     noise: u32,
@@ -95,36 +99,40 @@ fn to_i16(x: f32) -> i16 {
 }
 
 impl TimeLag {
-    /// Set up a zeroed processor with `params`.
-    pub fn init(&mut self, params: Parameters) {
+    /// Set up a zeroed processor with `params`, at `rate` samples a second.
+    pub fn init(&mut self, params: Parameters, rate: f32) {
+        self.rate = rate;
+        self.per_ms = rate / 1000.0;
+        self.wow_step = TWO_PI * 0.55 / rate;
+        self.flutter_step = TWO_PI * 6.3 / rate;
         self.write = 0;
         self.noise = 0x1234_5678;
         self.current = params;
-        let (l, r) = Self::delay_samples(&params);
+        let (l, r) = self.delay_samples(&params);
         self.delay_l = l;
         self.delay_r = r;
         self.feedback = if params.hold { 1.0 } else { params.feedback };
         self.input_gain = if params.hold { 0.0 } else { 1.0 };
-        self.lp_coef = Self::tone_coef(params.tone);
+        self.lp_coef = self.tone_coef(params.tone);
     }
 
     pub fn set_parameters(&mut self, params: Parameters) {
         self.current = params;
-        self.lp_coef = Self::tone_coef(params.tone);
+        self.lp_coef = self.tone_coef(params.tone);
     }
 
-    fn delay_samples(p: &Parameters) -> (f32, f32) {
-        let base = clamp(p.time_ms, MIN_TIME_MS, MAX_TIME_MS) * (SAMPLE_RATE / 1000.0);
+    fn delay_samples(&self, p: &Parameters) -> (f32, f32) {
+        let base = clamp(p.time_ms, MIN_TIME_MS, MAX_TIME_MS) * self.per_ms;
         let right = base * (1.0 - clamp(p.spread, 0.0, 0.5));
         (base, right)
     }
 
     /// Low-pass coefficient for the repeats: about 900 Hz to 16 kHz.
-    fn tone_coef(tone: f32) -> f32 {
+    fn tone_coef(&self, tone: f32) -> f32 {
         let t = clamp(tone, 0.0, 1.0);
         // Exponential sweep of the cutoff.
         let cutoff = 900.0 * super::math::exp2(t * 4.15);
-        let w = TWO_PI * cutoff / SAMPLE_RATE;
+        let w = TWO_PI * cutoff / self.rate;
         // One-pole: y += a (x - y), a = 1 - e^-w ~ w / (1 + w).
         clamp(w / (1.0 + w), 0.0, 1.0)
     }
@@ -159,7 +167,7 @@ impl TimeLag {
 
         // Smooth controls (about 20 ms) and delay times (about 0.15 s, so a
         // change of TEMPO glides like a tape speed change).
-        let (target_l, target_r) = Self::delay_samples(&p);
+        let (target_l, target_r) = self.delay_samples(&p);
         self.delay_l += (target_l - self.delay_l) * 0.00014;
         self.delay_r += (target_r - self.delay_r) * 0.00014;
         let fb_target = if p.hold { 1.0 } else { clamp(p.feedback, 0.0, 1.0) };
@@ -169,11 +177,11 @@ impl TimeLag {
 
         // Wow (0.55 Hz), flutter (6.3 Hz) and a slow random drift.
         let wear = if p.hold { 0.0 } else { clamp(p.wear, 0.0, 1.0) };
-        self.wow_phase += TWO_PI * 0.55 / SAMPLE_RATE;
+        self.wow_phase += self.wow_step;
         if self.wow_phase > TWO_PI {
             self.wow_phase -= TWO_PI;
         }
-        self.flutter_phase += TWO_PI * 6.3 / SAMPLE_RATE;
+        self.flutter_phase += self.flutter_step;
         if self.flutter_phase > TWO_PI {
             self.flutter_phase -= TWO_PI;
         }

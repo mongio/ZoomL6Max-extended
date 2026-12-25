@@ -6,7 +6,8 @@
 //! What they share is here: the place in the audio, the task, the protection
 //! that keeps the mixer going when the processor is full, the menu. `edit.rs`
 //! gives them the encoders on four pages of the mixer, `midi.rs` the keys,
-//! `presets.rs` their presets on the SD card. Off at every power-on.
+//! `presets.rs` their presets on the SD card, `link.rs` the web editor. Off at
+//! every power-on.
 //!
 //! The audio interrupt calls the block through a pointer in RAM. A task puts
 //! `octo_block` there, which calls the stock block and times it: no stock
@@ -27,6 +28,8 @@ mod grana;
 mod guard;
 #[path = "math.rs"]
 mod math;
+#[path = "link.rs"]
+mod link;
 #[path = "midi.rs"]
 mod midi;
 #[path = "octo/mod.rs"]
@@ -35,6 +38,8 @@ mod octo;
 mod presets;
 #[path = "text.rs"]
 mod text;
+#[path = "wire.rs"]
+mod wire;
 
 use guard::Guard;
 use text::{Text, dialog};
@@ -94,6 +99,8 @@ macro_rules! cells {
 
 cells! {
     TASK = 0;
+    /// The mixer's sample rate: 48000, or 44100 as Menu, System says.
+    HERTZ = 48_000;
     /// Which one sounds; 0 = none.
     INSTRUMENT = 0;
     /// Set to start the protection again.
@@ -124,6 +131,10 @@ struct Audio {
 const AUDIO_WORDS: usize = core::mem::size_of::<Audio>() / 4 + 1;
 #[unsafe(link_section = ".data.octo")]
 static AUDIO: [AtomicU32; AUDIO_WORDS] = [const { AtomicU32::new(0) }; AUDIO_WORDS];
+
+fn hertz() -> u32 {
+    HERTZ.load(Relaxed)
+}
 
 fn cycles() -> u32 {
     unsafe { DWT_CYCCNT.read_volatile() }
@@ -230,11 +241,15 @@ unsafe extern "C" fn task(_: *mut u8) {
         DEMCR.write_volatile(DEMCR.read_volatile() | 1 << 24);
         DWT_LAR.write_volatile(0xc5ac_ce55);
         DWT_CTRL.write_volatile(DWT_CTRL.read_volatile() | 1);
+        // It changes with a restart only.
+        HERTZ.store(pad_mixer_rate().max(8_000), Relaxed);
         octo::BANK.start();
         grana::BANK.start();
         grana::find_clock();
     }
     let mut keeper = grana::Keeper::NEW;
+    let mut viewer = grana::Viewer::NEW;
+    let mut link = link::Link::NEW;
     let mut shown_at = 0u32;
     let mut was_out = false;
     loop {
@@ -261,7 +276,10 @@ unsafe extern "C" fn task(_: *mut u8) {
             grana::BANK.step();
         }
         keeper.light();
+        unsafe { link.step() };
         edit::refresh();
+        let page = edit::active().and_then(|page| page.checked_sub(GRANA_PAGES));
+        unsafe { viewer.step(page, grana::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).grana)) };
         let free = (now().wrapping_sub(QUIET_UNTIL.load(Relaxed)) as i32) >= 0;
         if grana::on() && edit::recorder() && free && grana::follow_take() {
             continue;
@@ -277,9 +295,9 @@ fn quiet(ms: u32) {
     QUIET_UNTIL.store(now().wrapping_add(ms), Relaxed);
 }
 
-/// Cycles in a block of 1/750 s.
+/// From the cycles in a block, 750 of them a second at 48 kHz.
 fn megahertz() -> u32 {
-    PERIOD.load(Relaxed) / 1000 * 750 / 1000
+    PERIOD.load(Relaxed) / 1000 * (hertz() / 64) / 1000
 }
 
 fn show_meter() {
@@ -389,18 +407,8 @@ fn old_sound() -> Option<([u32; octo::SOUNDS], [u32; 4])> {
     Some((sound, notes))
 }
 
-unsafe fn turn_off(which: u32) -> u32 {
-    if INSTRUMENT.compare_exchange(which, 0, AcqRel, Acquire).is_ok() {
-        grana::stop_takes();
-        edit::give_back();
-    }
-    unsafe { gui_notification_show(NOTICE_DONE) };
-    0
-}
-
 /// One at a time: the other one goes out.
-unsafe fn turn_on(which: u32) -> u32 {
-    ensure_task();
+fn start(which: u32) {
     octo::keys::release_all();
     grana::keys::release_all();
     if which != GRANA {
@@ -408,6 +416,34 @@ unsafe fn turn_on(which: u32) -> u32 {
     }
     REARM.store(1, Release);
     INSTRUMENT.store(which, Release);
+}
+
+fn stop(which: u32) {
+    if INSTRUMENT.compare_exchange(which, 0, AcqRel, Acquire).is_ok() {
+        grana::stop_takes();
+        edit::give_back();
+    }
+}
+
+/// From the editor: the display stays where it is.
+fn switch(which: u32, on: bool) {
+    if !on {
+        stop(which);
+    } else if INSTRUMENT.load(Acquire) != which {
+        start(which);
+        edit::own();
+    }
+}
+
+unsafe fn turn_off(which: u32) -> u32 {
+    stop(which);
+    unsafe { gui_notification_show(NOTICE_DONE) };
+    0
+}
+
+unsafe fn turn_on(which: u32) -> u32 {
+    ensure_task();
+    start(which);
     unsafe { edit::leave_menu(None) };
     edit::show_first();
     0

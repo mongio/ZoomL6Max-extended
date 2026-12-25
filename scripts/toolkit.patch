@@ -1,8 +1,19 @@
 diff --git a/patches/api/firmware/l6max/dsp.rs b/patches/api/firmware/l6max/dsp.rs
-index 1de76621..470a6752 100644
+index 1de76621..ba6e6583 100644
 --- a/patches/api/firmware/l6max/dsp.rs
 +++ b/patches/api/firmware/l6max/dsp.rs
-@@ -49,9 +49,24 @@ firmware_variables! {
+@@ -4,6 +4,10 @@
+ pub const DSP_EFFECT_WORKSPACE_BYTES: usize = 0x000b_b800;
+ 
+ firmware_functions! {
++    /// L6max Extended: clears and sets up the DSP library at `hz` samples a second
++    /// (48000 stock). EQs, ramps and the times of the effects come from it.
++    pub unsafe fn dsp_initialize(hz: u32) at 0x8001_6670;
++
+     /// Live frame mixer entry, copied to OCRAM during initialization.
+     pub unsafe fn dsp_live_frame_mixer() at 0x800f_c108;
+ 
+@@ -49,9 +53,24 @@ firmware_variables! {
      /// Adjacent left and right native-scale float planes, 64 frames each.
      pub mut dsp_live_ainr_planes: [f32; 128], at 0x2001_1010;
  
@@ -28,7 +39,7 @@ index 1de76621..470a6752 100644
      /// the identity filter at neutral.
      pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928f..eeb81dd0 100644
+index 71af928f..e48dfe98 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
 @@ -67,6 +67,12 @@ define_function_hooks! {
@@ -44,7 +55,34 @@ index 71af928f..eeb81dd0 100644
      mixer_apply_effect_type_from_mixer {
          displaced_len: 4,
          guard_sha256: "156ea7cc34a56ce90c531f3788a6f02cab7ca5ce10fd09d004e65408d74ff599",
-@@ -249,4 +255,100 @@ define_function_hooks! {
+@@ -151,8 +157,26 @@ define_function_hooks! {
+         continuation: Linear,
+         dynamic_dispatch: true,
+     };
++    editor_message {
++        displaced_len: 4,
++        guard_sha256: "ba42a0ffa6ad2f1fed1a57c4268d425270224d416926807254d0b9b20f921efc",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
+ 
+     // Additional guarded entry windows for static patches.
++    dsp_initialize {
++        displaced_len: 4,
++        guard_sha256: "cfa045938b57940b57930f97cd7cdf3e1a8c3b1ddb72c2609b95b97c1b1921ed",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    midi_song_position_frames {
++        displaced_len: 6,
++        guard_sha256: "a936c8f1e44643bb85464a926ca3a98f7c3e1e87a057ba4139c68c5a63af9f6f",
++        continuation: RelocatedBl,
++        dynamic_dispatch: false,
++    };
+     native_audio_clock_select {
+         displaced_len: 6,
+         guard_sha256: "0daca8cc1e99ac4b3769cbbf03b65d8a76c4ba6990d85226bafc0e1e3cd70540",
+@@ -249,4 +273,100 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
@@ -189,10 +227,30 @@ index aaec50db..452a5e60 100644
  /// Call on the UI task after the loader has populated the menu.
  #[cfg(all(target_arch = "arm", target_os = "none"))]
 diff --git a/patches/api/firmware/l6max/midi.rs b/patches/api/firmware/l6max/midi.rs
-index 43b8760b..7910e8f0 100644
+index 43b8760b..49111100 100644
 --- a/patches/api/firmware/l6max/midi.rs
 +++ b/patches/api/firmware/l6max/midi.rs
-@@ -73,6 +73,8 @@ firmware_symbols! {
+@@ -3,6 +3,8 @@
+ firmware_functions! {
+     pub unsafe fn midi_in(message: *const u8) at 0x8003_f7c9;
+     pub unsafe fn mixer_control_via_midi() -> u32, at 0x8003_ff10;
++    /// L6max Extended: the frame of a file a MIDI song position falls on, from 1.
++    pub unsafe fn midi_song_position_frames() -> u32, at 0x8003_f030;
+     pub unsafe fn apply_mixer_cc(message: *const u8) at 0x8003_f7c8;
+     pub unsafe fn midi_channel() -> u32, at 0x8003_feb0;
+     pub unsafe fn midi_send_cc(parameter: u32, value: u32) at 0x8003_f9b0;
+@@ -13,6 +15,10 @@ firmware_functions! {
+     /// Queues bytes for the MIDI OUT jack. The USB cable 0 receive task passes
+     /// route 0 for host data; the mixer's announcements pass route 1.
+     pub unsafe fn din_midi_queue_send(data: *const u8, length: u32, route: u32) at 0x8004_1a58;
++    /// L6max Extended: a whole SysEx message of the Editor port, its length in
++    /// the first word and F0 right after it. One caller, the port's own task,
++    /// at 0x8003_e688; function numbers it does not know are left alone.
++    pub unsafe fn editor_message(message: *const u8) at 0x8004_0988;
+     /// Sends one message's bytes to the host on USB MIDI cable `cable`.
+     /// `UsbMidiSendMsg` calls it for everything it drains from the cable
+     /// queues, whether or not a host is connected; cable 0 then carries the
+@@ -73,6 +79,8 @@ firmware_symbols! {
  }
  
  firmware_variables! {
@@ -524,7 +582,7 @@ index f40eaaf0..f08eadad 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..7ca9b532 100644
+index fd9cf285..143bb333 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -903,7 +961,7 @@ index fd9cf285..7ca9b532 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +607,69 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +607,75 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -936,7 +994,8 @@ index fd9cf285..7ca9b532 100644
 +/// length 0 says that a page of theirs opened (value 1) or closed (0): while
 +/// it is open TAP is theirs and the effect editor stays closed. Title length 0
 +/// with a title over 0x101 is a question between them: it goes on to the next
-+/// hook (0x102 the MIDI clock, 0x103 whose a pad is).
++/// hook (0x102 the MIDI clock, 0x103 whose a pad is). 0x104 with a function in
++/// `value` gives the dialog a picture to show while it has no text.
 +const DIALOG_MAGIC: u32 = 0x4c46_4f31;
 +/// 1 a page of ours, 2 an instrument's (OCTO, GRANA), 4 the mixer's with TAP going to it.
 +static OTHER_PAGE_OPEN: AtomicU32 = AtomicU32::new(0);
@@ -947,6 +1006,11 @@ index fd9cf285..7ca9b532 100644
 +        let state = OTHER_PAGE_OPEN.load(Ordering::Acquire)
 +            | DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire).min(1) << 8;
 +        unsafe { (value as *mut u32).write_volatile(state) };
++        return;
++    }
++    if title_len == 0 && title == 0x104 {
++        let _ = crate::knob_dialog::prepare_external_text();
++        crate::knob_dialog::set_painter(value);
 +        return;
 +    }
 +    if title_len == 0 {
@@ -973,7 +1037,7 @@ index fd9cf285..7ca9b532 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +678,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +684,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -981,7 +1045,7 @@ index fd9cf285..7ca9b532 100644
 +        unsafe { move_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
-+    if channel == DIALOG_MAGIC && (absolute != 0 || mode <= 0x101) {
++    if channel == DIALOG_MAGIC && (absolute != 0 || mode <= 0x101 || mode == 0x104) {
 +        unsafe { dialog_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
@@ -992,7 +1056,7 @@ index fd9cf285..7ca9b532 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +718,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +724,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -1003,7 +1067,7 @@ index fd9cf285..7ca9b532 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -379,7 +735,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -379,7 +741,9 @@ pub unsafe fn effect_replacements_encoder_event(
  
  #[function_entry_hook(l6max_tap_press_handler)]
  pub unsafe fn effect_replacements_tap_event() {
@@ -1014,7 +1078,7 @@ index fd9cf285..7ca9b532 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -389,7 +747,9 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -389,7 +753,9 @@ pub unsafe fn effect_replacements_tap_event() {
          {
              let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
              if enabled {
@@ -1025,7 +1089,7 @@ index fd9cf285..7ca9b532 100644
                  PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
                  if previous != EFX_PARAMETER_MODE {
                      unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
-@@ -428,6 +788,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +794,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -1036,7 +1100,7 @@ index fd9cf285..7ca9b532 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -444,6 +808,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +814,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -1044,7 +1108,7 @@ index fd9cf285..7ca9b532 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +823,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +829,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -1077,7 +1141,7 @@ index fd9cf285..7ca9b532 100644
      }
      continuation
  }
-@@ -487,8 +858,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +864,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -1103,7 +1167,7 @@ index fd9cf285..7ca9b532 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +903,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +909,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -1118,7 +1182,7 @@ index fd9cf285..7ca9b532 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +978,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +984,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -1208,6 +1272,311 @@ index 00000000..df0b02b6
 +        _ => b"",
 +    }
 +}
+diff --git a/patches/knob-dialog/src/payload.rs b/patches/knob-dialog/src/payload.rs
+index ac868161..de9e5257 100644
+--- a/patches/knob-dialog/src/payload.rs
++++ b/patches/knob-dialog/src/payload.rs
+@@ -81,6 +81,46 @@ static EXTERNAL_TEXT_PENDING: AtomicU8 = AtomicU8::new(0);
+ #[unsafe(no_mangle)]
+ pub(crate) static KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE: AtomicU8 = AtomicU8::new(0);
+ 
++/// L6max Extended: a picture of another patch, on the scene's layer while no
++/// value is. `painter(0)` asks if there is one: 1, or 3 if it goes in place of
++/// a value too. `painter(1)` draws it if it changed, `painter(2)` in any case;
++/// the answer is whether it is there.
++#[cfg(any(sd_dynamic_module, static_composed))]
++static PAINTER: AtomicU32 = AtomicU32::new(0);
++/// The picture is on the layer now.
++#[cfg(any(sd_dynamic_module, static_composed))]
++static PICTURE: AtomicU8 = AtomicU8::new(0);
++
++#[cfg(any(sd_dynamic_module, static_composed))]
++pub(crate) fn set_painter(painter: u32) {
++    PAINTER.store(painter, Ordering::Release);
++}
++
++#[cfg(any(sd_dynamic_module, static_composed))]
++unsafe fn paint(what: u32) -> u32 {
++    let painter = PAINTER.load(Ordering::Acquire);
++    if painter == 0 {
++        return 0;
++    }
++    unsafe {
++        let painter: unsafe extern "C" fn(u32) -> u32 = core::mem::transmute(painter as usize);
++        painter(what)
++    }
++}
++
++#[cfg(not(any(sd_dynamic_module, static_composed)))]
++unsafe fn paint(_: u32) -> u32 {
++    0
++}
++
++/// Say whether the picture is on the layer, and hear whether it was.
++fn picture_is(on: bool) -> bool {
++    #[cfg(any(sd_dynamic_module, static_composed))]
++    return PICTURE.swap(on as u8, Ordering::AcqRel) != 0;
++    #[cfg(not(any(sd_dynamic_module, static_composed)))]
++    return on && false;
++}
++
+ #[cfg(any(sd_dynamic_module, static_composed))]
+ unsafe fn publish_external_text(
+     title: *const u8,
+@@ -441,8 +481,7 @@ unsafe fn return_descriptors() {
+ 
+ unsafe fn restore_scene(discard_pending: bool) {
+     unsafe {
+-        let pointer = state();
+-        if pointer.is_null() {
++        if state().is_null() {
+             return;
+         }
+         gui_clear_layer_rect(
+@@ -453,6 +492,18 @@ unsafe fn restore_scene(discard_pending: bool) {
+             GUI_DISPLAY_HEIGHT,
+         );
+         gui_publish(0);
++        picture_is(false);
++        end_scene(discard_pending);
++    }
++}
++
++/// The scene is over; its pixels are gone or covered.
++unsafe fn end_scene(discard_pending: bool) {
++    unsafe {
++        let pointer = state();
++        if pointer.is_null() {
++            return;
++        }
+         let (text_table, _) = language_tables();
+         let shared_text_buffer = read(text_table.add(DIALOG_TEXT_RESOURCE)) as *mut u16;
+         if !shared_text_buffer.is_null() {
+@@ -486,6 +537,7 @@ unsafe fn render_scene(title_text: &[u16; 24], value_text: &[u16; 24]) {
+             return;
+         }
+         gui_clear_layer_rect(SCENE_LAYER as u32, 0, 0, 128, 64);
++        picture_is(false);
+         for background_id in SCENE_BACKGROUNDS {
+             let background = background_descriptor(background_id);
+             write(background, SCENE_LAYER);
+@@ -524,6 +576,11 @@ unsafe fn scene_tick() {
+         }
+         write(core::ptr::addr_of_mut!((*pointer).ticks), ticks - 1);
+         if ticks == 1 {
++            if paint(0) != 0 && paint(2) != 0 {
++                // The picture came straight over the value.
++                picture_is(true);
++                return end_scene(false);
++            }
+             // Preserve an event that arrived on the expiry boundary. It will
+             // open a fresh scene on the next callback pass.
+             restore_scene(false);
+@@ -559,7 +616,7 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
+             return;
+         }
+         if current_window.read() != GUI_RECORDER_WINDOW {
+-            if (*pointer).ticks != 0 {
++            if (*pointer).ticks != 0 || picture_is(false) {
+                 restore_scene(true);
+             } else {
+                 (*pointer).pending.store(NO_PENDING_EVENT, Ordering::Relaxed);
+@@ -584,10 +641,31 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
+                     render_scene(&title, &value);
+                 }
+             }
++            let picture = paint(0);
+             if let Some((channel, mode)) = take_pending() {
+-                present(channel, mode);
++                if picture == 0 {
++                    present(channel, mode);
++                }
++            }
++            #[cfg(any(sd_dynamic_module, static_composed))]
++            let mixer = KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.load(Ordering::Acquire) == 0;
++            #[cfg(not(any(sd_dynamic_module, static_composed)))]
++            let mixer = true;
++            if (picture == 3 || picture != 0 && mixer) && (*pointer).ticks > 1 {
++                // It has news, or the value is of a mixer's knob, whose
++                // encoder is not the mixer's any more.
++                write(core::ptr::addr_of_mut!((*pointer).ticks), 1);
++            }
++            if (*pointer).ticks != 0 {
++                scene_tick();
++            } else if picture != 0 {
++                let there = picture_is(true);
++                if paint(if there { 1 } else { 2 }) == 0 {
++                    picture_is(false);
++                }
++            } else if picture_is(false) {
++                restore_scene(false);
+             }
+-            scene_tick();
+         }
+     }
+ }
+@@ -618,6 +696,10 @@ pub unsafe fn knob_changed(
+         if KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.load(Ordering::Acquire) != 0 {
+             return;
+         }
++        // The encoders belong to whoever draws the picture, and it says it all.
++        if paint(0) != 0 {
++            return;
++        }
+         let active = state();
+         if !active.is_null() {
+             (*active)
+diff --git a/patches/looper/l6max/src/audio.rs b/patches/looper/l6max/src/audio.rs
+index b76b5d62..6682781d 100644
+--- a/patches/looper/l6max/src/audio.rs
++++ b/patches/looper/l6max/src/audio.rs
+@@ -12,14 +12,14 @@ use super::{
+     *,
+ };
+ 
+-const RATE: u32 = 48_000;
+ pub(super) const BLOCK: u32 = 64;
+ pub(super) const CAPACITY: u32 = 4096;
+ const MASK: u32 = CAPACITY - 1;
+ const LOAD_CHUNK: u32 = 1024;
+ pub(super) const SCALE: f32 = 2_147_483_648.0;
+-pub(super) const MIN_FRAMES: u32 = RATE / 4;
+-pub(super) const MAX_FRAMES: u32 = RATE * 60;
++/// A quarter of a second and a minute at 48 kHz.
++pub(super) const MIN_FRAMES: u32 = 12_000;
++pub(super) const MAX_FRAMES: u32 = 48_000 * 60;
+ const KIND: u32 = 7;
+ const PLAY: u32 = 1;
+ const RECORD: u32 = 2;
+@@ -29,6 +29,12 @@ const SELECT: u32 = 5;
+ const NEW: u32 = 6;
+ const MODIFY: u32 = 7;
+ 
++/// L6max Extended: the mixer's sample rate, 48 kHz or, with rate-44k1hz, 44.1.
++/// It is in every file: a project plays at the rate it was made at.
++pub(super) fn rate() -> u32 {
++    unsafe { pad_mixer_rate() }
++}
++
+ #[derive(Clone, Copy)]
+ pub(super) enum Change {
+     Save,
+@@ -516,7 +522,7 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
+     let length = LENGTH.load(Relaxed);
+     let position = POSITION.load(Relaxed);
+     let phase = (position * 24 / length) as u8;
+-    let seconds = position / RATE;
++    let seconds = position / rate();
+     let muted = MUTED.load(Relaxed) as u8;
+     let pending = muted ^ MUTE_REQUEST.load(Relaxed) as u8;
+     let starting = PLAY_APPLIED.swap(1, Relaxed) == 0;
+@@ -626,7 +632,7 @@ fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool
+         (Transport::Stopped, Status::PreparingCapture)
+     };
+     let seconds = if transport == Transport::Recording {
+-        WRITTEN.load(Relaxed) / RATE
++        WRITTEN.load(Relaxed) / rate()
+     } else {
+         0
+     };
+@@ -1014,7 +1020,7 @@ unsafe fn play_file(
+     folder: Folder,
+     history: &mut Option<History>,
+ ) -> Result<(), ()> {
+-    if !playable() || unsafe { fs_ready() } == 0 || unsafe { pad_mixer_rate() } != RATE {
++    if !playable() || unsafe { fs_ready() } == 0 {
+         return Err(());
+     }
+     let mut readers: [Option<Reader>; PART_COUNT] = [const { None }; PART_COUNT];
+@@ -1071,7 +1077,7 @@ unsafe fn record_file(
+     current: &mut Option<Folder>,
+     history: &mut Option<History>,
+ ) -> Result<(), ()> {
+-    if !playable() || unsafe { fs_ready() } == 0 || unsafe { pad_mixer_rate() } != RATE {
++    if !playable() || unsafe { fs_ready() } == 0 {
+         return Err(());
+     }
+     let folder = match *current {
+diff --git a/patches/looper/l6max/src/smf.rs b/patches/looper/l6max/src/smf.rs
+index 1cc208a2..0843ccfa 100644
+--- a/patches/looper/l6max/src/smf.rs
++++ b/patches/looper/l6max/src/smf.rs
+@@ -1,15 +1,23 @@
+-//! The Looper's format-0 MIDI clips use one tick per 48 kHz audio frame.
++//! The Looper's format-0 MIDI clips use one tick per audio frame.
+ use super::{
+     File,
+-    audio::can_commit,
++    audio::{can_commit, rate},
+     project::{MediaError, open_media},
+     wave::read_exact,
+ };
+ 
+-const HEADER: &[u8; 18] = b"MThd\0\0\0\x06\0\0\0\x01\x5d\xc0MTrk";
++const HEADER_BYTES: usize = 18;
++/// At 120 beats a minute a quarter note is half a second of frames.
++fn file_header() -> [u8; HEADER_BYTES] {
++    let mut header = *b"MThd\0\0\0\x06\0\0\0\x01\0\0MTrk";
++    let division = ((rate() / 2) as u16).to_be_bytes();
++    header[12] = division[0];
++    header[13] = division[1];
++    header
++}
+ const TEMPO: &[u8; 7] = b"\0\xff\x51\x03\x07\xa1\x20";
+ const END: &[u8; 3] = b"\xff\x2f\0";
+-const LENGTH_OFFSET: i32 = HEADER.len() as i32;
++const LENGTH_OFFSET: i32 = HEADER_BYTES as i32;
+ 
+ #[derive(Clone, Copy)]
+ pub(super) struct Event {
+@@ -72,9 +80,9 @@ impl Writer {
+         };
+         let file = writer.file.as_mut().unwrap();
+         unsafe {
+-            let mut header = [0; HEADER.len() + 4];
+-            for (destination, byte) in header.iter_mut().zip(HEADER) {
+-                *destination = *byte;
++            let mut header = [0; HEADER_BYTES + 4];
++            for (destination, byte) in header.iter_mut().zip(file_header()) {
++                *destination = byte;
+             }
+             if !can_commit(request) {
+                 return Err(());
+@@ -191,7 +199,7 @@ impl Reader {
+     unsafe fn read_header(&mut self, max_events: u32) -> Result<(), MediaError> {
+         let mut header = [0; 29];
+         unsafe { read_exact(self.file.as_mut().unwrap(), &mut header) }?;
+-        if &header[..18] != HEADER || &header[22..] != TEMPO {
++        if header[..HEADER_BYTES] != file_header() || &header[22..] != TEMPO {
+             return Err(MediaError::Invalid);
+         }
+         let length = u32::from_be_bytes(header[18..22].try_into().unwrap());
+diff --git a/patches/looper/l6max/src/wave.rs b/patches/looper/l6max/src/wave.rs
+index 2e684b14..b9474431 100644
+--- a/patches/looper/l6max/src/wave.rs
++++ b/patches/looper/l6max/src/wave.rs
+@@ -1,5 +1,5 @@
+ //! On-card PCM layout and the stock pre-fader channel mapping.
+-use super::audio::{BLOCK, MAX_FRAMES, MIN_FRAMES, SCALE, can_commit};
++use super::audio::{BLOCK, MAX_FRAMES, MIN_FRAMES, SCALE, can_commit, rate};
+ use super::{File, dsp_live_input_planes, project::MediaError};
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+@@ -31,10 +31,11 @@ impl Format {
+     fn fields(self) -> [u8; 16] {
+         let channels = self.channels() as u8;
+         let stride = self.bytes_per_frame() as u8;
+-        let byte_rate = 48_000 * u32::from(stride);
+-        let rate = byte_rate.to_le_bytes();
++        let frames = rate().to_le_bytes();
++        let bytes = (rate() * u32::from(stride)).to_le_bytes();
+         [
+-            3, 0, channels, 0, 128, 187, 0, 0, rate[0], rate[1], rate[2], rate[3], stride, 0, 32, 0,
++            3, 0, channels, 0, frames[0], frames[1], frames[2], frames[3], bytes[0], bytes[1],
++            bytes[2], bytes[3], stride, 0, 32, 0,
+         ]
+     }
+ }
 diff --git a/patches/menu-loader/src/payload.rs b/patches/menu-loader/src/payload.rs
 index 77a474f4..88c5ef22 100644
 --- a/patches/menu-loader/src/payload.rs
@@ -1236,6 +1605,68 @@ index 77a474f4..88c5ef22 100644
      }
  }
  
+diff --git a/patches/rate-44k1hz/src/clock.rs b/patches/rate-44k1hz/src/clock.rs
+index f8fa4be1..95f0f008 100644
+--- a/patches/rate-44k1hz/src/clock.rs
++++ b/patches/rate-44k1hz/src/clock.rs
+@@ -1,4 +1,5 @@
+ use super::{NATIVE_HZ, select_rate, uses_native_44k1};
++use crate::rust::EntryHookAction;
+ use crate::rust::prelude::*;
+ 
+ static RATES: [u32; 1] = [NATIVE_HZ];
+@@ -11,6 +12,29 @@ unsafe fn select_native_audio_clock(hz: u32, mode: u32) {
+     hook_continue(select_rate(hz), mode)
+ }
+ 
++/// L6max Extended: the stock DSP library keeps a sample rate of its own and has
++/// its tables for 44.1 kHz. With it EQs, fades and the times of the stock effects
++/// stay where they are at 48 kHz.
++#[cfg(not(sd_l6))]
++#[function_entry_hook(dsp_initialize)]
++unsafe fn initialize_dsp_rate(hz: u32) {
++    hook_continue(select_rate(hz))
++}
++
++/// L6max Extended: where the recorder starts for a MIDI song position, in frames
++/// of the file (from 1). The stock code counts 48000 a second.
++#[cfg(not(sd_l6))]
++#[function_entry_hook(midi_song_position_frames)]
++unsafe fn native_song_position() -> u32 {
++    let action = hook_continue();
++    let (EntryHookAction::Continue(frame) | EntryHookAction::Done(frame)) = action;
++    if !uses_native_44k1() || frame == 0 {
++        return action;
++    }
++    let frame = frame - 1;
++    hook_done(frame / 160 * 147 + frame % 160 * 147 / 160 + 1)
++}
++
+ #[cfg_attr(
+     sd_l6,
+     function_offset_hook(
+diff --git a/patches/rate-44k1hz/src/selectable.rs b/patches/rate-44k1hz/src/selectable.rs
+index 9d9ad788..1b09df0c 100644
+--- a/patches/rate-44k1hz/src/selectable.rs
++++ b/patches/rate-44k1hz/src/selectable.rs
+@@ -88,11 +88,16 @@ menu_items! {
+     TEXT => "Restart to apply?" => info;
+     TEXT => "Yes" => info;
+     TEXT => "No" => info;
+-    SYSTEM => "Sample Rate" => submenu, requires 0x30;
++    SYSTEM => "Sample Rate" => submenu(open_rates), requires 0x30;
+     SUBMENU => "44.1kHz" => action(select_44k1), requires 0x30;
+     SUBMENU => "48kHz" => action(select_48k), requires 0x30;
+ }
+ 
++/// L6max Extended: the list opens with the mark on the rate in force.
++unsafe extern "C" fn open_rates() -> u32 {
++    unsafe { menu_open_marked(u32::from(!uses_native_44k1())) }
++}
++
+ unsafe extern "C" fn ignore_input(_: u32, _: u32, _: u32) -> u32 {
+     0
+ }
 diff --git a/tests/emulator/fixtures/cards/pad-insieme.toml b/tests/emulator/fixtures/cards/pad-insieme.toml
 new file mode 100644
 index 00000000..5d9689d9

@@ -11,16 +11,17 @@ use super::math::exp2;
 
 pub const VOICES: usize = 4;
 pub const FRAMES: usize = 64;
-const RATE: f32 = 48_000.0;
 /// Where the voices stand with WIDTH all open: 1 = left.
 const PLACE: [f32; VOICES] = [0.9, -0.9, 0.35, -0.35];
-/// One delay line, 16-bit samples (1.36 s).
+/// One delay line, 16-bit samples (1.36 s at 48 kHz).
 pub const LINE: usize = 65_536;
 /// Loudest sample out, full scale 1.
 pub const CEILING: f32 = 0.3;
 
 #[derive(Clone, Copy)]
 pub struct Parameters {
+    /// Samples a second.
+    pub rate: f32,
     /// MIDI note, with cents.
     pub note: [f32; VOICES],
     /// Where each voice's envelope goes: 0 = let go.
@@ -79,11 +80,11 @@ pub struct Engine {
     write: u32,
 }
 
-/// How much of the way a one-pole goes in a block with time `t` seconds.
+/// How much of the way a one-pole with time `t` goes in a block, both in
+/// seconds.
 #[inline(always)]
-fn share(t: f32) -> f32 {
-    const BLOCK: f32 = FRAMES as f32 / RATE;
-    BLOCK / (t.max(0.0) + BLOCK)
+fn share(t: f32, block: f32) -> f32 {
+    block / (t.max(0.0) + block)
 }
 
 #[inline(always)]
@@ -124,9 +125,10 @@ impl Engine {
         right: &mut [f32; FRAMES],
     ) {
         const STEP: f32 = 1.0 / FRAMES as f32;
+        let block = FRAMES as f32 / p.rate;
         // The double LFO, once a block.
-        self.lfo[0] = wrap(self.lfo[0] + p.lfo_hz * (FRAMES as f32 / RATE));
-        self.lfo[1] = wrap(self.lfo[1] + p.lfo_hz * (0.37 * FRAMES as f32 / RATE));
+        self.lfo[0] = wrap(self.lfo[0] + p.lfo_hz * block);
+        self.lfo[1] = wrap(self.lfo[1] + p.lfo_hz * (0.37 * FRAMES as f32 / p.rate));
         let lfo = 0.5 * (triangle(self.lfo[0]) + triangle(self.lfo[1]));
         self.swing += (lfo - self.swing) * 0.1;
 
@@ -136,19 +138,19 @@ impl Engine {
         for n in 0..VOICES {
             let v = &mut self.voices[n];
             let target = p.level[n];
-            let k = share(if target > v.env { p.attack_s } else { p.release_s });
+            let k = share(if target > v.env { p.attack_s } else { p.release_s }, block);
             let mut next = v.env + (target - v.env) * k;
             if target == 0.0 && next < 4.0e-5 {
                 next = 0.0;
             }
             env_step[n] = (next - v.env) * STEP;
             on[n] = v.env > 0.0 || next > 0.0;
-            v.drift = wrap(v.drift + (0.05 + 0.017 * n as f32) * (FRAMES as f32 / RATE));
+            v.drift = wrap(v.drift + (0.05 + 0.017 * n as f32) * block);
             // Asleep or new: straight to the note.
-            let glide = if v.note == 0.0 || !on[n] { 1.0 } else { share(p.glide_s) };
+            let glide = if v.note == 0.0 || !on[n] { 1.0 } else { share(p.glide_s, block) };
             v.note += (p.note[n] - v.note) * glide;
             let wander = p.drift * triangle(v.drift) + 0.03 * lfo;
-            inc[n] = (440.0 / RATE) * exp2((v.note + wander - 69.0) * (1.0 / 12.0));
+            inc[n] = (440.0 / p.rate) * exp2((v.note + wander - 69.0) * (1.0 / 12.0));
         }
         let gain = 0.8 + p.shape * 3.0;
         let bend = p.shape;
@@ -156,7 +158,7 @@ impl Engine {
 
         // The filter, one pair of coefficients a block.
         self.cutoff += (p.cutoff + p.sweep * lfo - self.cutoff) * if self.cutoff == 0.0 { 1.0 } else { 0.15 };
-        let x = (32.7 * core::f32::consts::PI / RATE) * exp2(self.cutoff.max(0.3).min(9.2));
+        let x = (32.7 * core::f32::consts::PI / p.rate) * exp2(self.cutoff.max(0.3).min(9.2));
         let x = x.min(1.2);
         // tan(x), good to 1.2.
         let g = x * (15.0 - x * x) / (15.0 - 6.0 * x * x);
@@ -173,7 +175,7 @@ impl Engine {
         for c in 0..2 {
             let ratio = if c == 0 { 1.0 } else { 0.731 };
             let sway = if c == 0 { self.swing } else { -self.swing };
-            let target = (p.delay_s * ratio * RATE * (1.0 + 0.012 * sway)).max(96.0).min(LINE as f32 - 200.0);
+            let target = (p.delay_s * ratio * p.rate * (1.0 + 0.012 * sway)).max(96.0).min(LINE as f32 - 200.0);
             if self.time[c] == 0.0 {
                 self.time[c] = target;
             }

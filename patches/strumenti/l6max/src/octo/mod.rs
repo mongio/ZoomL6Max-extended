@@ -10,6 +10,7 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::presets::{self, Bank, COUNT, State};
 use super::text::{self, Text, dialog};
+use super::wire::Block;
 use super::{INSTRUMENT, UPPER, guard, math, megahertz, quiet};
 use crate::rust::prelude::*;
 
@@ -100,6 +101,19 @@ fn set_value(index: usize, to: u32) {
     }
 }
 
+/// For the editor: the sound in its stored order, then the notes.
+pub fn set(index: usize, to: u32) {
+    match index.checked_sub(SOUNDS) {
+        Some(n) => set_note(n, to),
+        None => set_value(index, to),
+    }
+}
+
+pub fn report(out: &mut Block) {
+    (0..SOUNDS).for_each(|i| out.byte(value(i)));
+    (0..VOICES).for_each(|n| out.half(note(n)));
+}
+
 fn note(n: usize) -> u32 {
     NOTES.get(n).map_or(NOTE_LOW, |v| v.load(Relaxed))
 }
@@ -124,6 +138,7 @@ fn parameters(level: u32) -> Parameters {
         x * x * x * top
     };
     let mut p = Parameters {
+        rate: super::hertz() as f32,
         note: [0.0; VOICES],
         level: [0.0; VOICES],
         modulation: [percent(MOD_12), percent(MOD_34)],
@@ -320,8 +335,6 @@ pub fn show_page(page: usize) {
 const WORDS: usize = 10;
 #[unsafe(link_section = ".data.octo")]
 static TABLE: [AtomicU32; COUNT * WORDS] = [const { AtomicU32::new(0) }; COUNT * WORDS];
-static FILE: [u16; 14] = presets::path(b"A:\\OCTO.BIN");
-static COPY: [u16; 14] = presets::path(b"A:\\OCTO.BAK");
 
 #[unsafe(link_section = ".data.octo")]
 pub static BANK: Bank = Bank {
@@ -329,10 +342,10 @@ pub static BANK: Bank = Bank {
     words: WORDS,
     name_words: 2,
     magic: u32::from_le_bytes(*b"OCTO"),
-    file: &FILE,
-    copy: &COPY,
+    stem: b"OCTO",
     take: |words| pack(words, value, note),
     give,
+    busy: || false,
     settings: || [u32::from(keys::hold()), keys::channel(), 0, 0],
     set: |[hold, channel, ..]| {
         keys::set_hold(hold != 0);

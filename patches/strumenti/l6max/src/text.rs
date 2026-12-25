@@ -2,13 +2,18 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
+use super::{GRANA_PAGES, edit, grana};
 use crate::rust::prelude::*;
 
 /// efx-loader answers `mixer_apply_channel_parameter` on this channel.
 pub const DIALOG_MAGIC: u32 = 0x4c46_4f31;
 
-/// Up to 23 characters each; about 12 fit the value line.
+/// Up to 23 characters each; about 12 fit the value line. On GRANA's pages
+/// they go into its picture, which nothing covers.
 pub fn dialog(title: &[u8], value: &[u8]) {
+    if edit::active().is_some_and(|page| page >= GRANA_PAGES) {
+        return grana::say(title, value);
+    }
     unsafe {
         mixer_apply_channel_parameter(
             DIALOG_MAGIC,

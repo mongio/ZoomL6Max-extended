@@ -1,0 +1,283 @@
+//! The web editor: OCTO, GRANA, their presets and the mixer's own values over
+//! the Editor port, in messages of ours (`wire.rs`). The stock code looks at them,
+//! does not know the number and lets them be.
+//!
+//! A value moves at once. The rest waits for the instruments' task, which also
+//! sends what has changed, as long as the editor goes on asking: a mixer
+//! without an editor never says a word.
+//!
+//! Author: Mario (mongio), GPL-3.0-or-later.
+
+use super::presets::{BANKS, COUNT};
+use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
+use super::{GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, switch};
+use crate::firmware::rec_mode;
+use crate::rust::prelude::*;
+use core::sync::atomic::Ordering::*;
+
+/// Another number, another way to talk.
+const VERSION: u32 = 1;
+
+// The commands; the answer has the same number.
+const HELLO: u8 = 0x00;
+/// Which one [, 1 = all of it now]: its values, now and when they change.
+const FOLLOW: u8 = 0x01;
+/// Which one, value, 14 bits.
+const SET: u8 = 0x02;
+/// Which one, preset.
+const LOAD_PRESET: u8 = 0x03;
+const SAVE_PRESET: u8 = 0x04;
+/// Which one, twelve letters.
+const RENAME: u8 = 0x05;
+const EMPTY_PRESET: u8 = 0x06;
+/// Which one, bank.
+const BANK: u8 = 0x07;
+/// Which one, first preset, how many (eight at most).
+const READ: u8 = 0x08;
+/// Which one, bank, preset, its words packed.
+const WRITE: u8 = 0x09;
+/// Which one, what, 14 bits.
+const ORDER: u8 = 0x0a;
+/// First file, 14 bits: eight of the samples' list.
+const FILES: u8 = 0x0b;
+/// Layer, its two words packed.
+const SOURCE: u8 = 0x0c;
+/// Which one: the bank goes on the card now.
+const KEEP: u8 = 0x0d;
+/// Only from here: how the processor is.
+const METER: u8 = 0x0f;
+
+/// The third one that can be followed: the mixer.
+const MIXER: u32 = 3;
+const AT_ONCE: usize = 8;
+
+#[unsafe(link_section = ".data.octo")]
+static QUEUE: Queue = Queue::NEW;
+
+/// What was sent last of each. The task's.
+#[unsafe(link_section = ".data.octo")]
+static mut SENT: [Block; 3] = [Block::NEW; 3];
+
+/// A SysEx of the Editor port, whole: its length, then its bytes from F0 to F7.
+#[function_call_pre_hook(editor_message, at = 0x8003_e688)]
+pub unsafe fn octo_editor(message: *const u8) {
+    let length = unsafe { (message as *const u32).read() } as usize;
+    if !(7..=LONGEST).contains(&length) {
+        return;
+    }
+    let bytes = unsafe { core::slice::from_raw_parts(message.add(4), length) };
+    let (Some(0x52), Some(&OURS), Some(body)) = (bytes.get(1), bytes.get(4), bytes.get(5..length - 1)) else { return };
+    ensure_task();
+    match *body {
+        [SET, which, index, low, high] => {
+            let (index, value) = (usize::from(index), u32::from(low) | u32::from(high) << 7);
+            match u32::from(which) {
+                OCTO => octo::set(index, value),
+                GRANA => grana::set_value(index, value),
+                _ => return,
+            }
+            edit::stale();
+        }
+        _ => {
+            QUEUE.push(body);
+        }
+    }
+}
+
+fn send(mut out: Out) {
+    let bytes = out.end();
+    // The Editor port is cable 2.
+    unsafe { usb_midi_queue_send(bytes.as_ptr(), bytes.len() as u32, 2) };
+}
+
+/// The task's part.
+pub struct Link {
+    /// When the editor asked for each last, and whether it wants all of it.
+    asked_at: [Option<u32>; 3],
+    whole: [bool; 3],
+    sent_at: [u32; 3],
+    metered_at: u32,
+}
+
+impl Link {
+    pub const NEW: Self = Self { asked_at: [None; 3], whole: [false; 3], sent_at: [0; 3], metered_at: 0 };
+
+    /// Every 20 ms.
+    pub unsafe fn step(&mut self) {
+        let mut buffer = [0; 256];
+        for _ in 0..4 {
+            let Some(message) = QUEUE.pop(&mut buffer) else { break };
+            unsafe { self.answer(message) };
+        }
+        let mut playing = false;
+        for n in 0..3 {
+            let Some(at) = self.asked_at[n] else { continue };
+            if now().wrapping_sub(at) > 4000 {
+                self.asked_at[n] = None;
+                continue;
+            }
+            playing |= n < 2;
+            unsafe { self.tell(n) };
+        }
+        if playing && now().wrapping_sub(self.metered_at) >= 500 {
+            self.metered_at = now();
+            send(
+                Out::new(METER)
+                    .plain(INSTRUMENT.load(Relaxed))
+                    .plain(LEVEL.load(Relaxed))
+                    .wide(OWN_LOAD.load(Relaxed) / 16)
+                    .wide(LOAD.load(Relaxed))
+                    .wide(LOAD_MAX.load(Relaxed))
+                    .wide(megahertz()),
+            );
+        }
+    }
+
+    /// Send what is followed, if it changed.
+    unsafe fn tell(&mut self, n: usize) {
+        if now().wrapping_sub(self.sent_at[n]) < 40 {
+            return;
+        }
+        let which = n as u32 + 1;
+        let mut block = Block::NEW;
+        if which == MIXER {
+            unsafe { mixer_values(&mut block) };
+        } else {
+            let bank = if which == GRANA { &grana::BANK } else { &octo::BANK };
+            block.byte(INSTRUMENT.load(Relaxed));
+            let card = u32::from(unsafe { fs_ready() } != 0);
+            let recording = u32::from(unsafe { rec_mode.read() } != 0);
+            block.byte(card | recording << 1 | bank.pending() << 2);
+            bank.report(&mut block);
+            if which == GRANA { grana::report(&mut block) } else { octo::report(&mut block) }
+        }
+        let sent = unsafe { &mut (*core::ptr::addr_of_mut!(SENT))[n] };
+        if !self.whole[n] && *sent == block {
+            return;
+        }
+        self.whole[n] = false;
+        self.sent_at[n] = now();
+        send(Out::new(FOLLOW).plain(which).packed(block.get().iter().copied()));
+        *sent = block;
+    }
+
+    unsafe fn answer(&mut self, message: &[u8]) {
+        let Some((&command, rest)) = message.split_first() else { return };
+        let number = |n: usize| rest.get(n).map_or(0, |b| u32::from(*b));
+        let which = number(0);
+        let bank = match which {
+            OCTO => Some(&octo::BANK),
+            GRANA => Some(&grana::BANK),
+            _ => None,
+        };
+        match (command, bank) {
+            (HELLO, _) => send(
+                Out::new(HELLO)
+                    .plain(VERSION)
+                    .plain(u32::from(hertz() == 44_100))
+                    .plain(INSTRUMENT.load(Relaxed))
+                    .plain(BANKS as u32)
+                    .plain(COUNT as u32),
+            ),
+            (FOLLOW, _) => {
+                let n = which.wrapping_sub(1) as usize;
+                if n < 3 {
+                    self.whole[n] |= self.asked_at[n].is_none() || number(1) != 0;
+                    self.asked_at[n] = Some(now());
+                }
+            }
+            (LOAD_PRESET, Some(bank)) => bank.ask(number(1)),
+            (SAVE_PRESET, Some(bank)) => bank.save_in(number(1) as usize),
+            (RENAME, Some(bank)) => bank.rename(rest.get(1..).unwrap_or(&[])),
+            (EMPTY_PRESET, Some(bank)) => bank.empty(number(1) as usize),
+            (BANK, Some(bank)) => bank.go(number(1)),
+            (READ, Some(bank)) => {
+                let from = number(1) as usize;
+                for n in (from..COUNT).take((number(2) as usize).min(AT_ONCE)) {
+                    let words = bank.preset(n);
+                    let bytes = words.iter().take(bank.words).flat_map(|w| w.to_le_bytes());
+                    send(Out::new(READ).plain(which).plain(bank.here()).plain(n as u32).packed(bytes));
+                }
+            }
+            (WRITE, Some(bank)) => {
+                let taken = bank.accept(number(1), number(2) as usize, unpacked(rest.get(3..).unwrap_or(&[])));
+                send(Out::new(WRITE).plain(which).plain(number(1)).plain(number(2)).plain(u32::from(taken)));
+            }
+            (KEEP, Some(bank)) => bank.keep(),
+            (ORDER, Some(bank)) => {
+                let (what, value) = (number(1), number(2) | number(3) << 7);
+                match (which, what) {
+                    (_, 0) => switch(which, value != 0),
+                    (OCTO, 1) => octo::keys::set_hold(value != 0),
+                    (OCTO, 2) => octo::keys::set_channel(value.min(octo::keys::ALL)),
+                    (GRANA, 1) => grana::keys::set_hold(value != 0),
+                    (GRANA, 2) => grana::keys::set_channel(value.min(grana::keys::ALL)),
+                    (GRANA, _) => grana::order(what, value),
+                    _ => {}
+                }
+                if (1..=5).contains(&what) {
+                    bank.mark();
+                }
+                edit::stale();
+            }
+            (FILES, _) => {
+                let (from, count) = ((number(0) | number(1) << 7) as usize, grana::files::count());
+                if from >= count {
+                    send(Out::new(FILES).wide(from as u32).wide(count as u32));
+                }
+                for n in (from..count).take(AT_ONCE) {
+                    let out = Out::new(FILES).wide(n as u32).wide(count as u32);
+                    send(match grana::files::File::at(n) {
+                        Some(file) => {
+                            let name = file.letters().take(48).flat_map(u16::to_le_bytes);
+                            out.plain(file.folder()).packed(file.hash().to_le_bytes().into_iter().chain(name))
+                        }
+                        None => out,
+                    });
+                }
+            }
+            (SOURCE, _) => {
+                let mut words = [0u32; 2];
+                for (n, byte) in unpacked(rest.get(1..).unwrap_or(&[])).take(8).enumerate() {
+                    words[n / 4 % 2] |= u32::from(byte) << (8 * (n % 4));
+                }
+                grana::give_source(which as usize, words);
+                edit::stale();
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The mixer's 94 values in the order of its Control Change map, 0-127 each, and
+/// the scene (over 3: none).
+unsafe fn mixer_values(block: &mut Block) {
+    unsafe {
+        for what in 0..11 {
+            for channel in 0..8 {
+                let audio = mixer_channel_index(channel);
+                let value = match what {
+                    _ if audio > 11 => 0xff,
+                    0 => mixer_get_eq_gain(audio, 0),
+                    1 => mixer_get_eq_frequency(audio, 1),
+                    2 => mixer_get_eq_gain(audio, 1),
+                    3 => mixer_get_eq_gain(audio, 2),
+                    4 => mixer_get_submix(audio),
+                    5 => mixer_get_aux(audio, 0),
+                    6 => mixer_get_aux(audio, 1),
+                    7 => mixer_get_efx(audio, 0),
+                    8 => mixer_get_pan(audio),
+                    9 => mixer_get_level(audio),
+                    _ => mixer_get_mute(audio),
+                };
+                block.byte(value.min(0xff));
+            }
+        }
+        for slot in [4, 6, 8, 10] {
+            block.byte(mixer_get_channel_flag(slot).min(0xff));
+        }
+        block.byte(mixer_get_efx_type(0).min(0xff));
+        block.byte(mixer_get_compressor().min(0xff));
+        block.byte(mixer_current_scene().min(0xff));
+    }
+}

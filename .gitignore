@@ -1,6 +1,7 @@
-# Mai firmware Zoom o file costruiti nel repository.
+# Mai firmware Zoom o file costruiti nel repository. I banchi di suoni sono nostri.
 *.bin
 *.BIN
+!banchi/*.BIN
 *.zip
 out/
 .toolkit/

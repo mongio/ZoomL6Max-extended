@@ -84,7 +84,7 @@ impl File {
         (attribute >> 8 & 0xff).min(COMMON)
     }
 
-    fn letters(self) -> impl Iterator<Item = u16> {
+    pub fn letters(self) -> impl Iterator<Item = u16> {
         let name = unsafe { list().add(NODE_NAME + NODE * self.0) } as *const u16;
         (0..NAME_MAX).map(move |i| unsafe { name.add(i).read_volatile() }).take_while(|&c| c != 0)
     }
