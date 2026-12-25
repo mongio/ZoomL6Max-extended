@@ -24,6 +24,13 @@ Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il f
   pausa, pezzi da 8 KB, uno strato alla volta, muto finché non ha finito. Proposta: pausa più corta mentre carica, pezzi più
   grandi, prima lo strato scelto, avanzamento sul display, SEZIONE che rilegge solo la parte nuova. Prudenti in registrazione.
 
+- **SCIA troppo pesante anche da sola** (Mario, 25/12, prova 1.30, pagina Processore, strumenti spenti): 85 %, massimo 90 %; con
+  gli altri effetti il massimo è circa 55 %. Tornando su SCIA, o già all'apertura, il mixer si blocca. La protezione spegne solo
+  OCTO e GRANA, quindi qui non può fare nulla. Causa probabile: le 12 linee del riverbero scrivono tutte nello stesso
+  gruppo della cache (4 posti). `scripts/cache-scia.c`: 19,8 passaggi di memoria per campione, 6,4 sfalsando i punti di
+  scrittura, con lo stesso suono. CORALE ha linee fatte allo stesso modo. Da misurare sul mixer.
+- Pagina Processore: ridisegnarla meno, è un carico in più proprio mentre si misura.
+
 ## Editor
 - In prova con il firmware 1.30: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
 - Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
