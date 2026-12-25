@@ -150,7 +150,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; da 1.28 a 1.30 prove di GRANA).
+La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; da 1.28 a 1.31 prove di GRANA).
 
 ## Costruire il firmware
 
@@ -181,6 +181,7 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
   effetto più leggero.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
+- SCIA e CORALE alleggeriti nella 1.31 (SCIA da sola portava il mixer all'85 % e lo bloccava): da misurare sul mixer.
 - CORALE e CORO DELAY: CPU non misurata sul mixer. Sul computer CORALE costa un po' meno di
   SCIA e CORO DELAY circa un quarto; ORBITAL + SCIA, che costava il doppio, bloccava il mixer.
 - Il caso `extended-looper` dell'emulatore (Looper con pad per scena) a volte fallisce sui

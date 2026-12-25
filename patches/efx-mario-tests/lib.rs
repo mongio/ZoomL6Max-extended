@@ -490,3 +490,53 @@ mod corodelay_tests {
         }
     }
 }
+
+/// Whole blocks give the same sound as one sample at a time, bit for bit, with
+/// the knobs still and moving.
+#[cfg(test)]
+mod block_tests {
+    use super::*;
+    macro_rules! same {
+        ($effect:ty, $parameters:expr) => {
+            for rate in [48_000.0, 44_100.0] {
+                let mut seed = 0x9e37_79b9;
+                let mut q = [0.5f32; 8];
+                let (mut a, mut b) = (zeroed::<$effect>(), zeroed::<$effect>());
+                a.init($parameters(&q), rate);
+                b.init($parameters(&q), rate);
+                for block in 0..4_000 {
+                    if block % 97 == 96 {
+                        q[(block / 97) % 8] = noise(&mut seed) * 0.5 + 0.5;
+                        a.set_parameters($parameters(&q));
+                        b.set_parameters($parameters(&q));
+                    }
+                    let (mut l, mut r) = ([0.0f32; 64], [0.0f32; 64]);
+                    if block % 1000 < 700 {
+                        l.iter_mut().chain(&mut r).for_each(|x| *x = 0.6 * noise(&mut seed));
+                    }
+                    let one: Vec<_> = l.iter().zip(&r).map(|(l, r)| b.process_sample(*l, *r)).collect();
+                    a.process_block(&mut l, &mut r);
+                    for (i, one) in one.iter().enumerate() {
+                        assert_eq!((l[i].to_bits(), r[i].to_bits()), (one.0.to_bits(), one.1.to_bits()), "block {block}");
+                    }
+                }
+            }
+        };
+    }
+
+    #[test]
+    fn scia() {
+        same!(scia::Scia, |q: &[f32; 8]| scia::Parameters {
+            time_ms: 20.0 + 1980.0 * q[0], feedback: q[1], tone: q[2], decay: q[3],
+            damping: q[4], size: 0.5 + q[5], modulation: q[6], mix: q[7],
+        });
+    }
+
+    #[test]
+    fn corale() {
+        same!(corale::Corale, |q: &[f32; 8]| corale::Parameters {
+            chorus: q[0], rate_hz: 0.1 + 2.9 * q[1], decay: q[2], damping: q[3],
+            size: 0.5 + q[4], predelay_ms: 250.0 * q[5], low_cut: q[6], modulation: q[7],
+        });
+    }
+}

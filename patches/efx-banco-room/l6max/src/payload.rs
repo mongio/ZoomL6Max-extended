@@ -83,7 +83,7 @@ static STANZA_SCENE_WANTED: AtomicU32 = AtomicU32::new(0);
 #[unsafe(no_mangle)]
 static STANZA_SCENE_SAVES: AtomicU32 = AtomicU32::new(0);
 
-pub static VARIANTS: Variants = Variants { prepare, stock, controls, name };
+pub static VARIANTS: Variants = Variants { prepare, stock, controls, name, block };
 
 unsafe fn prepare() {
     if STANZA_LOADED.load(Ordering::Acquire) == 1 {
@@ -119,6 +119,17 @@ fn name() -> &'static [u8] {
         CORALE => b"CORALE",
         STOCK => b"ROOM",
         _ => b"TIMELAG",
+    }
+}
+
+fn block() -> Option<crate::efx_loader::variants::Block> {
+    (STANZA_RUNNING.load(Ordering::Relaxed) == CORALE).then_some(corale_block)
+}
+
+unsafe fn corale_block(state: *mut u8, left: *mut f32, right: *mut f32, len: usize) {
+    unsafe {
+        let (left, right) = (core::slice::from_raw_parts_mut(left, len), core::slice::from_raw_parts_mut(right, len));
+        (*state.cast::<corale::Corale>()).process_block(left, right);
     }
 }
 

@@ -371,12 +371,14 @@ unsafe extern "C" fn task(_: *mut u8) {
         unsafe { link.step() };
         edit::refresh();
         let page = edit::active().and_then(|page| page.checked_sub(GRANA_PAGES));
+        // Out, the meter's page has nothing to draw: it is there to measure.
+        let page = page.filter(|&page| page != grana::SETUP || grana::on());
         unsafe { viewer.step(page, grana::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).grana)) };
         let free = (now().wrapping_sub(QUIET_UNTIL.load(Relaxed)) as i32) >= 0;
         if grana::on() && edit::recorder() && free && grana::follow_take() {
             continue;
         }
-        if edit::active().is_some_and(is_setup) && now().wrapping_sub(shown_at) >= 600 && free {
+        if edit::active().is_some_and(is_setup) && now().wrapping_sub(shown_at) >= 1000 && free {
             shown_at = now();
             show_meter();
         }

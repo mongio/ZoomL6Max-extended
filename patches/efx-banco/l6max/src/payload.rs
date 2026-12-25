@@ -99,7 +99,7 @@ static BANCO_SCENE_WANTED: AtomicU32 = AtomicU32::new(0);
 #[unsafe(no_mangle)]
 static BANCO_SCENE_SAVES: AtomicU32 = AtomicU32::new(0);
 
-pub static VARIANTS: Variants = Variants { prepare, stock, controls, name };
+pub static VARIANTS: Variants = Variants { prepare, stock, controls, name, block };
 
 unsafe fn prepare() {
     if BANCO_LOADED.load(Ordering::Acquire) == 1 {
@@ -137,6 +137,18 @@ fn name() -> &'static [u8] {
         CORODELAY => b"CORO DELAY",
         STOCK => b"SPRING",
         _ => b"SCIA",
+    }
+}
+
+fn block() -> Option<crate::efx_loader::variants::Block> {
+    let scia = BANCO_RUNNING.load(Ordering::Relaxed) == SCIA && !crate::efx_loader::instrument_on();
+    scia.then_some(scia_block)
+}
+
+unsafe fn scia_block(state: *mut u8, left: *mut f32, right: *mut f32, len: usize) {
+    unsafe {
+        let (left, right) = (core::slice::from_raw_parts_mut(left, len), core::slice::from_raw_parts_mut(right, len));
+        (*state.cast::<scia::Scia>()).process_block(left, right);
     }
 }
 

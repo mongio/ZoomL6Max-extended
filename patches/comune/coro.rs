@@ -12,6 +12,18 @@ use super::math::clamp;
 pub const MIN_RATE_HZ: f32 = 0.1;
 pub const MAX_RATE_HZ: f32 = 3.0;
 
+/// Samples worked on at once: the LFOs' step, and shorter than every length of
+/// the reverb, so that each part of it can go over the whole chunk.
+pub const CHUNK: usize = 16;
+pub type Chunk = [f32; CHUNK];
+
+/// A length a line is read at, taken apart once and used until it changes.
+#[derive(Clone, Copy)]
+pub struct At {
+    whole: usize,
+    frac: f32,
+}
+
 /// A delay line whose length is a power of two.
 #[repr(C)]
 pub struct Line<const N: usize> {
@@ -40,6 +52,19 @@ impl<const N: usize> Line<N> {
         let b = self.tap(whole + 1);
         a + (b - a) * frac
     }
+    /// `read_at` for this length.
+    #[inline(always)]
+    pub fn at(d: f32) -> At {
+        let d = clamp(d, 1.0, (N - 2) as f32);
+        let whole = d as usize;
+        At { whole, frac: d - whole as f32 }
+    }
+    #[inline(always)]
+    pub fn read_at(&self, at: At) -> f32 {
+        let a = self.tap(at.whole);
+        let b = self.tap(at.whole + 1);
+        a + (b - a) * at.frac
+    }
     /// The same allpass at a whole number of samples (cheaper).
     #[inline(always)]
     pub fn diffuse(&mut self, x: f32, d: usize, g: f32) -> f32 {
@@ -47,6 +72,76 @@ impl<const N: usize> Line<N> {
         let v = x - g * delayed;
         self.write(v);
         delayed + g * v
+    }
+    #[inline(always)]
+    pub fn allpass_at(&mut self, x: f32, at: At, g: f32) -> f32 {
+        let delayed = self.read_at(at);
+        let v = x - g * delayed;
+        self.write(v);
+        delayed + g * v
+    }
+    /// `CHUNK` samples in a row, read at this length (`CHUNK` at least).
+    /// `after` 1 = each one after its own sample was written: write the chunk
+    /// first, then the length is counted from there.
+    #[inline(always)]
+    pub fn read_chunk(&self, at: At, after: usize, out: &mut Chunk) {
+        let mut from = self.w.wrapping_add(after).wrapping_sub(CHUNK * after).wrapping_sub(at.whole);
+        let mut b = self.buf[from.wrapping_sub(1) & Self::MASK];
+        for out in out {
+            let a = self.buf[from & Self::MASK];
+            *out = a + (b - a) * at.frac;
+            b = a;
+            from = from.wrapping_add(1);
+        }
+    }
+    #[inline(always)]
+    pub fn write_chunk(&mut self, x: &Chunk) {
+        let mut w = self.w;
+        for x in x {
+            self.buf[w & Self::MASK] = *x;
+            w += 1;
+        }
+        self.w = w & Self::MASK;
+    }
+    /// The allpass over a chunk in place.
+    #[inline(always)]
+    pub fn allpass_chunk(&mut self, x: &mut Chunk, at: At, g: f32) {
+        let mut from = self.w.wrapping_sub(at.whole);
+        let mut w = self.w;
+        let mut b = self.buf[from.wrapping_sub(1) & Self::MASK];
+        for x in x {
+            let a = self.buf[from & Self::MASK];
+            let delayed = a + (b - a) * at.frac;
+            b = a;
+            let v = *x - g * delayed;
+            self.buf[w & Self::MASK] = v;
+            *x = delayed + g * v;
+            from = from.wrapping_add(1);
+            w += 1;
+        }
+        self.w = w & Self::MASK;
+    }
+    /// `diffuse` over a chunk in place.
+    #[inline(always)]
+    pub fn diffuse_chunk(&mut self, x: &mut Chunk, d: usize, g: f32) {
+        let mut w = self.w;
+        for x in x {
+            let delayed = self.buf[w.wrapping_sub(d) & Self::MASK];
+            let v = *x - g * delayed;
+            self.buf[w & Self::MASK] = v;
+            *x = delayed + g * v;
+            w += 1;
+        }
+        self.w = w & Self::MASK;
+    }
+    /// Add the tap `d` of the chunk just written, times `sign`.
+    #[inline(always)]
+    pub fn add_tap(&self, d: usize, sign: f32, out: &mut Chunk) {
+        let mut from = self.w.wrapping_add(1).wrapping_sub(CHUNK).wrapping_sub(d);
+        for out in out {
+            *out += sign * self.buf[from & Self::MASK];
+            from = from.wrapping_add(1);
+        }
     }
     /// Allpass around this line with delay `d` and coefficient `g`.
     #[inline(always)]

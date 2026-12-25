@@ -456,6 +456,13 @@ index ddfc5fa3..290bc68d 100644
  }
  
  // Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+diff --git a/patches/api/linker/opt-level b/patches/api/linker/opt-level
+new file mode 100644
+index 00000000..b4785957
+--- /dev/null
++++ b/patches/api/linker/opt-level
+@@ -0,0 +1 @@
++s
 diff --git a/patches/api/rust/mod.rs b/patches/api/rust/mod.rs
 index 63df9391..8eb490d1 100644
 --- a/patches/api/rust/mod.rs
@@ -635,7 +642,7 @@ index f40eaaf0..f08eadad 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..9aee28ba 100644
+index fd9cf285..cd51cf68 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -1254,7 +1261,7 @@ index fd9cf285..9aee28ba 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +943,13 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +943,47 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -1266,10 +1273,44 @@ index fd9cf285..9aee28ba 100644
 +    } else {
 +        process_control_event(slot);
 +    }
++    if let Some(block) = variants::block(slot) {
++        unsafe {
++            for frame in 0..BLOCK_SIZE {
++                control_target.write_volatile(control_source.add(frame).read_volatile());
++            }
++            let (left, right) = (buffer, buffer.add(BLOCK_SIZE));
++            let mut sent = 0;
++            for frame in 0..2 * BLOCK_SIZE {
++                let sample = buffer.add(frame);
++                let input = math::audio_input(sample.read());
++                sent += u32::from(input != 0.0);
++                sample.write(input);
++            }
++            DUAL_EFFECT_INPUT_NONZERO.fetch_add(sent, Ordering::Relaxed);
++            DUAL_EFFECT_SEND_NONZERO.fetch_add(sent, Ordering::Relaxed);
++            block(EFFECT_STATE as *mut u8, left, right, BLOCK_SIZE);
++            let (mut nonzero, mut invalid) = (0, 0);
++            for frame in 0..BLOCK_SIZE {
++                let (l, r) = (left.add(frame).read(), right.add(frame).read());
++                if l.is_finite() && r.is_finite() {
++                    nonzero += u32::from(l != 0.0 || r != 0.0);
++                } else {
++                    invalid += 1;
++                    left.add(frame).write(0.0);
++                    right.add(frame).write(0.0);
++                }
++            }
++            DUAL_EFFECT_OUTPUT_NONZERO.fetch_add(nonzero, Ordering::Relaxed);
++            DUAL_EFFECT_OUTPUT_INVALID.fetch_add(invalid, Ordering::Relaxed);
++            let own = if slot == 1 { &DUAL_EFFECT_ROOM_OUTPUT_NONZERO } else { &DUAL_EFFECT_SPRING_OUTPUT_NONZERO };
++            own.fetch_add(nonzero, Ordering::Relaxed);
++        }
++        return true;
++    }
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +1018,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1052,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -1299,10 +1340,10 @@ index fd9cf285..9aee28ba 100644
 +}
 diff --git a/patches/efx-loader/l6max/src/variants.rs b/patches/efx-loader/l6max/src/variants.rs
 new file mode 100644
-index 00000000..df0b02b6
+index 00000000..b629c6bd
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/variants.rs
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,66 @@
 +//! L6max Extended: slots that hold several effects (variants), chosen at run
 +//! time. One of them may be the slot's own stock effect.
 +//!
@@ -1322,7 +1363,13 @@ index 00000000..df0b02b6
 +    pub controls: fn() -> Option<&'static Effect>,
 +    /// Short name of the selected variant, for the display (0.9).
 +    pub name: fn() -> &'static [u8],
++    /// The running variant works on a whole block in place, `len` samples a
++    /// side (state, left, right, len): much cheaper than one at a time.
++    /// Audio-safe. `None` = `process_sample` (1.31).
++    pub block: fn() -> Option<Block>,
 +}
++
++pub type Block = unsafe fn(*mut u8, *mut f32, *mut f32, usize);
 +
 +fn get(slot: u32) -> Option<&'static Variants> {
 +    crate::effect_replacement_config::variants(slot)
@@ -1334,6 +1381,10 @@ index 00000000..df0b02b6
 +
 +pub fn controls(slot: u32) -> Option<&'static Effect> {
 +    get(slot).and_then(|variants| (variants.controls)())
++}
++
++pub fn block(slot: u32) -> Option<Block> {
++    get(slot).and_then(|variants| (variants.block)())
 +}
 +
 +pub fn prepare_all() {
