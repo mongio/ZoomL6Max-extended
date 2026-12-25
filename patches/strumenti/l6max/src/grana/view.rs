@@ -118,7 +118,8 @@ pub enum Band<'a> {
 const BAND: i32 = 16;
 
 /// `shapes` as `column` makes them.
-pub fn draw(dots: &mut Dots, picture: &Picture, shapes: &[Shape; LAYERS], band: &Band) {
+/// `loading` is a line on the file on its way, or nothing.
+pub fn draw(dots: &mut Dots, picture: &Picture, shapes: &[Shape; LAYERS], band: &Band, loading: &[u8]) {
     let mut paper = Paper(dots);
     paper.0.fill(0);
     match band {
@@ -133,7 +134,12 @@ pub fn draw(dots: &mut Dots, picture: &Picture, shapes: &[Shape; LAYERS], band: 
     let top = BAND + 1;
     let count = picture.layers.iter().filter(|l| l.state != State::Empty).count() as i32;
     if count == 0 {
-        for (y, line) in [(30, &b"NESSUN SUONO"[..]), (44, b"SUB MIX: ENCODER 1-4")] {
+        let lines: [(i32, &[u8]); 2] = if loading.is_empty() {
+            [(30, b"NESSUN SUONO"), (44, b"SUB MIX: ENCODER 1-4")]
+        } else {
+            [(36, loading), (44, b"")]
+        };
+        for (y, line) in lines {
             paper.text((WIDTH as i32 - Size::Small.width(line)) / 2, y, line, Size::Small, Ink::White);
         }
         return;

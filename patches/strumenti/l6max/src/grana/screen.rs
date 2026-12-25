@@ -194,16 +194,24 @@ impl Viewer {
         let (mut name, mut words) = ([0; 24], [0; 24]);
         let preset = BANK.name_now();
         let processor = Text::new().put(b"CPU ").number(self.load).put(b"%");
+        let loading = match slots::loading() {
+            Some((n, percent)) => Text::new().put(b"CARICO ").number(n as u32 + 1).put(b" ").number(percent).put(b"%"),
+            None => Text::new(),
+        };
         let band = if said(&mut name, &mut words) {
             Band::Said(ended(&name), ended(&words))
         } else {
-            Band::Still([
-                [page_title(page), show::engine_name(value(engine::ENGINE))],
-                [preset.get(), if PERIOD.load(Relaxed) < 100_000 { b"" } else { processor.get() }],
-            ])
+            let right = if !loading.get().is_empty() {
+                loading.get()
+            } else if PERIOD.load(Relaxed) < 100_000 {
+                b""
+            } else {
+                processor.get()
+            };
+            Band::Still([[page_title(page), show::engine_name(value(engine::ENGINE))], [preset.get(), right]])
         };
         let dots = unsafe { &mut *core::ptr::addr_of_mut!(DOTS) };
-        draw(dots, &picture, shapes, &band);
+        draw(dots, &picture, shapes, &band, loading.get());
         let mut new = ready == NEW;
         let screen = unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) };
         for (to, from) in screen.iter_mut().zip(dots.iter()) {

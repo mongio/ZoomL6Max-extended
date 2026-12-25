@@ -141,11 +141,12 @@ fn name() -> &'static [u8] {
 }
 
 fn block() -> Option<crate::efx_loader::variants::Block> {
-    let scia = BANCO_RUNNING.load(Ordering::Relaxed) == SCIA && !crate::efx_loader::instrument_on();
+    let scia = BANCO_RUNNING.load(Ordering::Relaxed) == SCIA && !crate::efx_loader::heavy_paused();
     scia.then_some(scia_block)
 }
 
 unsafe fn scia_block(state: *mut u8, left: *mut f32, right: *mut f32, len: usize) {
+    crate::efx_loader::heavy_ran();
     unsafe {
         let (left, right) = (core::slice::from_raw_parts_mut(left, len), core::slice::from_raw_parts_mut(right, len));
         (*state.cast::<scia::Scia>()).process_block(left, right);
@@ -183,6 +184,7 @@ pub unsafe fn initialize_effect(state: *mut u8) {
             let processor = unsafe { &mut *state.cast::<scia::Scia>() };
             unsafe { core::ptr::write_bytes(processor, 0, 1) };
             unsafe { scia_controls::initialize(state) };
+            crate::efx_loader::heavy_starts();
             BANCO_RUNNING.store(SCIA, Ordering::Release);
         }
     }
@@ -193,9 +195,9 @@ pub unsafe fn process_sample(state: *mut u8, left: f32, right: f32) -> (f32, f32
     match BANCO_RUNNING.load(Ordering::Relaxed) {
         ORBITAL => unsafe { &mut *state.cast::<orbital::Orbital>() }.process_sample(left, right),
         CORODELAY => unsafe { &mut *state.cast::<corodelay::CoroDelay>() }.process_sample(left, right),
-        // With OCTO or GRANA the processor is not enough for SCIA too: it froze
-        // the mixer. The instrument plays, SCIA waits.
-        _ if crate::efx_loader::instrument_on() => (0.0, 0.0),
+        // The processor was not enough for SCIA and OCTO or GRANA: the
+        // instrument plays, SCIA waits.
+        _ if crate::efx_loader::heavy_paused() => (0.0, 0.0),
         _ => unsafe { &mut *state.cast::<scia::Scia>() }.process_sample(left, right),
     }
 }

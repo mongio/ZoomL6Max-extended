@@ -135,7 +135,8 @@ preset e banchi via USB.
 
 ## Il processore
 
-Con GRANA acceso **SCIA sta in pausa**: insieme bloccavano il mixer. Riparte da sola quando lo spegni.
+**SCIA** suona insieme a GRANA; se il processore non basta si ferma lei (il display lo scrive) e riparte quando spegni GRANA
+o la scegli di nuovo.
 
 **Menu → GRANA → Processore** mostra quanto usano GRANA e tutto l'audio (encoder 8 azzera il massimo, TAP esce). Sopra l'80 % GRANA dimezza i grani, poi scende a due
 voci, poi va in pausa e lo scrive; riparte da sola quando c'è posto.

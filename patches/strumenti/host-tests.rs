@@ -72,17 +72,25 @@ fn run(e: &mut Engine, d: Option<&mut [i16; 2 * LINE]>, p: &Parameters, blocks: 
 }
 #[test] fn guard_steps() {
     let mut g = zeroed::<guard::Guard>();
-    for _ in 0..5000 { assert_eq!(g.step(600, 90), 0); }
-    for _ in 0..60 { g.step(850, 90); } assert_eq!(g.level, 1);
-    for _ in 0..4000 { g.step(500, 90); } assert_eq!(g.level, 0);
+    for _ in 0..5000 { assert_eq!(g.step(600, 90, false), 0); }
+    for _ in 0..60 { g.step(850, 90, false); } assert_eq!(g.level, 1);
+    for _ in 0..4000 { g.step(500, 90, false); } assert_eq!(g.level, 0);
     // Un effetto pesante: fuori, e resta fuori finche' non c'e' posto.
-    for _ in 0..3 { g.step(990, 90); } assert_eq!(g.level, 3);
-    for _ in 0..200000 { g.step(700, 0); } assert_eq!(g.level, 3);
-    for _ in 0..3000 { g.step(400, 0); } assert_eq!(g.level, 2);
-    for _ in 0..8000 { g.step(490, 90); } assert_eq!(g.level, 0);
+    for _ in 0..3 { g.step(990, 90, false); } assert_eq!(g.level, 3);
+    for _ in 0..200000 { g.step(700, 0, false); } assert_eq!(g.level, 3);
+    for _ in 0..3000 { g.step(400, 0, false); } assert_eq!(g.level, 2);
+    for _ in 0..8000 { g.step(490, 90, false); } assert_eq!(g.level, 0);
     // Un blocco lungo da solo non conta, uno si' e uno no sono troppi.
-    g.step(1300, 90); for _ in 0..10 { g.step(490, 90); } assert_eq!(g.level, 0);
-    for n in 0..6 { g.step(if n % 2 == 0 { 1300 } else { 650 }, 90); } assert_eq!(g.level, 3);
+    g.step(1300, 90, false); for _ in 0..10 { g.step(490, 90, false); } assert_eq!(g.level, 0);
+    for n in 0..6 { g.step(if n % 2 == 0 { 1300 } else { 650 }, 90, false); } assert_eq!(g.level, 3);
+    // Con SCIA accesa si ferma lei, lo strumento resta intero.
+    let mut g = zeroed::<guard::Guard>();
+    for _ in 0..60 { g.step(850, 90, true); } assert!(g.shed && g.level == 0);
+    let mut g = zeroed::<guard::Guard>();
+    for _ in 0..2 { g.step(990, 90, true); } assert!(g.shed && g.level == 0);
+    // Strumento spento: nessuno la tocca.
+    let mut g = zeroed::<guard::Guard>();
+    for _ in 0..60 { g.step(850, 0, true); } assert!(!g.shed);
 }
 #[test] fn glides_and_filters() {
     let mut e = zeroed::<Engine>(); let mut q = p(); q.delay = 0.0; q.drive = 0.0; q.sweep = 0.0; q.modulation = [0.0; 2]; q.shape = 1.0; q.resonance = 0.0;

@@ -150,7 +150,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; da 1.28 a 1.31 prove di GRANA).
+La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; da 1.28 a 1.32 prove di GRANA).
 
 ## Costruire il firmware
 
@@ -177,8 +177,8 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 - La CPU reale non si misura nell'emulatore. Sul mixer la 0.1 (NEBBIA, un po' più
   pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
 - Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
-- Con OCTO o GRANA accesi SCIA sta in pausa. TIMELAG e CORALE possono mandare in pausa lo strumento, che riparte con un
-  effetto più leggero.
+- Se il processore non basta per SCIA e uno strumento insieme, si ferma SCIA. Con gli altri effetti si ferma lo strumento,
+  che riparte con un effetto più leggero.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
 - SCIA e CORALE alleggeriti nella 1.31 (SCIA da sola portava il mixer all'85 % e lo bloccava): da misurare sul mixer.

@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il firmware 1.30. Le cose fatte sono nel
+Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il firmware 1.32. Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
@@ -18,19 +18,20 @@ Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il f
   di serie che riceve dal pannello (ITCM 0x38f0) legge i byte in un'area di 8 sullo stack finché ne arrivano; se l'audio al
   100 % la interrompe di continuo può andare oltre. Nell'emulatore succede (HardFault) fermando per 0,6 s il processore
   principale mentre si girano gli encoder: anche con il firmware Zoom 1.10 senza patch.
+  Con la linea dell'emulatore a 115200 baud, come quella vera, 35.000 comandi a caso passano senza blocchi.
   Idea: mettere un limite a quella lettura. La usa anche il MIDI, quindi solo in una versione di prova a parte.
 
-- GRANA, campioni lenti dalla SD (Mario, prova 1.30: di più con più strati o file lunghi). Oggi: 8 ms di lettura e 20 di
-  pausa, pezzi da 8 KB, uno strato alla volta, muto finché non ha finito. Proposta: pausa più corta mentre carica, pezzi più
-  grandi, prima lo strato scelto, avanzamento sul display, SEZIONE che rilegge solo la parte nuova. Prudenti in registrazione.
-
+- GRANA, campioni lenti dalla SD (Mario, prova 1.30): corretto nella 1.32. Quando la scheda è libera legge quasi sempre e a
+  pezzi da 32 KB; con i pad o il registratore resta prudente; prima lo strato scelto; avanzamento sul display; SEZIONE
+  rilegge solo la metà nuova. Da provare con la scheda vera.
 - **SCIA troppo pesante anche da sola** (Mario, 25/12, prova 1.30, strumenti spenti): 85 %, massimo 90 %; con gli altri
   effetti circa 55 %; il mixer si blocca tornando su SCIA, anche da TIMELAG e fuori dalla pagina Processore. Corretto nella
   1.31, da misurare sul mixer: non un picco ma peso costante. Il codice vero, eseguito e contato sul computer, faceva a ogni
   campione 1.230 istruzioni e 28 salti nella SDRAM (la memoria veloce non trattiene le scritture isolate); ora 740 e 4,
   perché SCIA e CORALE lavorano 16 campioni alla volta e ricalcolano solo quando un comando si muove. Suono identico bit
   per bit. Con un LFO su TEMPO, DIMENSIONE o ECO > RIV si torna a un campione alla volta: costa di più.
-- Se con la 1.31 il margine basta, SCIA potrebbe tornare a suonare insieme a OCTO e GRANA.
+- Misura di Mario con la 1.31: SCIA da sola 64–67 %. Dalla 1.32 suona insieme a OCTO e GRANA; se il processore non basta si
+  ferma lei e lo strumento resta intero. Riparte spegnendo lo strumento o scegliendola di nuovo.
 
 ## Editor
 - In prova con il firmware 1.30: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.

@@ -361,7 +361,7 @@ impl Keeper {
         let wanted: [Source; LAYERS] = core::array::from_fn(source);
         // The knob that chooses must be still for a moment.
         let settled = core::array::from_fn(|n| now().wrapping_sub(ASKED_AT[n].load(Relaxed)) > 350);
-        let news = unsafe { self.card.step(&wanted, &settled) };
+        let news = unsafe { self.card.step(&wanted, &settled, chosen()) };
         self.tell(news);
         unsafe { self.save() };
         for n in 0..LAYERS {
@@ -371,6 +371,10 @@ impl Keeper {
             }
         }
         pads::step();
+    }
+
+    pub fn hurry(&self) -> bool {
+        self.card.hurry()
     }
 
     /// Something to do with GRANA off too.

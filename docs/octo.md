@@ -91,8 +91,8 @@ Con **Menu → System → Sample Rate** a 44,1 kHz OCTO funziona uguale, intonat
 
 **Menu → OCTO → Processore** mostra quanto usa OCTO, quanto usa tutto l'audio e il massimo (encoder 8 lo azzera, TAP esce).
 Sopra l'80 % OCTO toglie il delay, poi due voci, poi va in pausa e lo scrive sul display. Quando scegli un effetto più
-leggero riparte da solo. Con OCTO acceso è **SCIA a stare in pausa** (il display lo scrive) e riparte
-quando lo spegni; TIMELAG e CORALE possono ancora mandare in pausa OCTO.
+leggero riparte da solo. **SCIA** suona insieme a OCTO; se il processore non basta si ferma
+lei (il display lo scrive) e riparte quando spegni OCTO o la scegli di nuovo. Con gli altri effetti si ferma OCTO.
 
 ## Provato e no
 

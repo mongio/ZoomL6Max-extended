@@ -642,7 +642,7 @@ index f40eaaf0..f08eadad 100644
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..cd51cf68 100644
+index fd9cf285..7c2e605b 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,8 @@ use crate::effect_replacement_config;
@@ -1021,7 +1021,7 @@ index fd9cf285..cd51cf68 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +607,109 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +607,120 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -1064,29 +1064,40 @@ index fd9cf285..cd51cf68 100644
 +/// 1 a page of ours, 2 an instrument's (OCTO, GRANA), 4 the mixer's with TAP going to it.
 +static OTHER_PAGE_OPEN: AtomicU32 = AtomicU32::new(0);
 +
-+/// OCTO or GRANA sounds (0x105): effects too heavy to share the processor with
-+/// them stay silent until it goes out.
-+static INSTRUMENT_ON: AtomicU32 = AtomicU32::new(0);
++/// Between the heavy effects and the instruments (0x105), read and written by
++/// the audio interrupt: nonzero = the processor was not enough for both and the
++/// effect stands still; the blocks a heavy effect has done.
++static HEAVY: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 +
-+pub fn instrument_on() -> bool {
-+    INSTRUMENT_ON.load(Ordering::Relaxed) != 0
++pub fn heavy_paused() -> bool {
++    HEAVY[0].load(Ordering::Relaxed) != 0
 +}
 +
-+/// The effect in the slot gives way to the instrument.
++pub fn heavy_ran() {
++    HEAVY[1].fetch_add(1, Ordering::Relaxed);
++}
++
++/// Chosen again, it gets another chance.
++pub fn heavy_starts() {
++    HEAVY[0].store(0, Ordering::Release);
++}
++
++/// The effect in the slot stands still for the instrument.
 +fn gives_way(slot: u32) -> bool {
-+    instrument_on() && slot == 2 && variants::name(slot) == b"SCIA"
++    heavy_paused() && slot == 2 && variants::name(slot) == b"SCIA"
 +}
 +
-+/// Bit 0: an instrument is on; bit 1: say so if an effect stands still for it.
-+unsafe fn instrument_message(state: u32) {
-+    let was = INSTRUMENT_ON.swap(state & 1, Ordering::AcqRel);
++/// 0: the instrument went out; 1: where `HEAVY` is, into `value`; 2: say that
++/// the effect stopped.
++unsafe fn instrument_message(what: u32, value: u32) {
 +    let slot = unsafe { mixer_get_efx_type(0) };
-+    if was != 0 && state & 1 == 0 && slot == 2 && variants::name(slot) == b"SCIA" {
++    match what {
++        1 => unsafe { (value as *mut u32).write_volatile(HEAVY.as_ptr() as u32) },
++        2 if gives_way(slot) => announce_effect(slot),
 +        // From silence, not from the echoes of when it stopped.
-+        unsafe { variant_changed(slot) };
-+    }
-+    if state & 2 != 0 && gives_way(slot) {
-+        announce_effect(slot);
++        0 if gives_way(slot) => unsafe { variant_changed(slot) },
++        0 => HEAVY[0].store(0, Ordering::Release),
++        _ => {}
 +    }
 +}
 +
@@ -1104,7 +1115,7 @@ index fd9cf285..cd51cf68 100644
 +        return;
 +    }
 +    if title_len == 0 && title == 0x105 {
-+        unsafe { instrument_message(value_len) };
++        unsafe { instrument_message(value_len, value) };
 +        return;
 +    }
 +    if title_len == 0 {
@@ -1131,7 +1142,7 @@ index fd9cf285..cd51cf68 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +718,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +729,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -1150,7 +1161,7 @@ index fd9cf285..cd51cf68 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +758,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +769,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -1161,7 +1172,7 @@ index fd9cf285..cd51cf68 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -379,7 +775,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -379,7 +786,9 @@ pub unsafe fn effect_replacements_encoder_event(
  
  #[function_entry_hook(l6max_tap_press_handler)]
  pub unsafe fn effect_replacements_tap_event() {
@@ -1172,7 +1183,7 @@ index fd9cf285..cd51cf68 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -389,7 +787,9 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -389,7 +798,9 @@ pub unsafe fn effect_replacements_tap_event() {
          {
              let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
              if enabled {
@@ -1183,7 +1194,7 @@ index fd9cf285..cd51cf68 100644
                  PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
                  if previous != EFX_PARAMETER_MODE {
                      unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
-@@ -428,6 +828,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +839,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -1194,7 +1205,7 @@ index fd9cf285..cd51cf68 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -444,6 +848,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +859,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -1202,7 +1213,7 @@ index fd9cf285..cd51cf68 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +863,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +874,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -1235,7 +1246,7 @@ index fd9cf285..cd51cf68 100644
      }
      continuation
  }
-@@ -487,8 +898,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +909,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -1261,7 +1272,7 @@ index fd9cf285..cd51cf68 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +943,47 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +954,47 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -1310,7 +1321,7 @@ index fd9cf285..cd51cf68 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +1052,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1063,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;

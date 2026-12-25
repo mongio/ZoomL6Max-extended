@@ -11,7 +11,8 @@ pub const DIALOG_MAGIC: u32 = 0x4c46_4f31;
 /// Up to 23 characters each; about 12 fit the value line. On GRANA's pages
 /// they go into its picture, which nothing covers.
 pub fn dialog(title: &[u8], value: &[u8]) {
-    if edit::active().is_some_and(|page| page >= GRANA_PAGES) {
+    // The meter's page has no picture while GRANA is out.
+    if edit::active().is_some_and(|page| page >= GRANA_PAGES && (page != GRANA_PAGES + grana::SETUP || grana::on())) {
         return grana::say(title, value);
     }
     unsafe {

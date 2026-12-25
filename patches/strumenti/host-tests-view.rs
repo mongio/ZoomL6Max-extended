@@ -34,11 +34,11 @@ fn scrivi(name: &str, dots: &Dots) {
         let shapes: [Shape; 4] = std::array::from_fn(|n| std::array::from_fn(|c| if sounds[n].frames == 0 { [0, 0] } else { column(c, sounds[n].frames as usize, |i| sounds[n].data[i]) }));
         let slots: [Slot; 4] = std::array::from_fn(|n| Slot { state: if sounds[n].frames == 0 { State::Empty } else if sounds[n].live { State::Live } else { State::Sample }, muted: name == "GIOSTRA" && n == 1, frames: sounds[n].frames, write: sounds[n].write });
         let picture = unsafe { Picture::of(Sight(&*r.e), &slots, true) };
-        draw(&mut dots, &picture, &shapes, &band); scrivi(&format!("{name}_valore"), &dots);
-        draw(&mut dots, &picture, &shapes, &Band::Still([[page.as_bytes(), ["CLASSICO", "STIRAMENTO", "FORMANTI", "RISONATORE"][v[ENGINE] as usize].as_bytes()], [name.as_bytes(), b"CPU 71%"]])); scrivi(&format!("{name}_fermo"), &dots);
+        draw(&mut dots, &picture, &shapes, &band, b""); scrivi(&format!("{name}_valore"), &dots);
+        draw(&mut dots, &picture, &shapes, &Band::Still([[page.as_bytes(), ["CLASSICO", "STIRAMENTO", "FORMANTI", "RISONATORE"][v[ENGINE] as usize].as_bytes()], [name.as_bytes(), b"CPU 71%"]]), b""); scrivi(&format!("{name}_fermo"), &dots);
         let lit: u32 = dots[2 * WIDTH..].iter().map(|b| b.count_ones()).sum(); assert!(lit > 150, "{name} {lit}");
     }
     let empty = [Slot { state: State::Empty, muted: false, frames: 0, write: 0 }; 4];
     let r = Run::new(); let picture = unsafe { Picture::of(Sight(&*r.e), &empty, false) };
-    draw(&mut dots, &picture, &[[[0, 0]; COLUMNS]; 4], &Band::Still([[b"STRATI 1/3", b"CLASSICO"], [b"", b"CPU 40%"]])); scrivi("vuoto", &dots);
+    draw(&mut dots, &picture, &[[[0, 0]; COLUMNS]; 4], &Band::Still([[b"STRATI 1/3", b"CLASSICO"], [b"", b"CPU 40%"]]), b"CARICO 2: 45%"); scrivi("vuoto", &dots);
 }

@@ -27,13 +27,16 @@ pub struct Guard {
     danger: u32,
     /// What OCTO took when it last played.
     cost: u32,
+    /// A heavy effect must stop: before anything is taken from the instrument.
+    pub shed: bool,
 }
 
 impl Guard {
-    pub const NEW: Self = Self { level: 0, average: 0, calm: 0, wait: 0, danger: 0, cost: 0 };
+    pub const NEW: Self = Self { level: 0, average: 0, calm: 0, wait: 0, danger: 0, cost: 0, shed: false };
 
-    /// One block that took `load` per mille of its time, `own` of it OCTO.
-    pub fn step(&mut self, load: u32, own: u32) -> u32 {
+    /// One block that took `load` per mille of its time, `own` of it OCTO;
+    /// `heavy`: an effect that can stop ran in it.
+    pub fn step(&mut self, load: u32, own: u32, heavy: bool) -> u32 {
         let load = load.min(2000);
         // Average over about 16 blocks.
         self.average = self.average - self.average / 16 + load;
@@ -58,7 +61,12 @@ impl Guard {
                 self.cost - (self.cost - own) / 256
             };
         }
-        if self.danger >= 3 {
+        if heavy && own > 0 && (self.danger >= 3 || (average > HIGH && self.wait == 0)) {
+            self.shed = true;
+            self.danger = 0;
+            self.calm = 0;
+            self.wait = SETTLE;
+        } else if self.danger >= 3 {
             self.danger = 0;
             self.level = OFF;
             self.calm = 0;

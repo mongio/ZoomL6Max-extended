@@ -63,6 +63,10 @@ fours! {
     HELD_HASH = 0;
     /// Seconds of the file, for the display.
     LONG = 0;
+    /// Of the file in the slot: the generation it came with, where its first
+    /// frame is in the file (in the slot's frames).
+    KEPT = u32::MAX;
+    KEPT_FROM = 0;
 }
 
 fn get(cells: &[AtomicU32; LAYERS], n: usize) -> u32 {
@@ -135,6 +139,16 @@ fn hold(n: usize, source: &Source) {
 
 pub fn mode(n: usize) -> u32 {
     get(&MODE, n)
+}
+
+/// Percent of the file being read, by layer; 0 = none is.
+#[unsafe(link_section = ".data.octo")]
+static PROGRESS: AtomicU32 = AtomicU32::new(0);
+
+/// The layer being read, and how much of it is there.
+pub fn loading() -> Option<(usize, u32)> {
+    let p = PROGRESS.load(Relaxed);
+    (p != 0).then_some(((p >> 8) as usize - 1, p & 0xff))
 }
 
 pub fn seconds(n: usize) -> u32 {
@@ -341,14 +355,39 @@ unsafe fn finish(sound: *mut i16, frames: u32) {
 // ---------------------------------------------------------------- the card
 
 /// From and to the card in pieces: the task only.
-const PIECE: usize = 8192;
+/// Large ones when nothing else reads the card, small ones otherwise.
+const PIECE: usize = 32_768;
+const SMALL: usize = 8192;
+/// Before a piece: what the last one left of a frame.
+const CARRY: usize = 128;
 #[repr(C, align(32))]
-struct Piece([u8; PIECE]);
+struct Piece([u8; CARRY + PIECE]);
 #[unsafe(link_section = ".data.octo")]
-static mut BOUNCE: Piece = Piece([0; PIECE]);
+static mut BOUNCE: Piece = Piece([0; CARRY + PIECE]);
 
-fn bounce() -> &'static mut [u8; PIECE] {
+fn bounce() -> &'static mut [u8; CARRY + PIECE] {
     unsafe { &mut (*core::ptr::addr_of_mut!(BOUNCE)).0 }
+}
+
+/// How the card is used now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pace {
+    /// Nobody else reads or writes.
+    Free,
+    /// The pads play from it.
+    Shared,
+    /// The recorder runs.
+    Recorder,
+}
+
+pub fn pace() -> Pace {
+    if unsafe { rec_mode.read() } != 0 {
+        Pace::Recorder
+    } else if (0..4).any(|pad| unsafe { sound_pad_playing(pad) } != 0) {
+        Pace::Shared
+    } else {
+        Pace::Free
+    }
 }
 
 /// A WAV being read.
@@ -364,6 +403,18 @@ struct Reading {
     /// Bytes of the file still to read, frames written.
     left: u32,
     done: u32,
+    /// Where the next byte is in the file: whole sectors read faster.
+    at: u32,
+    carry: [u8; CARRY],
+    carried: usize,
+    /// Its first frame in the file, in the slot's frames, and the frames that
+    /// were in the slot already: `kept` of them, after the ones to read or
+    /// before.
+    from: u32,
+    kept: u32,
+    kept_after: bool,
+    /// Bytes to read in all.
+    all: u32,
     rate: f32,
     peak: i32,
     power: f32,
@@ -384,8 +435,10 @@ struct Writing {
 pub struct Card {
     reading: Option<Reading>,
     writing: Option<Writing>,
-    /// A slot was closed at this tick for a new source.
+    /// A slot was closed at this tick for a new source, and nothing else was
+    /// put in it yet.
     closed_at: [u32; LAYERS],
+    closed: [bool; LAYERS],
 }
 
 /// Worth a word on the display.
@@ -419,12 +472,19 @@ unsafe fn open(layer: usize, source: Source, path: &[u16]) -> Option<Reading> {
         let from = (source.section * SECTION_S * hertz).min(total.saturating_sub(most));
         let frames = (total - from).min(most) / thin * thin;
         set(&LONG, layer, total / hertz.max(1));
-        let at = i32::try_from(start + from * frame).ok()?;
-        unsafe { file.seek_from_start(at) }.ok()?;
-        (frames >= 512).then_some((tag, channels, hertz, width, thin, frames * frame))
+        if frames < 512 {
+            return None;
+        }
+        // The next stretch, or the one before: half of it is here.
+        let (from, frames) = (from / thin * thin, frames);
+        let kept = unsafe { keep(layer, &source, from / thin, frames / thin) };
+        let skip = if kept.1 { 0 } else { kept.0 * thin };
+        let at = start + (from + skip) * frame;
+        unsafe { file.seek_from_start(i32::try_from(at).ok()?) }.ok()?;
+        Some((tag, channels, hertz, width, thin, (frames - kept.0 * thin) * frame, at, from / thin, kept))
     });
     match reading {
-        Some((tag, channels, hertz, width, thin, left)) => Some(Reading {
+        Some((tag, channels, hertz, width, thin, left, at, from, (kept, kept_after))) => Some(Reading {
             file,
             layer,
             source,
@@ -433,7 +493,14 @@ unsafe fn open(layer: usize, source: Source, path: &[u16]) -> Option<Reading> {
             float: tag == 3,
             thin: thin as usize,
             left,
-            done: 0,
+            done: if kept_after { 0 } else { kept },
+            at,
+            carry: [0; CARRY],
+            carried: 0,
+            from,
+            kept,
+            kept_after,
+            all: left.max(1),
             rate: hertz as f32 / (super::super::hertz() * thin) as f32,
             peak: 0,
             power: 0.0,
@@ -442,6 +509,39 @@ unsafe fn open(layer: usize, source: Source, path: &[u16]) -> Option<Reading> {
             let _ = unsafe { file.close() };
             None
         }
+    }
+}
+
+/// Move what the slot, closed, already has of the `frames` from `from` of the
+/// same file: how many, and whether they are the last ones.
+unsafe fn keep(n: usize, source: &Source, from: u32, frames: u32) -> (u32, bool) {
+    /// The end of what is there was faded by `finish`.
+    const FADED: u32 = 128;
+    let old = held(n);
+    let same = KEPT.get(n).is_some_and(|k| k.swap(u32::MAX, AcqRel) == generation(n))
+        && (old.kind, old.hash, old.folder) == (FILE, source.hash, source.folder);
+    // Until the new one is there the slot holds nothing whole.
+    hold(n, &Source { kind: NOTHING, ..old });
+    let there = get(&LENGTH, n).min(FRAMES_MAX).saturating_sub(FADED);
+    let was = get(&KEPT_FROM, n);
+    let sound = slot(n);
+    if !same || there == 0 {
+        return (0, false);
+    }
+    if from >= was {
+        let skip = from - was;
+        let kept = there.saturating_sub(skip).min(frames.saturating_sub(1));
+        unsafe { core::ptr::copy(sound.add(skip as usize), sound, kept as usize) };
+        (kept, false)
+    } else {
+        // Up to the end, or they are of no use.
+        let skip = was - from;
+        let kept = frames.saturating_sub(skip);
+        if kept == 0 || kept > there {
+            return (0, false);
+        }
+        unsafe { core::ptr::copy(sound, sound.add(skip as usize), kept as usize) };
+        (kept, true)
     }
 }
 
@@ -488,21 +588,33 @@ unsafe fn header(file: &mut File) -> Option<([u32; 4], u32, u32)> {
 }
 
 impl Reading {
-    /// One piece. `None` = an error, else whether it is over.
-    unsafe fn step(&mut self) -> Option<bool> {
-        let frame = self.width * self.channels;
-        let group = frame * self.thin;
-        let want = (PIECE / group * group).min(self.left as usize);
-        let data = bounce().get_mut(..want)?;
+    /// One piece of `most` bytes. `None` = an error, else whether it is over.
+    unsafe fn step(&mut self, most: usize) -> Option<bool> {
+        let group = self.width * self.channels * self.thin;
+        // To the end of a sector, then whole ones.
+        let want = (most - self.at as usize % 512).min(self.left as usize);
+        let buffer = bounce();
         // A file cut short is good up to there.
-        let got = match unsafe { self.file.read(data) } {
-            Ok(got) => got / group * group,
+        let got = match unsafe { self.file.read(buffer.get_mut(CARRY..CARRY + want)?) } {
+            Ok(got) => got.min(want),
             Err(_) if self.done >= 512 => 0,
             Err(_) => return None,
         };
+        self.at += got as u32;
+        let first = CARRY - self.carried;
+        for (to, from) in buffer.get_mut(first..CARRY)?.iter_mut().zip(self.carry) {
+            *to = from;
+        }
+        let data = buffer.get(first..CARRY + got)?;
+        let whole = data.len() / group * group;
+        let (data, rest) = data.split_at(whole);
+        self.carried = rest.len();
+        for (to, from) in self.carry.iter_mut().zip(rest) {
+            *to = *from;
+        }
         let sound = slot(self.layer);
         let scale = 1.0 / (self.channels * self.thin) as f32;
-        for group in data.get(..got)?.chunks_exact(group) {
+        for group in data.chunks_exact(group) {
             if self.done >= FRAMES_MAX {
                 break;
             }
@@ -527,12 +639,31 @@ impl Reading {
             self.done += 1;
         }
         self.left = self.left.saturating_sub(want as u32);
-        Some(got < want || self.left == 0 || self.done >= FRAMES_MAX)
+        let over = got < want || self.left == 0 || self.done >= FRAMES_MAX;
+        if over && self.kept_after && self.left == 0 {
+            self.done += self.kept;
+        }
+        Some(over)
+    }
+
+    /// How loud the frames are that did not come from the card.
+    fn measure_kept(&mut self) {
+        let from = if self.kept_after { self.all / (self.width * self.channels * self.thin) as u32 } else { 0 };
+        for i in from..(from + self.kept).min(FRAMES_MAX) {
+            let x = i32::from(unsafe { slot(self.layer).add(i as usize).read() });
+            self.peak = self.peak.max(x).max(-x);
+            self.power += (x * x) as f32 * (1.0 / 1_073_741_824.0);
+        }
+    }
+
+    fn tell(&self) {
+        let percent = (self.all - self.left.min(self.all)) / (self.all / 100 + 1);
+        PROGRESS.store((self.layer as u32 + 1) << 8 | percent.min(99), Relaxed);
     }
 }
 
 impl Card {
-    pub const NEW: Self = Self { reading: None, writing: None, closed_at: [0; LAYERS] };
+    pub const NEW: Self = Self { reading: None, writing: None, closed_at: [0; LAYERS], closed: [false; LAYERS] };
 
     pub fn busy(&self) -> bool {
         self.reading.is_some() || self.writing.is_some()
@@ -549,9 +680,23 @@ impl Card {
 
     /// A piece of work for the layers, `wanted` as they are now. Short: the
     /// task has the encoders to follow too.
-    pub unsafe fn step(&mut self, wanted: &[Source; LAYERS], settled: &[bool; LAYERS]) -> News {
+    /// `first` is the layer to look at before the others.
+    pub unsafe fn step(&mut self, wanted: &[Source; LAYERS], settled: &[bool; LAYERS], first: usize) -> News {
         let from = now();
-        let busy = unsafe { rec_mode.read() } != 0;
+        let news = unsafe { self.work(wanted, settled, first, from) };
+        match &self.reading {
+            Some(reading) => reading.tell(),
+            None => PROGRESS.store(0, Relaxed),
+        }
+        news
+    }
+
+    /// A file is being read and the card is free: the task may come back soon.
+    pub fn hurry(&self) -> bool {
+        self.reading.is_some() && pace() == Pace::Free
+    }
+
+    unsafe fn work(&mut self, wanted: &[Source; LAYERS], settled: &[bool; LAYERS], first: usize, from: u32) -> News {
         if let Some(mut reading) = self.reading.take() {
             let n = reading.layer;
             let wanted = &wanted[n % LAYERS];
@@ -560,11 +705,17 @@ impl Card {
                 let _ = unsafe { reading.file.close() };
                 return News::None;
             }
-            // Eight thousandths of a second at most; with the recorder on, two
-            // pieces, as four pads together read less.
-            for round in 0..64 {
-                match unsafe { reading.step() } {
-                    Some(false) if (busy && round >= 1) || now().wrapping_sub(from) >= 8 => {
+            // Alone on the card, most of the time; with the pads, eight
+            // thousandths of a second; with the recorder on, two small pieces,
+            // as four pads together read less.
+            let (piece, time, rounds) = match pace() {
+                Pace::Free => (PIECE, 14, 64),
+                Pace::Shared => (SMALL, 8, 64),
+                Pace::Recorder => (SMALL, 8, 2),
+            };
+            for round in 1..=64 {
+                match unsafe { reading.step(piece) } {
+                    Some(false) if round >= rounds || now().wrapping_sub(from) >= time => {
                         self.reading = Some(reading);
                         return News::None;
                     }
@@ -577,6 +728,8 @@ impl Card {
                         set(&RATE, n, reading.rate.to_bits());
                         set(&GAIN, n, even_gain(peak, reading.power / reading.done as f32).to_bits());
                         set(&GENERATION, n, get(&GENERATION, n).wrapping_add(1));
+                        set(&KEPT_FROM, n, reading.from);
+                        set(&KEPT, n, generation(n));
                         hold(n, &reading.source);
                         set(&MODE, n, SAMPLE);
                         return News::None;
@@ -591,22 +744,31 @@ impl Card {
             self.reading = Some(reading);
             return News::None;
         }
-        for n in 0..LAYERS {
+        for n in (0..LAYERS).map(|n| (first + n) % LAYERS) {
             let wanted = wanted[n];
             // A take is made by `take`, not looked for.
-            if mode(n) == TAKING || wanted.same(&held(n)) || !settled[n] {
+            if mode(n) == TAKING || (wanted.same(&held(n)) && !self.closed[n]) || !settled[n] {
                 continue;
             }
             if self.writing.as_ref().is_some_and(|w| w.layer == n) {
                 continue;
             }
+            if mode(n) != EMPTY && self.closed[n] {
+                // Filled by a take in the meantime.
+                self.closed[n] = false;
+                continue;
+            }
             if mode(n) != EMPTY {
                 set(&MODE, n, EMPTY);
                 self.closed_at[n] = from;
+                self.closed[n] = true;
                 return News::None;
             }
             if from.wrapping_sub(self.closed_at[n]) < 10 {
                 continue;
+            }
+            if wanted.kind != FILE || unsafe { fs_ready() } != 0 {
+                self.closed[n] = false;
             }
             match wanted.kind {
                 CHANNEL => {
@@ -631,6 +793,9 @@ impl Card {
                     if self.reading.is_none() {
                         hold(n, &wanted);
                         return News::Unreadable(n);
+                    }
+                    if let Some(reading) = &mut self.reading {
+                        reading.measure_kept();
                     }
                 }
                 TAKE => {
@@ -664,7 +829,7 @@ impl Card {
         let whole = mode(n) == SAMPLE && get(&GENERATION, n) == writing.generation;
         let mut fine = whole;
         while fine && writing.done < writing.frames && now().wrapping_sub(from) < 8 {
-            let count = (PIECE as u32 / 2).min(writing.frames - writing.done);
+            let count = (SMALL as u32 / 2).min(writing.frames - writing.done);
             let sound = unsafe { slot(n).add(writing.done as usize) };
             let out = bounce();
             for i in 0..count as usize {

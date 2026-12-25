@@ -171,6 +171,9 @@ cells! {
     /// When an instrument was turned on, and what efx-loader was told.
     STARTED_AT = 0;
     RESET_MAX = 0;
+    /// efx-loader's two words on the heavy effects (0x105); the block stopped one.
+    HEAVY = 0;
+    SHED = 0;
     /// The meter leaves the dialog to other texts until this tick.
     QUIET_UNTIL = 0;
 }
@@ -186,6 +189,7 @@ struct Audio {
     blocks: u32,
     counted_from: u32,
     last_start: u32,
+    heavy_ran: u32,
 }
 const AUDIO_WORDS: usize = core::mem::size_of::<Audio>() / 4 + 1;
 #[unsafe(link_section = ".data.octo")]
@@ -275,7 +279,18 @@ unsafe extern "C" fn octo_block() {
     // silence is the audio stopping.)
     let load = if gap > period * 150 && gap < period * 1000 { load.max(1000) } else { load };
     let own = share(middle.wrapping_sub(start));
-    audio.guard.step(load, if sounds { own } else { 0 });
+    let words = HEAVY.load(Relaxed) as *mut u32;
+    let mut heavy = false;
+    if !words.is_null() {
+        let ran = unsafe { words.add(1).read_volatile() };
+        heavy = ran != audio.heavy_ran;
+        audio.heavy_ran = ran;
+    }
+    audio.guard.step(load, if sounds { own } else { 0 }, heavy);
+    if core::mem::take(&mut audio.guard.shed) {
+        unsafe { words.write_volatile(1) };
+        SHED.store(1, Release);
+    }
     LEVEL.store(audio.guard.level, Relaxed);
     LOAD.store(audio.guard.average(), Relaxed);
     let old = OWN_LOAD.load(Relaxed);
@@ -323,6 +338,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         grana::BANK.start();
         grana::find_clock();
     }
+    find_heavy();
     let mut keeper = grana::Keeper::NEW;
     let mut viewer = grana::Viewer::NEW;
     let mut link = link::Link::NEW;
@@ -331,7 +347,8 @@ unsafe extern "C" fn task(_: *mut u8) {
     // Steps since the instrument went out: it takes one to fade.
     let mut gone = u32::MAX;
     loop {
-        unsafe { task_delay(STEP_MS) };
+        // A file on its way: the pause is what the reading did not take.
+        unsafe { task_delay(if keeper.hurry() { 4 } else { STEP_MS }) };
         // Ours again if the stock audio setup ran since.
         if unsafe { BLOCK_POINTER.read_volatile() } == STOCK_BLOCK {
             unsafe { BLOCK_POINTER.write_volatile(octo_block as *const () as usize as u32) };
@@ -342,9 +359,10 @@ unsafe extern "C" fn task(_: *mut u8) {
             gone = 0;
             let started = STARTED_AT.load(Relaxed);
             // After the page's name.
-            if started != 0 && now().wrapping_sub(started) > 1800 {
-                STARTED_AT.store(0, Relaxed);
-                tell_effects(3);
+            if SHED.load(Acquire) != 0 && now().wrapping_sub(started) > 1800 {
+                SHED.store(0, Relaxed);
+                quiet(2500);
+                tell_effects(2);
             }
         } else if gone < 5 {
             gone += 1;
@@ -503,7 +521,7 @@ fn old_sound() -> Option<([u32; octo::SOUNDS], [u32; 4])> {
 
 /// One at a time: the other one goes out.
 fn start(which: u32) {
-    tell_effects(1);
+    SHED.store(0, Relaxed);
     STARTED_AT.store(now().max(1), Relaxed);
     octo::keys::release_all();
     grana::keys::release_all();
@@ -514,9 +532,15 @@ fn start(which: u32) {
     INSTRUMENT.store(which, Release);
 }
 
-/// efx-loader (0x105): SCIA stands still while an instrument is on.
-fn tell_effects(state: u32) {
-    unsafe { mixer_apply_channel_parameter(text::DIALOG_MAGIC, 0x105, 0, 0, state) };
+/// efx-loader (0x105): 0 the instrument went out, 2 say that SCIA stopped for it.
+fn tell_effects(what: u32) {
+    unsafe { mixer_apply_channel_parameter(text::DIALOG_MAGIC, 0x105, 0, 0, what) };
+}
+
+fn find_heavy() {
+    let mut at = 0u32;
+    unsafe { mixer_apply_channel_parameter(text::DIALOG_MAGIC, 0x105, 0, &raw mut at as i32, 1) };
+    HEAVY.store(unsafe { (&raw const at).read_volatile() }, Release);
 }
 
 fn stop(which: u32) {

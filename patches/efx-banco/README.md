@@ -10,7 +10,8 @@ Lo slot **Spring** della L6max tiene quattro effetti, uno alla volta:
 ORBITAL + SCIA (0.6–0.8) è stato tolto: costava il doppio di SCIA e bloccava il mixer.
 Chi lo aveva salvato, anche in una scena, trova SCIA.
 
-Con OCTO o GRANA accesi SCIA sta ferma: il processore non basta per tutti e due. Riparte da sola.
+Se il processore non basta per SCIA e uno strumento (OCTO, GRANA) insieme, SCIA si ferma; riparte quando lo strumento si
+spegne o scegliendola di nuovo.
 
 ## CORO DELAY (0.9)
 
