@@ -49,6 +49,12 @@ Stato al 26/12/2026: su GitHub c'è la 1.4 (il mixer mostra 1.32). Le cose fatte
 - Fatto nella 1.4: 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
   GRANA, effetti, pad, registratore, looper.
 
+## Campioni
+- **Sottocartelle dentro `SOUND_PAD/COMUNE`** (approvata da Mario, 26/12): scegliere prima la cartella e poi il suono, per i pad e
+  per GRANA. Oggi l'elenco è unico: COMUNE più PAD1–PAD4, al massimo 1000 file. Da decidere: come si sceglie la cartella con
+  gli encoder e nel menu dei pad. Da rispettare: scene e preset già salvati devono ritrovare i loro file; anche l'editor va
+  aggiornato.
+
 ## Pad
 - Fatti nella 0.4: fade in/out regolabili, cambio scena con ferma / sfuma / sfuma e riparti,
   modo Pausa, volume e modo per scena.
