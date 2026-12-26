@@ -10,8 +10,24 @@ Lo slot **Spring** della L6max tiene quattro effetti, uno alla volta:
 ORBITAL + SCIA (0.6–0.8) è stato tolto: costava il doppio di SCIA e bloccava il mixer.
 Chi lo aveva salvato, anche in una scena, trova SCIA.
 
-Se il processore non basta per SCIA e uno strumento (OCTO, GRANA) insieme, SCIA si ferma; riparte quando lo strumento si
-spegne o scegliendola di nuovo.
+Se il processore non basta per un effetto e uno strumento (OCTO, GRANA) insieme, l'effetto si ferma e torna da solo quando
+c'è di nuovo posto. Vale per tutti quelli di questo repository, anche nel banco Room (1.33).
+
+## Quanto costano (1.33)
+
+Istruzioni a campione stereo, contate eseguendo il codice vero; il suono è lo stesso di prima.
+
+| | 1.32 | 1.33 |
+| --- | --- | --- |
+| SCIA | 735 (750 e molta più memoria dopo aver girato TEMPO, DIMENSIONE o ECO > RIV) | 235 (655 mentre girano) |
+| CORALE | 816 | 234 (620) |
+| TIMELAG | 440 | 121 |
+| CORO DELAY | 395 | 144 |
+| ORBITAL, bande / DOPPLER e ROTARY / XPHASER / flanger | 691 / 1299 / 1062 / 895 | 245 / 570 / 471 / 420 |
+
+Fino alla 1.32 i valori che scorrono verso una nuova posizione si fermavano un soffio prima, per l'arrotondamento dei numeri:
+dopo aver girato uno di quei comandi SCIA e CORALE restavano per sempre nel modo lento. Ora arrivano, e il modo lento non c'è
+più.
 
 ## CORO DELAY (0.9)
 

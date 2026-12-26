@@ -26,4 +26,4 @@ cambiano l'effetto.
 Esce solo il suono dell'effetto: il coro si sente attraverso il riverbero. I due lati del coro
 si muovono in senso opposto ed entrano ognuno nel suo lato del riverbero.
 
-Sul computer costa un po' meno di SCIA (107 contro 117 ns per campione stereo).
+Quanto costa: vedi [Banco Spring](../efx-banco/README.md#quanto-costano-133).

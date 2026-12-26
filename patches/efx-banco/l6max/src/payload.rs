@@ -18,13 +18,17 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::efx_loader::controls::Effect;
-use crate::efx_loader::variants::Variants;
+use crate::efx_loader::variants::{Block, Variants, blocks};
 use crate::rust::config::Config;
 use crate::rust::prelude::*;
 
 // One math module for every effect, from efx-loader (SCIA uses it).
 use crate::efx_loader::math;
 
+#[path = "../../../comune/linea.rs"]
+mod linea;
+#[path = "../../../comune/lastra.rs"]
+mod lastra;
 #[path = "../../../efx-scia/l6max/src/scia.rs"]
 mod scia;
 #[path = "../../../efx-scia/l6max/src/controls.rs"]
@@ -140,17 +144,12 @@ fn name() -> &'static [u8] {
     }
 }
 
-fn block() -> Option<crate::efx_loader::variants::Block> {
-    let scia = BANCO_RUNNING.load(Ordering::Relaxed) == SCIA && !crate::efx_loader::heavy_paused();
-    scia.then_some(scia_block)
-}
-
-unsafe fn scia_block(state: *mut u8, left: *mut f32, right: *mut f32, len: usize) {
-    crate::efx_loader::heavy_ran();
-    unsafe {
-        let (left, right) = (core::slice::from_raw_parts_mut(left, len), core::slice::from_raw_parts_mut(right, len));
-        (*state.cast::<scia::Scia>()).process_block(left, right);
-    }
+fn block() -> Option<Block> {
+    Some(match BANCO_RUNNING.load(Ordering::Relaxed) {
+        ORBITAL => blocks!(orbital::Orbital),
+        CORODELAY => blocks!(corodelay::CoroDelay),
+        _ => blocks!(scia::Scia),
+    })
 }
 
 fn stock() -> bool {
@@ -184,22 +183,14 @@ pub unsafe fn initialize_effect(state: *mut u8) {
             let processor = unsafe { &mut *state.cast::<scia::Scia>() };
             unsafe { core::ptr::write_bytes(processor, 0, 1) };
             unsafe { scia_controls::initialize(state) };
-            crate::efx_loader::heavy_starts();
             BANCO_RUNNING.store(SCIA, Ordering::Release);
         }
     }
 }
 
-/// Process one stereo send frame and return the wet stereo effect output.
-pub unsafe fn process_sample(state: *mut u8, left: f32, right: f32) -> (f32, f32) {
-    match BANCO_RUNNING.load(Ordering::Relaxed) {
-        ORBITAL => unsafe { &mut *state.cast::<orbital::Orbital>() }.process_sample(left, right),
-        CORODELAY => unsafe { &mut *state.cast::<corodelay::CoroDelay>() }.process_sample(left, right),
-        // The processor was not enough for SCIA and OCTO or GRANA: the
-        // instrument plays, SCIA waits.
-        _ if crate::efx_loader::heavy_paused() => (0.0, 0.0),
-        _ => unsafe { &mut *state.cast::<scia::Scia>() }.process_sample(left, right),
-    }
+/// It works by blocks: `block` gives the running effect's.
+pub unsafe fn process_sample(_: *mut u8, _: f32, _: f32) -> (f32, f32) {
+    (0.0, 0.0)
 }
 
 fn scene_key(scene: usize) -> crate::rust::config::Preference<u32> {

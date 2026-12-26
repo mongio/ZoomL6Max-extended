@@ -11,13 +11,16 @@
 
 pub use super::coro::{MAX_RATE_HZ, MIN_RATE_HZ};
 use super::coro::Coro;
-use super::math::{audio_input, clamp, exp2, TWO_PI};
+use super::linea::{CHUNK, Chunk, blend, darken, glide, over_chunk, peak, tape, thin};
+use super::math::{TWO_PI, clamp, exp2};
 
 pub const MAX_TIME_MS: f32 = 3000.0;
 pub const MIN_TIME_MS: f32 = 20.0;
 /// The longest delay at 48 kHz.
 const RING: usize = 144_064;
-const FADE_SAMPLES: f32 = 1920.0;
+const _: () = assert!(RING % CHUNK == 0 && MAX_TIME_MS as usize * 48 + CHUNK < RING);
+/// 40 ms, in chunks.
+const FADE_CHUNKS: f32 = 120.0;
 const MAX_FEEDBACK: f32 = 0.98;
 
 #[derive(Clone, Copy)]
@@ -55,8 +58,8 @@ impl Default for Parameters {
 
 #[repr(C)]
 pub struct CoroDelay {
-    ring_l: [i16; RING],
-    ring_r: [i16; RING],
+    tape_l: [i16; RING],
+    tape_r: [i16; RING],
     coro: Coro,
     pub current: Parameters,
     /// The mixer's sample rate: a second and a millisecond.
@@ -72,34 +75,23 @@ pub struct CoroDelay {
     cross: f32,
     tone_coef: f32,
     low_coef: f32,
-    tone_l: f32,
-    tone_r: f32,
-    low_l: f32,
-    low_r: f32,
-}
-
-#[inline(always)]
-fn to_i16(x: f32) -> i16 {
-    let v = clamp(x, -1.0, 1.0) * 32767.0;
-    (if v >= 0.0 { v + 0.5 } else { v - 0.5 }) as i16
+    tone: [f32; 2],
+    low: [f32; 2],
 }
 
 /// Untouched up to 0.8, then rounded off towards 1 instead of a hard edge.
 #[inline(always)]
-fn ceiling(x: f32) -> f32 {
-    let size = x.abs();
-    if size <= 0.8 {
-        return x;
+fn ceiling(x: &mut Chunk) {
+    if peak(x) <= 0.8 {
+        return;
     }
-    let over = size - 0.8;
-    let y = 0.8 + over / (1.0 + 5.0 * over);
-    if x < 0.0 { -y } else { y }
-}
-
-#[inline(always)]
-fn glide(current: f32, target: f32, k: f32) -> f32 {
-    let d = target - current;
-    if d > -1e-6 && d < 1e-6 { target } else { current + d * k }
+    for x in x {
+        let over = x.abs() - 0.8;
+        if over > 0.0 {
+            let y = 0.8 + over / (1.0 + 5.0 * over);
+            *x = if *x < 0.0 { -y } else { y };
+        }
+    }
 }
 
 impl CoroDelay {
@@ -133,26 +125,50 @@ impl CoroDelay {
         (clamp(ms, MIN_TIME_MS, MAX_TIME_MS) * self.per_ms + 0.5) as usize
     }
 
-    #[inline(always)]
-    fn read(ring: &[i16; RING], write: usize, delay: usize) -> f32 {
-        let at = if write >= delay { write - delay } else { write + RING - delay };
-        ring.get(at).copied().unwrap_or(0) as f32 * (1.0 / 32767.0)
+    /// Many samples in place, a multiple of `CHUNK`.
+    pub fn process_block(&mut self, left: &mut [f32], right: &mut [f32]) {
+        // Once a block: clearing memory is slow here.
+        let mut work = [[0.0; CHUNK]; 3];
+        for (left, right) in left.as_chunks_mut().0.iter_mut().zip(right.as_chunks_mut().0) {
+            self.process_chunk(left, right, &mut work);
+        }
     }
 
-    pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let p = self.current;
-        let (left, right) = self.coro.process(audio_input(left), audio_input(right), p.chorus, p.rate_hz);
-        self.feedback = glide(self.feedback, clamp(p.feedback, 0.0, 1.0) * MAX_FEEDBACK, 0.001);
-        self.direct = glide(self.direct, clamp(p.direct, 0.0, 1.0), 0.001);
-        self.cross = glide(self.cross, if p.ping_pong { 1.0 } else { 0.0 }, 0.001);
+    /// The tape `now` samples ago, or on its way over to `next`.
+    #[inline(never)]
+    fn repeat(ring: &[i16; RING], write: usize, now: usize, next: usize, fade: [f32; 2], out: &mut Chunk, work: &mut Chunk) {
+        tape::read(ring, write, now as f32, now as f32, out);
+        if next != now {
+            tape::read(ring, write, next as f32, next as f32, work);
+            let old = [1.0 - fade[0], 1.0 - fade[1]];
+            for (n, (out, new)) in out.iter_mut().zip(work).enumerate() {
+                let far = n as f32 * (1.0 / CHUNK as f32);
+                let gain = old[0] + (old[1] - old[0]) * far;
+                *out = *out * gain + *new * (1.0 - gain);
+            }
+        }
+    }
 
-        let mut l = Self::read(&self.ring_l, self.write, self.now);
-        let mut r = Self::read(&self.ring_r, self.write, self.now);
+    fn process_chunk(&mut self, left: &mut Chunk, right: &mut Chunk, work: &mut [Chunk; 3]) {
+        let p = self.current;
+        self.coro.process(left, right, p.chorus, p.rate_hz, work);
+        const QUICK: f32 = over_chunk(0.001);
+        let slide = |value: &mut f32, wanted: f32| {
+            let from = *value;
+            *value = glide(from, wanted, QUICK);
+            [from, *value]
+        };
+        let feedback = slide(&mut self.feedback, clamp(p.feedback, 0.0, 1.0) * MAX_FEEDBACK);
+        let direct = slide(&mut self.direct, clamp(p.direct, 0.0, 1.0));
+        let cross = slide(&mut self.cross, if p.ping_pong { 1.0 } else { 0.0 });
+
+        let [l, r, store] = work;
+        let fade = [self.fade, self.fade + 1.0 / FADE_CHUNKS];
+        Self::repeat(&self.tape_l, self.write, self.now, self.next, fade, l, store);
+        Self::repeat(&self.tape_r, self.write, self.now, self.next, fade, r, store);
         if self.next != self.now {
-            self.fade += 1.0 / FADE_SAMPLES;
-            l += (Self::read(&self.ring_l, self.write, self.next) - l) * self.fade;
-            r += (Self::read(&self.ring_r, self.write, self.next) - r) * self.fade;
-            if self.fade >= 1.0 {
+            self.fade = fade[1];
+            if self.fade >= 0.999 {
                 self.now = self.next;
             }
         } else {
@@ -164,36 +180,38 @@ impl CoroDelay {
         }
 
         // Feedback path: high cut, low cut.
-        self.tone_l += self.tone_coef * (l - self.tone_l) + 1e-20;
-        self.tone_r += self.tone_coef * (r - self.tone_r) + 1e-20;
-        self.low_l += self.low_coef * (self.tone_l - self.low_l) + 1e-20;
-        self.low_r += self.low_coef * (self.tone_r - self.low_r) + 1e-20;
-        let echo_l = self.tone_l - self.low_l;
-        let echo_r = self.tone_r - self.low_r;
+        darken(l, r, &mut self.tone, self.tone_coef);
+        thin(l, r, &mut self.low, self.low_coef);
 
         // Ping-pong: the input goes in on the left only and the sides cross.
-        let c = self.cross;
-        let middle = 0.5 * (left + right);
-        let in_l = left + (middle - left) * c;
-        let in_r = right * (1.0 - c);
-        let back_l = echo_l + (echo_r - echo_l) * c;
-        let back_r = echo_r + (echo_l - echo_r) * c;
         // The repeats go in pairs, left and right equally loud (so one round
         // is heard on both sides even with RIPETIZIONI at 0); each pair is
         // down by what two plain repeats would be.
-        let (fb_l, fb_r) = (self.feedback * (1.0 - c) + self.feedback * self.feedback * c, self.feedback * (1.0 - c) + c);
-        let store_l = to_i16(ceiling(in_l + fb_l * back_l));
-        let store_r = to_i16(ceiling(in_r + fb_r * back_r));
-        if let Some(slot) = self.ring_l.get_mut(self.write) {
-            *slot = store_l;
+        let at = |n: usize| {
+            let (c, f) = (cross[n], feedback[n]);
+            let (fb_l, fb_r) = (f * (1.0 - c) + f * f * c, f * (1.0 - c) + c);
+            [1.0 - 0.5 * c, 0.5 * c, 1.0 - c, fb_l * (1.0 - c), fb_l * c, fb_r * (1.0 - c), fb_r * c]
+        };
+        let (from, to) = (at(0), at(1));
+        let g = |n: usize| [from[n], to[n]];
+        blend(store, false, left, g(0), right, g(1));
+        blend(store, true, l, g(3), r, g(4));
+        ceiling(store);
+        tape::write(&mut self.tape_l, self.write, store);
+        blend(store, false, right, g(2), r, g(5));
+        if to[6] != 0.0 || from[6] != 0.0 {
+            blend(store, true, l, g(6), l, [0.0; 2]);
         }
-        if let Some(slot) = self.ring_r.get_mut(self.write) {
-            *slot = store_r;
+        ceiling(store);
+        self.write = tape::write(&mut self.tape_r, self.write, store);
+
+        if direct == [0.0; 2] {
+            (*left, *right) = (*l, *r);
+        } else {
+            *store = *left;
+            blend(left, false, l, [1.0; 2], store, direct);
+            *store = *right;
+            blend(right, false, r, [1.0; 2], store, direct);
         }
-        self.write += 1;
-        if self.write >= RING {
-            self.write = 0;
-        }
-        (echo_l + self.direct * left, echo_r + self.direct * right)
     }
 }

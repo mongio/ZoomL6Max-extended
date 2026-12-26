@@ -26,6 +26,8 @@ mod edit;
 mod grana;
 #[path = "guard.rs"]
 mod guard;
+#[path = "../../../comune/linea.rs"]
+mod linea;
 #[path = "math.rs"]
 mod math;
 #[path = "link.rs"]
@@ -171,9 +173,9 @@ cells! {
     /// When an instrument was turned on, and what efx-loader was told.
     STARTED_AT = 0;
     RESET_MAX = 0;
-    /// efx-loader's two words on the heavy effects (0x105); the block stopped one.
-    HEAVY = 0;
-    SHED = 0;
+    /// efx-loader's three words on the effect (0x105); what the block decided on it.
+    EFFECT = 0;
+    EFFECT_NEWS = 0;
     /// The meter leaves the dialog to other texts until this tick.
     QUIET_UNTIL = 0;
 }
@@ -189,7 +191,8 @@ struct Audio {
     blocks: u32,
     counted_from: u32,
     last_start: u32,
-    heavy_ran: u32,
+    effect_ran: u32,
+    effect_changes: u32,
 }
 const AUDIO_WORDS: usize = core::mem::size_of::<Audio>() / 4 + 1;
 #[unsafe(link_section = ".data.octo")]
@@ -279,17 +282,22 @@ unsafe extern "C" fn octo_block() {
     // silence is the audio stopping.)
     let load = if gap > period * 150 && gap < period * 1000 { load.max(1000) } else { load };
     let own = share(middle.wrapping_sub(start));
-    let words = HEAVY.load(Relaxed) as *mut u32;
-    let mut heavy = false;
+    let words = EFFECT.load(Relaxed) as *mut u32;
+    let mut block = guard::Block { load, own: if sounds { own.max(1) } else { 0 }, effect: false, paused: false, changed: false };
     if !words.is_null() {
-        let ran = unsafe { words.add(1).read_volatile() };
-        heavy = ran != audio.heavy_ran;
-        audio.heavy_ran = ran;
+        let [paused, ran, changes] = unsafe { words.cast::<[u32; 3]>().read_volatile() };
+        block.paused = paused != 0;
+        block.effect = ran != audio.effect_ran;
+        block.changed = changes != audio.effect_changes;
+        (audio.effect_ran, audio.effect_changes) = (ran, changes);
     }
-    audio.guard.step(load, if sounds { own } else { 0 }, heavy);
-    if core::mem::take(&mut audio.guard.shed) {
-        unsafe { words.write_volatile(1) };
-        SHED.store(1, Release);
+    match audio.guard.step(block) {
+        guard::Effect::Stop => {
+            unsafe { words.write_volatile(1) };
+            EFFECT_NEWS.store(STOPPED, Release);
+        }
+        guard::Effect::Return => EFFECT_NEWS.store(MAY_RETURN, Release),
+        guard::Effect::AsItIs => {}
     }
     LEVEL.store(audio.guard.level, Relaxed);
     LOAD.store(audio.guard.average(), Relaxed);
@@ -338,7 +346,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         grana::BANK.start();
         grana::find_clock();
     }
-    find_heavy();
+    find_effect();
     let mut keeper = grana::Keeper::NEW;
     let mut viewer = grana::Viewer::NEW;
     let mut link = link::Link::NEW;
@@ -359,10 +367,14 @@ unsafe extern "C" fn task(_: *mut u8) {
             gone = 0;
             let started = STARTED_AT.load(Relaxed);
             // After the page's name.
-            if SHED.load(Acquire) != 0 && now().wrapping_sub(started) > 1800 {
-                SHED.store(0, Relaxed);
+            let news = EFFECT_NEWS.load(Acquire);
+            if news == MAY_RETURN {
+                tell_effects(0);
+            }
+            if news != 0 && (news == MAY_RETURN || now().wrapping_sub(started) > 1800) {
+                EFFECT_NEWS.store(0, Relaxed);
                 quiet(2500);
-                tell_effects(2);
+                tell_effects(if news == MAY_RETURN { 3 } else { 2 });
             }
         } else if gone < 5 {
             gone += 1;
@@ -481,10 +493,10 @@ fn page_turn(page: usize, encoder: u32, delta: i32) {
     }
 }
 
-fn show_page(page: usize) {
+fn show_page(page: usize, arrived: bool) {
     match page.checked_sub(GRANA_PAGES) {
-        Some(page) => grana::show_page(page),
-        None => octo::show_page(page),
+        Some(page) => grana::show_page(page, arrived),
+        None => octo::show_page(page, arrived),
     }
 }
 
@@ -521,7 +533,7 @@ fn old_sound() -> Option<([u32; octo::SOUNDS], [u32; 4])> {
 
 /// One at a time: the other one goes out.
 fn start(which: u32) {
-    SHED.store(0, Relaxed);
+    EFFECT_NEWS.store(0, Relaxed);
     STARTED_AT.store(now().max(1), Relaxed);
     octo::keys::release_all();
     grana::keys::release_all();
@@ -532,15 +544,20 @@ fn start(which: u32) {
     INSTRUMENT.store(which, Release);
 }
 
-/// efx-loader (0x105): 0 the instrument went out, 2 say that SCIA stopped for it.
+/// `EFFECT_NEWS`.
+const STOPPED: u32 = 1;
+const MAY_RETURN: u32 = 2;
+
+/// efx-loader (0x105): 0 there is room for the effect again, 2 say that it
+/// stopped, 3 that it is back.
 fn tell_effects(what: u32) {
     unsafe { mixer_apply_channel_parameter(text::DIALOG_MAGIC, 0x105, 0, 0, what) };
 }
 
-fn find_heavy() {
+fn find_effect() {
     let mut at = 0u32;
     unsafe { mixer_apply_channel_parameter(text::DIALOG_MAGIC, 0x105, 0, &raw mut at as i32, 1) };
-    HEAVY.store(unsafe { (&raw const at).read_volatile() }, Release);
+    EFFECT.store(unsafe { (&raw const at).read_volatile() }, Release);
 }
 
 fn stop(which: u32) {

@@ -1,6 +1,8 @@
 #![allow(dead_code, unused_imports)]
 //! Prove sul computer dei motori di OCTO e GRANA e della protezione (non entra
 //! nel mixer).
+#[path = "../comune/linea.rs"]
+mod linea;
 #[path = "l6max/src/math.rs"]
 mod math;
 #[path = "l6max/src/octo/engine.rs"]
@@ -70,27 +72,48 @@ fn run(e: &mut Engine, d: Option<&mut [i16; 2 * LINE]>, p: &Parameters, blocks: 
     run(&mut e, Some(&mut d), &q, 3000); q.level = [0.0; 4];
     run(&mut e, Some(&mut d), &q, 30000); assert!(e.silent());
 }
+/// Un blocco: carico, parte dello strumento, effetto acceso, in pausa.
+fn blocco(g: &mut guard::Guard, load: u32, own: u32, effect: bool, paused: bool) -> guard::Effect {
+    g.step(guard::Block { load, own, effect: effect && !paused, paused, changed: false })
+}
 #[test] fn guard_steps() {
-    let mut g = zeroed::<guard::Guard>();
-    for _ in 0..5000 { assert_eq!(g.step(600, 90, false), 0); }
-    for _ in 0..60 { g.step(850, 90, false); } assert_eq!(g.level, 1);
-    for _ in 0..4000 { g.step(500, 90, false); } assert_eq!(g.level, 0);
-    // Un effetto pesante: fuori, e resta fuori finche' non c'e' posto.
-    for _ in 0..3 { g.step(990, 90, false); } assert_eq!(g.level, 3);
-    for _ in 0..200000 { g.step(700, 0, false); } assert_eq!(g.level, 3);
-    for _ in 0..3000 { g.step(400, 0, false); } assert_eq!(g.level, 2);
-    for _ in 0..8000 { g.step(490, 90, false); } assert_eq!(g.level, 0);
-    // Un blocco lungo da solo non conta, uno si' e uno no sono troppi.
-    g.step(1300, 90, false); for _ in 0..10 { g.step(490, 90, false); } assert_eq!(g.level, 0);
-    for n in 0..6 { g.step(if n % 2 == 0 { 1300 } else { 650 }, 90, false); } assert_eq!(g.level, 3);
-    // Con SCIA accesa si ferma lei, lo strumento resta intero.
-    let mut g = zeroed::<guard::Guard>();
-    for _ in 0..60 { g.step(850, 90, true); } assert!(g.shed && g.level == 0);
-    let mut g = zeroed::<guard::Guard>();
-    for _ in 0..2 { g.step(990, 90, true); } assert!(g.shed && g.level == 0);
-    // Strumento spento: nessuno la tocca.
-    let mut g = zeroed::<guard::Guard>();
-    for _ in 0..60 { g.step(850, 0, true); } assert!(!g.shed);
+    use guard::{Effect::*, Guard};
+    let nuovo = zeroed::<Guard>;
+    // Senza effetti nostri: lo strumento cala di un gradino e poi torna intero.
+    let mut g = nuovo();
+    for _ in 0..5000 { blocco(&mut g, 600, 90, false, false); assert_eq!(g.level, 0); }
+    for _ in 0..90 { blocco(&mut g, 880, 90, false, false); } assert_eq!(g.level, 1);
+    for _ in 0..2400 { blocco(&mut g, 600, 90, false, false); } assert_eq!(g.level, 0);
+    // Blocchi troppo lunghi: prima il minimo che suona, poi fuori; torna quando c'e' posto.
+    for _ in 0..3 { blocco(&mut g, 990, 90, false, false); } assert_eq!(g.level, 2);
+    for _ in 0..3 { blocco(&mut g, 990, 60, false, false); } assert_eq!(g.level, 3);
+    for _ in 0..100_000 { blocco(&mut g, 780, 0, false, false); } assert_eq!(g.level, 3);
+    for _ in 0..1700 { blocco(&mut g, 600, 0, false, false); } assert_eq!(g.level, 2);
+    for _ in 0..4700 { blocco(&mut g, 650, 90, false, false); } assert_eq!(g.level, 0);
+    // Uno o due blocchi lunghi (Play, USB) non contano, neanche se capitano ogni tanto.
+    let mut g = nuovo();
+    for n in 0..20_000 { let l = if n % 50 < 2 { 1300 } else { 690 }; assert_eq!(blocco(&mut g, l, 90, true, false), AsItIs); assert_eq!(g.level, 0); }
+    // Uno si' e uno no, a lungo, sono troppi.
+    let fermo = (0..20).any(|n| blocco(&mut g, if n % 2 == 0 { 1300 } else { 650 }, 90, true, false) == Stop); assert!(fermo && g.level == 0);
+    // Appena cambiato effetto la memoria si pulisce: serve di piu'.
+    let mut g = nuovo(); for _ in 0..100 { blocco(&mut g, 600, 90, true, false); }
+    g.step(guard::Block { load: 1200, own: 90, effect: true, paused: false, changed: true });
+    for _ in 0..6 { assert_eq!(blocco(&mut g, 1200, 90, true, false), AsItIs); } for _ in 0..500 { assert_eq!(blocco(&mut g, 640, 90, true, false), AsItIs); }
+    // Il mixer: di base `base`, l'effetto 60, lo strumento 90. Con la base alta si
+    // ferma l'effetto; torna da solo quando la base scende, non prima.
+    let mut g = nuovo(); let mut paused = false; let mut news = vec![];
+    let mut giro = |g: &mut Guard, base: u32, blocks: usize, news: &mut Vec<(usize, guard::Effect)>| for n in 0..blocks {
+        match blocco(g, base + 90 + if paused { 0 } else { 60 }, 90, true, paused) { AsItIs => {} x => { paused = x == Stop; news.push((n, x)); } }
+        assert_eq!(g.level, 0);
+    };
+    giro(&mut g, 560, 3000, &mut news); assert!(news.is_empty());
+    giro(&mut g, 720, 100_000, &mut news); assert!(news.len() == 1 && news[0].1 == Stop && news[0].0 < 120, "{news:?}"); news.clear();
+    giro(&mut g, 560, 3000, &mut news); assert!(news.len() == 1 && news[0].1 == Return && news[0].0 < 1700, "{news:?}"); news.clear();
+    // Se il carico va e viene, aspetta sempre di piu' invece di accendersi e spegnersi.
+    for _ in 0..40 { giro(&mut g, 720, 750, &mut news); giro(&mut g, 560, 2250, &mut news); }
+    println!("va e viene per 160 s: {} cambi", news.len()); assert!(news.len() < 24, "{news:?}");
+    // Strumento spento: l'effetto non lo tocca nessuno.
+    let mut g = nuovo(); for _ in 0..200 { assert_eq!(blocco(&mut g, 950, 0, true, false), AsItIs); }
 }
 #[test] fn glides_and_filters() {
     let mut e = zeroed::<Engine>(); let mut q = p(); q.delay = 0.0; q.drive = 0.0; q.sweep = 0.0; q.modulation = [0.0; 2]; q.shape = 1.0; q.resonance = 0.0;

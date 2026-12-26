@@ -4,14 +4,15 @@
 //! it is the mixer's, TAP is the usual one.
 //!
 //! The pages of the other patches (LFO, pads) and the effects' editor come
-//! first: the instrument waits until they close.
+//! first: the instrument waits until they close. One of its buttons closes the
+//! effects' editor and goes straight to its page.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{INSTRUMENT, grana, page_of_mode, page_row, page_turn, show_page, turn_page};
+use super::{INSTRUMENT, grana, now, page_of_mode, page_row, page_turn, show_page, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -32,6 +33,10 @@ static ACTIVE: AtomicU32 = AtomicU32::new(0);
 /// What efx-loader was told last.
 #[unsafe(link_section = ".data.octo")]
 static TOLD: AtomicU32 = AtomicU32::new(0);
+/// When the task last saw the effects' editor open (0 = never): on another
+/// button's press efx-loader closes it before this patch is asked.
+#[unsafe(link_section = ".data.octo")]
+static EFFECT_OPEN: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static DRAWING: AtomicU32 = AtomicU32::new(0);
 /// Values moved without the encoders: MIDI, a preset, the editor.
@@ -41,14 +46,19 @@ static STALE: AtomicU32 = AtomicU32::new(0);
 static STOCK_RING: [AtomicU32; 8] = [const { AtomicU32::new(NONE) }; 8];
 
 /// Bits of efx-loader's note on the encoders.
-const OTHER: u32 = 1 | 1 << 8;
+const EFFECT: u32 = 1 << 8;
+const OTHER: u32 = 1 | EFFECT;
 const MINE: u32 = 2;
 const TAP_MINE: u32 = 4;
 
-fn others() -> bool {
+fn note() -> u32 {
     let mut state = 0u32;
     unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, 0x101, 0, &raw mut state as usize as i32, 0) };
-    (unsafe { (&raw const state).read_volatile() }) & OTHER != 0
+    unsafe { (&raw const state).read_volatile() }
+}
+
+fn others() -> bool {
+    note() & OTHER != 0
 }
 
 fn tell(state: u32) {
@@ -78,10 +88,14 @@ pub fn refresh() {
         }
         return;
     }
+    let note = if recorder() { note() } else { 0 };
+    if note & OTHER == EFFECT {
+        EFFECT_OPEN.store(now().max(1), Relaxed);
+    }
     if !recorder() {
         return change(None);
     }
-    if others() {
+    if note & OTHER != 0 {
         // Another page wrote its own note over ours.
         TOLD.store(0, Release);
         return change(None);
@@ -101,6 +115,11 @@ pub fn refresh() {
         None => 0,
     });
     change(page);
+}
+
+fn effect_was_open() -> bool {
+    let at = EFFECT_OPEN.swap(0, AcqRel);
+    at != 0 && now().wrapping_sub(at) < 300
 }
 
 /// On these mixer pages TAP takes the encoders for the instrument.
@@ -161,7 +180,7 @@ pub fn show_first() {
         turn_page(SUB_MIX, false);
         refresh();
         if let Some(n) = active() {
-            show_page(n);
+            show_page(n, true);
         }
     } else {
         // Through our own hook, which shows the page's name.
@@ -216,7 +235,7 @@ pub unsafe fn octo_tap() {
         OWN.store(1, Release);
         refresh();
         if let Some(n) = active() {
-            show_page(n);
+            show_page(n, true);
         }
         return hook_done();
     }
@@ -228,6 +247,14 @@ pub unsafe fn octo_mode_button(mode: u32, event: u32) {
     if INSTRUMENT.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
         return hook_continue(mode, event);
     }
+    let mut arrived = false;
+    if event == 1 && INSTRUMENT.load(Relaxed) != 0 && page_of_mode(mode).is_some() && effect_was_open() {
+        // From the effect's values straight to the instrument's.
+        TOLD.store(0, Release);
+        tell(MINE);
+        OWN.store(1, Release);
+        arrived = true;
+    }
     if event == 1 {
         // The button of the page already open turns it.
         let again = SETUP_OPEN.swap(0, AcqRel) == 0 && active().is_some() && mode == unsafe { mixer_parameter_mode() };
@@ -237,7 +264,7 @@ pub unsafe fn octo_mode_button(mode: u32, event: u32) {
     refresh();
     if event == 1 {
         if let Some(n) = active() {
-            show_page(n);
+            show_page(n, arrived);
         }
     }
     result

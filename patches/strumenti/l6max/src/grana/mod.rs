@@ -633,7 +633,8 @@ pub fn sight(audio: *const Audio) -> engine::Sight {
     engine::Sight(unsafe { &raw const (*audio).engine })
 }
 
-pub fn show_page(page: usize) {
+/// `arrived`: the encoders were somebody else's until now.
+pub fn show_page(page: usize, arrived: bool) {
     let (title, name): (&[u8], &[u8]) = match page {
         LAYERS_1 => (b"GRANA 1/3", b"STRATI"),
         LAYERS_2 => (b"GRANA 2/3", b"PITCH E PAN"),
@@ -642,11 +643,12 @@ pub fn show_page(page: usize) {
         GRAINS_2 => (b"GRANA 2/2", b"MOTORE"),
         SHAPE_1 => (b"GRANA 1/2", b"FORMA"),
         SHAPE_2 => (b"GRANA 2/2", b"LFO 1 E 2"),
-        PRESETS => return BANK.show(),
+        PRESETS if !arrived => return BANK.show(),
+        PRESETS => (b"GRANA 1/2", b"PRESET"),
         SAMPLER => (b"GRANA 2/2", b"SAMPLER"),
         _ => (b"GRANA", b"USCITE, CPU"),
     };
-    dialog(title, name);
+    dialog(if arrived { b"EDIT GRANA" } else { title }, name);
 }
 
 fn layer_title(n: usize) -> Text {

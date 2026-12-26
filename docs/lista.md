@@ -32,6 +32,12 @@ Stato al 26/12/2026: su GitHub c'è la 1.4 (il mixer mostra 1.32). Le cose fatte
 - Misura di Mario con la 1.31: SCIA da sola 64–67 %. Dalla 1.32 suona insieme a OCTO e GRANA; se il processore non basta si
   ferma lei e lo strumento resta intero. Riparte spegnendo lo strumento o scegliendola di nuovo.
 
+- **Pause di SCIA e CORALE** (Mario, 26/12, 1.32: capita con Play, e col telefono sull'audio USB). Corretto nella 1.33, da
+  provare: dopo aver girato TEMPO, DIMENSIONE o ECO > RIV SCIA restava nel modo lento; tutti gli effetti, GRANA e OCTO sono
+  più leggeri (vedi [Banco Spring](../patches/efx-banco/README.md)); l'effetto fermato torna da solo; un singhiozzo isolato
+  non conta più.
+- 1.33: dall'editor dell'effetto i pulsanti dello strumento portano subito alle sue pagine; il display scrive EDIT e il nome.
+
 ## Editor
 - Idea (domanda di Mario, 26/12): mandare i WAV dal computer alla microSD dall'editor, per pad e GRANA. Oggi si scelgono solo quelli
   già sulla scheda. Da valutare quanto ci mette via MIDI USB.

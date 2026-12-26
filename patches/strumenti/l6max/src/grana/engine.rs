@@ -639,8 +639,14 @@ impl Engine {
                 voice.heads[n] = fraction(voice.heads[n] + s.head[n]);
             }
 
-            for lane in self.bus.iter_mut().take(count) {
-                *lane = [0.0; FRAMES];
+            // Held, with nothing after the grains: straight into the mix.
+            let level = key.velocity * s.gain;
+            let straight = gate && voice.env == 1.0 && s.engine != RESONATOR;
+            let (volume, bus) = if straight { (level, &mut *out) } else { (1.0, &mut self.bus) };
+            if !straight {
+                for x in bus.iter_mut().take(count).flatten() {
+                    *x = 0.0;
+                }
             }
             let window = &WINDOWS[s.window];
             for grain in voice.grains.iter_mut() {
@@ -655,26 +661,44 @@ impl Engine {
                     continue;
                 }
                 if now.separate {
-                    grain.play(sound, window, ramp, &mut self.bus[n], None);
+                    grain.play(sound, window, ramp, volume, &mut bus[n], None);
                 } else {
-                    let [left, right, ..] = &mut self.bus;
-                    grain.play(sound, window, ramp, left, Some(right));
+                    let [left, right, ..] = &mut *bus;
+                    grain.play(sound, window, ramp, volume, left, Some(right));
                 }
             }
 
+            if straight {
+                continue;
+            }
             if s.engine == RESONATOR {
                 voice.ring(&s, base, count, now.separate, &mut strings[index], &mut self.bus);
             }
 
             // The envelope, frame by frame, and into the mix.
-            let level = key.velocity * s.gain;
             let mut env = voice.env;
             let slope = if gate { s.attack } else { -s.release };
-            for i in 0..FRAMES {
-                env = (env + slope).max(0.0).min(1.0);
-                let gain = env * level;
-                for (lane, bus) in out.iter_mut().zip(self.bus.iter()).take(count) {
-                    lane[i] += bus[i] * gain;
+            let mut gain = || {
+                env += slope;
+                if env > 1.0 {
+                    env = 1.0;
+                } else if env < 0.0 {
+                    env = 0.0;
+                }
+                env * level
+            };
+            if let ([left, right, ..], [a, b, ..], false) = (&mut *out, &self.bus, now.separate) {
+                for (((l, r), a), b) in left.iter_mut().zip(right).zip(a).zip(b) {
+                    let gain = gain();
+                    *l += a * gain;
+                    *r += b * gain;
+                }
+            } else {
+                for i in 0..FRAMES {
+                    let gain = gain();
+                    for (lane, bus) in out.iter_mut().zip(self.bus.iter()).take(count) {
+                        lane[i] += bus[i] * gain;
+                    }
                 }
             }
             voice.env = env;
@@ -728,14 +752,28 @@ impl Engine {
         // Limiters: instant up, 80 ms down. Left and right move together.
         let together = if count == 2 { 2 } else { 1 };
         for (lanes, limit) in out[..count].chunks_mut(together).zip(self.limit.iter_mut()) {
-            for i in 0..FRAMES {
-                let peak = lanes.iter().map(|lane| lane[i].max(-lane[i])).fold(0.0, f32::max) * DRIVE;
-                *limit = if peak > *limit { peak } else { *limit * 0.999_74 };
-                let gain = DRIVE * CEILING / limit.max(1.0);
-                for lane in lanes.iter_mut() {
-                    lane[i] *= gain;
+            let mut held = *limit;
+            let mut limited = |peak: f32| {
+                let peak = peak * DRIVE;
+                held = if peak > held { peak } else { held * 0.999_74 };
+                if held > 1.0 { DRIVE * CEILING / held } else { DRIVE * CEILING }
+            };
+            match lanes {
+                [left, right] => {
+                    for (l, r) in left.iter_mut().zip(right) {
+                        let (a, b) = (size(*l), size(*r));
+                        let gain = limited(if a > b { a } else { b });
+                        *l *= gain;
+                        *r *= gain;
+                    }
+                }
+                _ => {
+                    for x in lanes.iter_mut().flatten() {
+                        *x *= limited(size(*x));
+                    }
                 }
             }
+            *limit = held;
         }
     }
 
@@ -901,13 +939,122 @@ fn spawn(
     };
 }
 
+/// Two neighbours at `at`, weighed `4096 - part` and `part`: exact, and one
+/// load and one multiplication on the mixer.
+#[inline(always)]
+unsafe fn between(at: *const i16, part: i32) -> f32 {
+    #[cfg(target_arch = "arm")]
+    unsafe {
+        let pair = at.cast::<u32>().read_unaligned();
+        let weights = (4096 - part) | part << 16;
+        let sum: i32;
+        core::arch::asm!("smuad {0}, {1}, {2}", out(reg) sum, in(reg) pair, in(reg) weights,
+            options(pure, nomem, nostack));
+        sum as f32
+    }
+    #[cfg(not(target_arch = "arm"))]
+    unsafe {
+        (i32::from(at.read()) * (4096 - part) + i32::from(at.add(1).read()) * part) as f32
+    }
+}
+
+/// An even number of samples of a grain into left and right: the busiest loop of
+/// all, up to thirty-two of them run at once. `level` is the window's, on its
+/// way by `slope`; gives back where the sound got.
+///
+/// # Safety
+/// Every place from `place` on must be inside the sound.
+#[cfg(target_arch = "arm")]
+#[inline(always)]
+unsafe fn pairs(
+    data: *const i16,
+    place: i32,
+    step: i32,
+    level: f32,
+    slope: f32,
+    gains: [f32; 2],
+    left: &mut [f32],
+    right: &mut [f32],
+) -> i32 {
+    let mut place = place;
+    let count = left.len().min(right.len());
+    unsafe {
+        core::arch::asm!(
+            "2:",
+            "asr {a}, {place}, #12",
+            "ubfx {b}, {place}, #0, #12",
+            "add {place}, {place}, {step}",
+            "ldr {a}, [{data}, {a}, lsl #1]",
+            "rsb {b}, {b}, {b}, lsl #16",
+            "vldr d1, [{left}]",
+            "asr {c}, {place}, #12",
+            "add {b}, {b}, #4096",
+            "ubfx {d}, {place}, #0, #12",
+            "smuad {a}, {a}, {b}",
+            "add {place}, {place}, {step}",
+            "ldr {c}, [{data}, {c}, lsl #1]",
+            "rsb {d}, {d}, {d}, lsl #16",
+            "vadd.f32 s6, {level}, {slope}",
+            "add {d}, {d}, #4096",
+            "vldr d2, [{right}]",
+            "smuad {c}, {c}, {d}",
+            "vadd.f32 {level}, s6, {slope}",
+            "vmov s0, s1, {a}, {c}",
+            "vcvt.f32.s32 s0, s0",
+            "vcvt.f32.s32 s1, s1",
+            "vmul.f32 s0, s0, s6",
+            "vmul.f32 s1, s1, {level}",
+            "vmla.f32 s2, s0, {gl}",
+            "vmla.f32 s4, s0, {gr}",
+            "vmla.f32 s3, s1, {gl}",
+            "vmla.f32 s5, s1, {gr}",
+            "subs {count}, {count}, #2",
+            "vstmia {left}!, {{d1}}",
+            "vstmia {right}!, {{d2}}",
+            "bne 2b",
+            a = out(reg) _, b = out(reg) _, c = out(reg) _, d = out(reg) _,
+            place = inout(reg) place,
+            step = in(reg) step,
+            data = in(reg) data,
+            left = inout(reg) left.as_mut_ptr() => _,
+            right = inout(reg) right.as_mut_ptr() => _,
+            count = inout(reg) count => _,
+            level = inout(sreg) level => _,
+            slope = in(sreg) slope,
+            gl = in(sreg) gains[0],
+            gr = in(sreg) gains[1],
+            out("s0") _, out("s1") _, out("s2") _, out("s3") _, out("s4") _, out("s5") _, out("s6") _,
+            options(nostack),
+        );
+    }
+    place
+}
+
+/// The size of a number, without its sign.
+#[inline(always)]
+fn size(x: f32) -> f32 {
+    f32::from_bits(x.to_bits() & 0x7fff_ffff)
+}
+
+/// The sound comes from the slow memory: ask for it before it is needed.
+#[inline(always)]
+fn ahead(at: *const i16) {
+    #[cfg(target_arch = "arm")]
+    unsafe {
+        core::arch::asm!("pld [{0}]", in(reg) at, options(readonly, nostack, preserves_flags));
+    }
+    #[cfg(not(target_arch = "arm"))]
+    let _ = at;
+}
+
 impl Grain {
-    /// A block of the grain into one lane or two.
+    /// A block of the grain into one lane or two, `volume` times as loud.
     fn play(
         &mut self,
         sound: &Sound,
         window: &[i16; POINTS],
         ramp: [f32; 2],
+        volume: f32,
         left: &mut [f32; FRAMES],
         mut right: Option<&mut [f32; FRAMES]>,
     ) {
@@ -918,10 +1065,23 @@ impl Grain {
             return;
         }
         let data = sound.data.as_ptr();
+        // `between` gives 4096 times the sample.
+        let [to_left, to_right] = self.gain.map(|g| g * volume * (1.0 / ONE));
+        // The window is made of 256 straight pieces: a line inside one of them
+        // may be long, and a slide wants short ones.
+        let long = if self.bend != 0 {
+            LINE
+        } else if self.speed <= 1.0 / 8192.0 {
+            32
+        } else if self.speed <= 1.0 / 4096.0 {
+            16
+        } else {
+            LINE
+        };
         let mut i = self.delay as usize;
         self.delay = 0;
         while i < FRAMES {
-            let line = LINE.min(FRAMES - i);
+            let line = long.min(FRAMES - i);
             let next = self.phase + self.speed * line as f32;
             let last = next >= 1.0;
             let at = i + line;
@@ -929,38 +1089,66 @@ impl Grain {
                 0.0
             } else {
                 let x = next * (POINTS - 1) as f32;
-                let k = x as usize;
-                let (a, b) = (f32::from(window[k]), f32::from(window[(k + 1).min(POINTS - 1)]));
+                let k = (x as usize).min(POINTS - 2);
+                let (a, b) = (f32::from(window[k]), f32::from(window[k + 1]));
                 (a + (b - a) * (x - k as f32)) * (1.0 / 32_768.0)
             } * (ramp[0] + (ramp[1] - ramp[0]) * at as f32 * (1.0 / BLOCK));
-            let slope = (to - self.level) * if line == LINE { 1.0 / LINE as f32 } else { 1.0 / line as f32 };
+            let slope = (to - self.level) * match line {
+                32 => 1.0 / 32.0,
+                16 => 1.0 / 16.0,
+                LINE => 1.0 / LINE as f32,
+                _ => 1.0 / line as f32,
+            };
             let mut level = self.level;
             let mut place = self.place;
             let step = self.step;
-            let mut read = || {
-                let whole = (place >> 12) as usize;
-                let (a, b) = unsafe { (f32::from(data.add(whole).read()), f32::from(data.add(whole + 1).read())) };
-                let part = (place & 4095) as f32 * (1.0 / ONE);
-                place += step;
-                if place >= end {
-                    place -= end;
-                } else if place < 0 {
-                    place += end;
-                }
-                level += slope;
-                (a + (b - a) * part) * level
+            let over = place + step * line as i32;
+            let (Some(left), right) = (left.get_mut(i..at), right.as_deref_mut().and_then(|r| r.get_mut(i..at))) else {
+                return;
             };
-            match right.as_deref_mut() {
-                Some(right) => {
-                    for (l, r) in left[i..at].iter_mut().zip(right[i..at].iter_mut()) {
-                        let x = read();
-                        *l += x * self.gain[0];
-                        *r += x * self.gain[1];
+            // The whole line inside the sound: nothing to look after.
+            if over >= 0 && over < end {
+                ahead(unsafe { data.offset((over >> 12) as isize) });
+                let read = || {
+                    let x = unsafe { between(data.add((place >> 12) as usize), place & 4095) };
+                    place += step;
+                    level += slope;
+                    x * level
+                };
+                match right {
+                    #[cfg(target_arch = "arm")]
+                    Some(right) if line % 2 == 0 => {
+                        place = unsafe { pairs(data, place, step, level, slope, [to_left, to_right], left, right) };
+                    }
+                    Some(right) => {
+                        let mut read = read;
+                        for (l, r) in left.iter_mut().zip(right) {
+                            let x = read();
+                            *l += x * to_left;
+                            *r += x * to_right;
+                        }
+                    }
+                    None => {
+                        let mut read = read;
+                        for l in left {
+                            *l += read() * to_left;
+                        }
                     }
                 }
-                None => {
-                    for l in left[i..at].iter_mut() {
-                        *l += read() * self.gain[0];
+            } else {
+                let mut right = right;
+                for (n, l) in left.iter_mut().enumerate() {
+                    let x = unsafe { between(data.add((place >> 12) as usize), place & 4095) };
+                    place += step;
+                    if place >= end {
+                        place -= end;
+                    } else if place < 0 {
+                        place += end;
+                    }
+                    level += slope;
+                    *l += x * level * to_left;
+                    if let Some(r) = right.as_deref_mut().and_then(|r| r.get_mut(n)) {
+                        *r += x * level * to_right;
                     }
                 }
             }
@@ -1011,23 +1199,40 @@ impl Voice {
         }
         let scale = s.pluck * if separate { 0.36 } else { 0.5 };
         let dry = 1.0 - s.ring;
-        for i in 0..FRAMES {
-            let x: f32 = bus.iter().take(count).map(|lane| lane[i]).sum::<f32>() * scale;
-            self.dc += (x - self.dc) * 0.004;
-            let x = x - self.dc;
-            let at = self.write.wrapping_sub(whole);
-            let a = line[at as usize % STRING];
-            let b = line[at.wrapping_sub(1) as usize % STRING];
+        let (mut write, mut dc, mut low, mut all) = (self.write, self.dc, self.low, self.all);
+        let (damp, bell, feedback, ring) = (s.damp, s.bell, s.feedback, s.ring);
+        let mut b = line[write.wrapping_sub(whole + 1) as usize % STRING];
+        let mut string = |x: f32| {
+            let x = x * scale;
+            dc += (x - dc) * 0.004;
+            let x = x - dc;
+            let a = line[write.wrapping_sub(whole) as usize % STRING];
             let y = a + (b - a) * part;
-            self.low += (y - self.low) * s.damp;
-            let y = self.all[0] + s.bell * (self.all[1] - self.low);
-            self.all = [self.low, y];
-            let y = (y * s.feedback + x).max(-1.0).min(1.0);
-            line[self.write as usize % STRING] = y;
-            self.write = self.write.wrapping_add(1);
-            for (lane, share) in bus.iter_mut().zip(out.iter()).take(count) {
-                lane[i] = lane[i] * dry + y * s.ring * share;
+            b = a;
+            low += (y - low) * damp;
+            let y = all[0] + bell * (all[1] - low);
+            all = [low, y];
+            let y = y * feedback + x;
+            let y = if y > 1.0 { 1.0 } else if y < -1.0 { -1.0 } else { y };
+            line[write as usize % STRING] = y;
+            write = write.wrapping_add(1);
+            y
+        };
+        if separate {
+            for i in 0..FRAMES {
+                let y = string(bus.iter().take(count).map(|lane| lane[i]).sum());
+                for (lane, share) in bus.iter_mut().zip(out.iter()).take(count) {
+                    lane[i] = lane[i] * dry + y * ring * share;
+                }
+            }
+        } else {
+            let [left, right, ..] = bus;
+            for (l, r) in left.iter_mut().zip(right) {
+                let y = string(*l + *r) * ring;
+                *l = *l * dry + y;
+                *r = *r * dry + y;
             }
         }
+        (self.write, self.dc, self.low, self.all) = (write, dc, low, all);
     }
 }

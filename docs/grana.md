@@ -135,11 +135,11 @@ preset e banchi via USB.
 
 ## Il processore
 
-**SCIA** suona insieme a GRANA; se il processore non basta si ferma lei (il display lo scrive) e riparte quando spegni GRANA
-o la scegli di nuovo.
+**Menu → GRANA → Processore** mostra quanto usano GRANA e tutto l'audio (encoder 8 azzera il massimo, TAP esce).
 
-**Menu → GRANA → Processore** mostra quanto usano GRANA e tutto l'audio (encoder 8 azzera il massimo, TAP esce). Sopra l'80 % GRANA dimezza i grani, poi scende a due
-voci, poi va in pausa e lo scrive; riparte da sola quando c'è posto.
+Se il processore non basta si ferma prima l'effetto, se è uno dei nostri (il display scrive il suo nome e IN PAUSA), e torna
+da solo quando c'è posto (RIPARTE). Con gli effetti di serie GRANA dimezza i grani, poi scende a due voci, poi va in pausa;
+torna allo stesso modo. Vedi [OCTO](octo.md#il-processore).
 
 ## Provato e no
 

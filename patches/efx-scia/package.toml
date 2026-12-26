@@ -1,5 +1,5 @@
 [[effects]]
-controls = ["encoder-parameters"]
+controls = ["encoder-parameters", "variants"]
 id = "scia"
 tap_action = "toggle-editor"
 title = "SCIA"

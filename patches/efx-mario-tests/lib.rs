@@ -1,6 +1,10 @@
 #![allow(dead_code)]
 #[path = "../efx-loader/l6max/src/math.rs"]
 mod math;
+#[path = "../comune/linea.rs"]
+pub mod linea;
+#[path = "../comune/lastra.rs"]
+pub mod lastra;
 #[path = "../efx-timelag/l6max/src/timelag.rs"]
 pub mod timelag;
 #[path = "../efx-nebbia/l6max/src/nebbia.rs"]
@@ -26,6 +30,43 @@ pub fn zeroed<T>() -> Box<T> {
     }
 }
 
+/// An effect that works by chunks, fed a sample at a time: what comes out is
+/// `linea::CHUNK` samples late.
+pub struct Fed<T> {
+    effect: Box<T>,
+    left: linea::Chunk,
+    right: linea::Chunk,
+    at: usize,
+}
+
+pub fn fed<T>() -> Fed<T> {
+    Fed { effect: zeroed(), left: [0.0; linea::CHUNK], right: [0.0; linea::CHUNK], at: 0 }
+}
+
+impl<T> std::ops::Deref for Fed<T> {
+    type Target = T;
+    fn deref(&self) -> &T { &self.effect }
+}
+impl<T> std::ops::DerefMut for Fed<T> {
+    fn deref_mut(&mut self) -> &mut T { &mut self.effect }
+}
+
+macro_rules! fed_by_samples {
+    ($($effect:ty),*) => { $(impl Fed<$effect> {
+        pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
+            let out = (self.left[self.at], self.right[self.at]);
+            (self.left[self.at], self.right[self.at]) = (left, right);
+            self.at += 1;
+            if self.at == linea::CHUNK {
+                self.at = 0;
+                self.effect.process_block(&mut self.left, &mut self.right);
+            }
+            out
+        }
+    })* };
+}
+fed_by_samples!(timelag::TimeLag, scia::Scia, orbital::Orbital, corale::Corale, corodelay::CoroDelay);
+
 pub fn noise(seed: &mut u32) -> f32 {
     *seed ^= *seed << 13; *seed ^= *seed >> 17; *seed ^= *seed << 5;
     (*seed as f32 / 4294967296.0) * 2.0 - 1.0
@@ -50,7 +91,7 @@ mod tests {
 
     #[test]
     fn timelag_echo_at_time() {
-        let mut t = zeroed::<timelag::TimeLag>();
+        let mut t = fed::<timelag::TimeLag>();
         let mut p = timelag::Parameters::default();
         p.time_ms = 500.0; p.wear = 0.0; p.feedback = 0.5;
         t.init(p, 48000.0);
@@ -64,7 +105,7 @@ mod tests {
 
     #[test]
     fn timelag_feedback_full_and_hold_stay_bounded() {
-        let mut t = zeroed::<timelag::TimeLag>();
+        let mut t = fed::<timelag::TimeLag>();
         let mut p = timelag::Parameters::default();
         p.time_ms = 800.0; p.feedback = 1.0; p.drive = 1.0; p.wear = 1.0;
         t.init(p, 48000.0);
@@ -89,15 +130,15 @@ mod tests {
 
     #[test]
     fn timelag_ping_pong_crosses() {
-        let mut t = zeroed::<timelag::TimeLag>();
+        let mut t = fed::<timelag::TimeLag>();
         let mut p = timelag::Parameters::default();
         p.time_ms = 250.0; p.wear = 0.0; p.ping_pong = true; p.feedback = 0.7;
         t.init(p, 48000.0);
         let mut out = vec![];
         for i in 0..48000 { out.push(t.process_sample(if i == 0 { 0.8 } else { 0.0 }, if i == 0 { 0.8 } else { 0.0 })); }
-        let l1 = out[11990..12010].iter().map(|x| x.0.abs()).fold(0.0, f32::max);
-        let r1 = out[11990..12010].iter().map(|x| x.1.abs()).fold(0.0, f32::max);
-        let r2 = out[23990..24010].iter().map(|x| x.1.abs()).fold(0.0, f32::max);
+        let l1 = out[11990..12030].iter().map(|x| x.0.abs()).fold(0.0, f32::max);
+        let r1 = out[11990..12030].iter().map(|x| x.1.abs()).fold(0.0, f32::max);
+        let r2 = out[23990..24030].iter().map(|x| x.1.abs()).fold(0.0, f32::max);
         println!("pp l1 {l1} r1 {r1} r2 {r2}");
         assert!(l1 > 0.3 && r1 < 0.01 && r2 > 0.2);
     }
@@ -156,7 +197,7 @@ mod tests {
 
     #[test]
     fn cost_per_sample() {
-        let mut t = zeroed::<timelag::TimeLag>();
+        let mut t = fed::<timelag::TimeLag>();
         t.init(timelag::Parameters::default(), 48000.0);
         let mut n = zeroed::<nebbia::Nebbia>();
         n.init(nebbia::Parameters { shimmer: 0.5, ..Default::default() });
@@ -199,7 +240,7 @@ mod scia_tests {
         (v.iter().map(|(l, r)| l * l + r * r).sum::<f32>() / (2 * v.len()).max(1) as f32).sqrt()
     }
     fn render(p: scia::Parameters, secs: f32, mut input: impl FnMut(usize) -> f32) -> Vec<(f32, f32)> {
-        let mut s = zeroed::<scia::Scia>();
+        let mut s = fed::<scia::Scia>();
         s.init(p, 48000.0);
         (0..(48000.0 * secs) as usize).map(|i| { let x = input(i); s.process_sample(x, x) }).collect()
     }
@@ -269,7 +310,7 @@ mod scia_tests {
 
     #[test]
     fn scia_cost() {
-        let mut s = zeroed::<scia::Scia>();
+        let mut s = fed::<scia::Scia>();
         s.init(scia::Parameters::default(), 48000.0);
         let mut seed = 5u32;
         let frames = 48000 * 10;
@@ -287,7 +328,7 @@ mod scia_tests {
         let mut seed = 7u32;
         for mode in 0..orbital::M_NUM {
             for extreme in [false, true] {
-                let mut o = zeroed::<orbital::Orbital>();
+                let mut o = fed::<orbital::Orbital>();
                 o.init(48000.0);
                 o.set_mode(mode);
                 if extreme {
@@ -316,7 +357,7 @@ mod corale_tests {
         (v.iter().map(|(l, r)| l * l + r * r).sum::<f32>() / (2 * v.len()).max(1) as f32).sqrt()
     }
     fn render(p: corale::Parameters, secs: f32, mut input: impl FnMut(usize) -> f32) -> Vec<(f32, f32)> {
-        let mut c = zeroed::<corale::Corale>();
+        let mut c = fed::<corale::Corale>();
         c.init(p, 48000.0);
         (0..(48000.0 * secs) as usize).map(|i| { let x = input(i); c.process_sample(x, x) }).collect()
     }
@@ -335,7 +376,7 @@ mod corale_tests {
         let burst = |seed: u32| { let mut s = seed; (0..48000).map(|_| 0.3 * noise(&mut s)).collect::<Vec<f32>>() };
         let b = burst(21);
         let out = render(corale::Parameters::default(), 8.0, |i| *b.get(i).unwrap_or(&0.0));
-        let mut sc = zeroed::<scia::Scia>();
+        let mut sc = fed::<scia::Scia>();
         sc.init(scia::Parameters { mix: 1.0, ..Default::default() }, 48000.0);
         let reference: Vec<_> = (0..48000 * 8).map(|i| { let x = *b.get(i).unwrap_or(&0.0); sc.process_sample(x, x) }).collect();
         let (level, other) = (rms(&out[24000..48000]), rms(&reference[24000..48000]));
@@ -385,23 +426,23 @@ mod corale_tests {
         let mut acc = 0.0;
         for _ in 0..3 {
             let mut seed = 9u32;
-            let mut sc = zeroed::<scia::Scia>();
+            let mut sc = fed::<scia::Scia>();
             sc.init(scia::Parameters::default(), 48000.0);
             let t0 = std::time::Instant::now();
             for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += sc.process_sample(x, x).0; }
             best[0] = best[0].min(t0.elapsed().as_nanos() as f64 / frames as f64);
-            let mut or = zeroed::<orbital::Orbital>();
+            let mut or = fed::<orbital::Orbital>();
             or.init(48000.0);
             or.set_mode(orbital::M_XPHASER);
             let t0 = std::time::Instant::now();
             for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += or.process_sample(x, x).0; }
             best[1] = best[1].min(t0.elapsed().as_nanos() as f64 / frames as f64);
-            let mut co = zeroed::<corale::Corale>();
+            let mut co = fed::<corale::Corale>();
             co.init(corale::Parameters::default(), 48000.0);
             let t0 = std::time::Instant::now();
             for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += co.process_sample(x, x).0; }
             best[2] = best[2].min(t0.elapsed().as_nanos() as f64 / frames as f64);
-            let mut cd = zeroed::<corodelay::CoroDelay>();
+            let mut cd = fed::<corodelay::CoroDelay>();
             cd.init(corodelay::Parameters::default(), 48000.0);
             let t0 = std::time::Instant::now();
             for _ in 0..frames { let x = noise(&mut seed) * 0.3; acc += cd.process_sample(x, x).0; }
@@ -417,7 +458,7 @@ mod corodelay_tests {
     use corodelay::{CoroDelay, Parameters};
 
     fn click(p: Parameters, secs: f32) -> Vec<(f32, f32)> {
-        let mut d = zeroed::<CoroDelay>();
+        let mut d = fed::<CoroDelay>();
         d.init(p, 48000.0);
         (0..(48000.0 * secs) as usize).map(|i| { let x = if i == 0 { 0.5 } else { 0.0 }; d.process_sample(x, x) }).collect()
     }
@@ -455,7 +496,7 @@ mod corodelay_tests {
     #[test]
     fn new_time_does_not_bend_the_pitch() {
         // A steady 440 Hz through the change: every cycle keeps its length.
-        let mut d = zeroed::<CoroDelay>();
+        let mut d = fed::<CoroDelay>();
         let mut p = Parameters { feedback: 0.0, ..clean() };
         d.init(p, 48000.0);
         let mut out = vec![];
@@ -475,7 +516,7 @@ mod corodelay_tests {
     #[test]
     fn extremes_stay_bounded() {
         for ping_pong in [false, true] {
-            let mut d = zeroed::<CoroDelay>();
+            let mut d = fed::<CoroDelay>();
             d.init(Parameters { chorus: 1.0, rate_hz: 3.0, time_ms: 20.0, feedback: 1.0, tone: 1.0, low_cut: 0.0, ping_pong, direct: 1.0 }, 48000.0);
             let mut seed = 4u32;
             let mut top = 0.0f32;
@@ -491,42 +532,43 @@ mod corodelay_tests {
     }
 }
 
-/// Whole blocks give the same sound as one sample at a time, bit for bit, with
-/// the knobs still and moving.
+/// The knobs turned at random, slow and fast, still and never still: the sound
+/// stays within bounds, and every value reaches the place it was sent to.
 #[cfg(test)]
-mod block_tests {
+mod knob_tests {
     use super::*;
-    macro_rules! same {
-        ($effect:ty, $parameters:expr) => {
+    macro_rules! turned {
+        ($effect:ty, $most:expr, $parameters:expr) => {
             for rate in [48_000.0, 44_100.0] {
                 let mut seed = 0x9e37_79b9;
                 let mut q = [0.5f32; 8];
-                let (mut a, mut b) = (zeroed::<$effect>(), zeroed::<$effect>());
+                let mut a = zeroed::<$effect>();
                 a.init($parameters(&q), rate);
-                b.init($parameters(&q), rate);
-                for block in 0..4_000 {
-                    if block % 97 == 96 {
-                        q[(block / 97) % 8] = noise(&mut seed) * 0.5 + 0.5;
+                let mut top = 0.0f32;
+                for block in 0..12_000 {
+                    if block % 97 == 96 || (block / 1500) % 4 == 3 {
+                        q[block % 8] = noise(&mut seed) * 0.5 + 0.5;
                         a.set_parameters($parameters(&q));
-                        b.set_parameters($parameters(&q));
                     }
                     let (mut l, mut r) = ([0.0f32; 64], [0.0f32; 64]);
                     if block % 1000 < 700 {
                         l.iter_mut().chain(&mut r).for_each(|x| *x = 0.6 * noise(&mut seed));
                     }
-                    let one: Vec<_> = l.iter().zip(&r).map(|(l, r)| b.process_sample(*l, *r)).collect();
                     a.process_block(&mut l, &mut r);
-                    for (i, one) in one.iter().enumerate() {
-                        assert_eq!((l[i].to_bits(), r[i].to_bits()), (one.0.to_bits(), one.1.to_bits()), "block {block}");
+                    for x in l.iter().chain(&r) {
+                        assert!(x.is_finite());
+                        top = top.max(x.abs());
                     }
                 }
+                println!("{} at {rate}: peak {top:.2}", stringify!($effect));
+                assert!(top > 0.05 && top < $most);
             }
         };
     }
 
     #[test]
     fn scia() {
-        same!(scia::Scia, |q: &[f32; 8]| scia::Parameters {
+        turned!(scia::Scia, 6.0, |q: &[f32; 8]| scia::Parameters {
             time_ms: 20.0 + 1980.0 * q[0], feedback: q[1], tone: q[2], decay: q[3],
             damping: q[4], size: 0.5 + q[5], modulation: q[6], mix: q[7],
         });
@@ -534,9 +576,37 @@ mod block_tests {
 
     #[test]
     fn corale() {
-        same!(corale::Corale, |q: &[f32; 8]| corale::Parameters {
+        turned!(corale::Corale, 6.0, |q: &[f32; 8]| corale::Parameters {
             chorus: q[0], rate_hz: 0.1 + 2.9 * q[1], decay: q[2], damping: q[3],
             size: 0.5 + q[4], predelay_ms: 250.0 * q[5], low_cut: q[6], modulation: q[7],
         });
+    }
+
+    #[test]
+    fn timelag() {
+        turned!(timelag::TimeLag, 2.0, |q: &[f32; 8]| timelag::Parameters {
+            time_ms: 20.0 + 3380.0 * q[0], feedback: q[1], tone: q[2], wear: q[3],
+            drive: q[4], ping_pong: q[5] > 0.6, spread: 0.5 * q[6], hold: q[7] > 0.8,
+        });
+    }
+
+    #[test]
+    fn corodelay() {
+        turned!(corodelay::CoroDelay, 3.0, |q: &[f32; 8]| corodelay::Parameters {
+            chorus: q[0], rate_hz: 0.1 + 2.9 * q[1], time_ms: 20.0 + 2980.0 * q[2], feedback: q[3],
+            tone: q[4], low_cut: q[5], ping_pong: q[6] > 0.5, direct: q[7],
+        });
+    }
+
+    /// Up to 1.32 a delay or a size stopped just short of its place, and the
+    /// effect took its slowest way for ever after.
+    #[test]
+    fn values_arrive() {
+        for k in [0.00014, 0.0002, 0.0003, 0.001] {
+            for (mut now, to) in [(4800.0f32, 5760.0f32), (18_000.0, 95_999.5), (1.0, 1.3), (1.3, 0.7), (0.5, 0.0), (0.0, 1.0)] {
+                let steps = (0..30_000).position(|_| { now = linea::glide(now, to, linea::over_chunk(k)); now == to });
+                assert!(steps.is_some(), "{k} {to}: stands at {now}");
+            }
+        }
     }
 }

@@ -11,7 +11,7 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 use super::presets::{self, Bank, COUNT, State};
 use super::text::{self, Text, dialog};
 use super::wire::Block;
-use super::{INSTRUMENT, UPPER, guard, math, megahertz, quiet};
+use super::{INSTRUMENT, UPPER, guard, linea, math, megahertz, quiet};
 use crate::rust::prelude::*;
 
 #[path = "engine.rs"]
@@ -322,11 +322,12 @@ pub fn set_setting(which: u32, row: u32) {
 }
 
 /// What the page is, as it opens.
-pub fn show_page(page: usize) {
-    if page == PRESETS_PAGE {
+/// `arrived`: the encoders were somebody else's until now.
+pub fn show_page(page: usize, arrived: bool) {
+    if page == PRESETS_PAGE && !arrived {
         BANK.show();
     } else {
-        dialog(b"OCTO", page_name(page));
+        dialog(if arrived { b"EDIT OCTO" } else { b"OCTO" }, page_name(page));
     }
 }
 

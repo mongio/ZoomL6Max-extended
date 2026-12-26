@@ -34,7 +34,11 @@ GRANA, in `grana`:
 Le patch si parlano con `mixer_apply_channel_parameter` sul canale 0x4c464f31: 0x100 e 0x101 di chi sono gli encoder
 (`efx-loader`, in `scripts/toolkit.patch`), 0x102 dov'è il clock MIDI (`aux-stereo`), 0x103 se un pad è uno strato
 (`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA, 0x105 gli
-effetti pesanti (`efx-loader`: 0 lo strumento si è spento, 1 dove sono le due parole `HEAVY`, 2 scrivi che SCIA è ferma).
+effetti (`efx-loader`: 0 c'è di nuovo posto, l'effetto riparte; 1 dove sono le tre parole `EFFECT_WORK` — in pausa, blocchi
+fatti, volte che l'effetto è cambiato; 2 scrivi che si è fermato, 3 che è tornato).
+
+OCTO usa i mattoni di [`comune/linea.rs`](../comune/linea.rs), gli stessi degli effetti: linee e nastri letti e scritti a
+sedici campioni per volta, con i cicli scritti a mano per il Cortex-M7 e gli stessi in Rust per le prove sul computer.
 
 `l6max/linker/opt-level` chiede al toolkit di compilare per velocità: a `z` il ciclo dei grani chiama una funzione a ogni campione.
 

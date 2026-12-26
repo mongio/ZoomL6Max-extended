@@ -7,6 +7,7 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
+use super::linea::{CHUNK, blend, soften, tape};
 use super::math::exp2;
 
 pub const VOICES: usize = 4;
@@ -93,8 +94,20 @@ fn triangle(phase: f32) -> f32 {
     1.0 - 4.0 * if x < 0.0 { -x } else { x }
 }
 
+/// Within +-1. On the mixer two instructions, without the comparisons.
 #[inline(always)]
 fn clamp1(x: f32) -> f32 {
+    #[cfg(target_arch = "arm")]
+    {
+        let y: f32;
+        unsafe {
+            core::arch::asm!("vminnm.f32 {y}, {x}, {one}", "vmaxnm.f32 {y}, {y}, {minus}",
+                y = lateout(sreg) y, x = in(sreg) x, one = in(sreg) 1.0f32, minus = in(sreg) -1.0f32,
+                options(pure, nomem, nostack));
+        }
+        y
+    }
+    #[cfg(not(target_arch = "arm"))]
     if x > 1.0 { 1.0 } else if x < -1.0 { -1.0 } else { x }
 }
 
@@ -103,6 +116,29 @@ fn clamp1(x: f32) -> f32 {
 fn soft(x: f32) -> f32 {
     let x = clamp1(x * (2.0 / 3.0));
     x * (1.5 - 0.5 * x * x)
+}
+
+/// `wrap` for the voices.
+#[inline(always)]
+fn turn(phase: f32) -> f32 {
+    #[cfg(target_arch = "arm")]
+    {
+        let whole: f32;
+        unsafe {
+            core::arch::asm!("vrintm.f32 {whole}, {phase}", whole = lateout(sreg) whole, phase = in(sreg) phase,
+                options(pure, nomem, nostack));
+        }
+        phase - whole
+    }
+    #[cfg(not(target_arch = "arm"))]
+    wrap(phase)
+}
+
+/// A value on its way: no way left when it is this near.
+#[inline(always)]
+fn near(from: f32, to: f32) -> f32 {
+    let way = to - from;
+    if way < 1.0e-4 && way > -1.0e-4 { to } else { from + way * 0.05 }
 }
 
 #[inline(always)]
@@ -167,8 +203,6 @@ impl Engine {
         let a2 = g * a1;
         // A sharp peak takes some level away from the rest.
         let trim = 1.0 - 0.35 * p.resonance;
-        let width_step = (p.width - self.width) * (0.05 * STEP);
-
         let has_delay = lines.is_some();
         let mut read = [0.0f32; 2];
         let mut read_step = [0.0f32; 2];
@@ -185,95 +219,185 @@ impl Engine {
             self.time[c] = next;
         }
         let wet_to = if has_delay { p.delay } else { 0.0 };
-        let wet_step = (wet_to - self.wet) * (0.05 * STEP);
-        let drive_step = (p.drive - self.drive) * (0.05 * STEP);
+        // From here to there in this block.
+        let way = |from: &mut f32, to: f32| {
+            let was = *from;
+            *from = near(was, to);
+            (was, (*from - was) * STEP)
+        };
+        let (mut width, width_step) = way(&mut self.width, p.width);
+        let (wet, wet_step) = way(&mut self.wet, wet_to);
+        let (drive, drive_step) = way(&mut self.drive, p.drive);
 
-        for i in 0..FRAMES {
-            self.width += width_step;
-            let raw = [self.voices[0].raw, self.voices[1].raw, self.voices[2].raw, self.voices[3].raw];
-            let sources = match p.source {
-                0 => [raw[1], raw[0], raw[3], raw[2]],
-                1 => [raw[2], raw[3], raw[0], raw[1]],
-                _ => {
-                    let all = raw[0] + raw[1] + raw[2] + raw[3];
-                    [all - raw[0], all - raw[1], all - raw[2], all - raw[3]].map(|x| x * 0.6)
-                }
-            };
-            let (mut mid, mut side) = (0.0f32, 0.0f32);
-            for n in 0..VOICES {
-                let v = &mut self.voices[n];
-                if !on[n] {
-                    v.raw = 0.0;
-                    continue;
-                }
-                // The middle of the source kept at zero: two voices that
-                // stop each other start again.
-                v.dc += (sources[n] - v.dc) * 0.0005;
-                v.phase = wrap(v.phase + inc[n] * (1.0 + fm[n / 2] * (sources[n] - v.dc)));
-                let t = triangle(v.phase);
-                let x = clamp1(t * gain);
-                let square = x * (1.5 - 0.5 * x * x);
-                let x = t + (square * 0.8 - t) * bend;
-                v.env += env_step[n];
-                v.raw = x;
-                let x = x * v.env;
-                mid += x;
-                side += x * PLACE[n];
+        let mut taps = [[0.0f32; CHUNK]; 2];
+        let mut line = [0.0f32; CHUNK];
+        let chunks = left.as_chunks_mut::<CHUNK>().0.iter_mut().zip(right.as_chunks_mut::<CHUNK>().0);
+        for (chunk, (left, right)) in chunks.enumerate() {
+            // ---- Voices ----
+            match p.source {
+                0 => self.voices(left, right, &inc, &fm, &env_step, &on, gain, bend, |r| [r[1], r[0], r[3], r[2]]),
+                1 => self.voices(left, right, &inc, &fm, &env_step, &on, gain, bend, |r| [r[2], r[3], r[0], r[1]]),
+                _ => self.voices(left, right, &inc, &fm, &env_step, &on, gain, bend, |r| {
+                    let all = r[0] + r[1] + r[2] + r[3];
+                    [all - r[0], all - r[1], all - r[2], all - r[3]].map(|x| x * 0.6)
+                }),
             }
-            let mid = mid * 0.33;
-            let side = side * 0.33 * self.width;
-            let mut dry = [mid + side, mid - side];
-            for (x, state) in dry.iter_mut().zip(self.filter.iter_mut()) {
-                let v3 = *x * trim - state[1];
-                let v1 = a1 * state[0] + a2 * v3;
-                let v2 = state[1] + g * v1;
+
+            // ---- Filter ----
+            let [[mut la, mut lb], [mut ra, mut rb]] = self.filter;
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                width += width_step;
+                let side = *r * width;
+                let (l3, r3) = ((*l + side) * trim - lb, (*l - side) * trim - rb);
+                let (l1, r1) = (a1 * la + a2 * l3, a1 * ra + a2 * r3);
+                let (l2, r2) = (lb + g * l1, rb + g * r1);
                 // The resonance rounds off instead of running away.
-                let band = 2.0 * v1 - state[0];
-                state[0] = if band > 1.5 || band < -1.5 { 1.5 * soft(band * (1.0 / 1.5)) } else { band };
-                state[1] = 2.0 * v2 - state[1];
-                *x = v2;
+                let (lband, rband) = (2.0 * l1 - la, 2.0 * r1 - ra);
+                la = if lband > 1.5 || lband < -1.5 { 1.5 * soft(lband * (1.0 / 1.5)) } else { lband };
+                ra = if rband > 1.5 || rband < -1.5 { 1.5 * soft(rband * (1.0 / 1.5)) } else { rband };
+                lb = 2.0 * l2 - lb;
+                rb = 2.0 * r2 - rb;
+                (*l, *r) = (l2, r2);
             }
+            self.filter = [[la, lb], [ra, rb]];
 
-            self.wet += wet_step;
-            let mut out = dry;
-            if let Some(lines) = lines.as_deref_mut() {
-                let mask = LINE as u32 - 1;
-                let mut taps = [0.0f32; 2];
-                for c in 0..2 {
-                    read[c] += read_step[c];
-                    let whole = read[c] as u32;
-                    let f = read[c] - whole as f32;
-                    let at = self.write.wrapping_sub(whole);
-                    let base = c * LINE;
-                    let s0 = lines[base + (at & mask) as usize] as f32;
-                    let s1 = lines[base + (at.wrapping_sub(1) & mask) as usize] as f32;
-                    taps[c] = (s0 + (s1 - s0) * f) * (1.0 / 32_000.0);
+            // ---- Delay ----
+            let at = |n: usize| (chunk + n) as f32 * CHUNK as f32;
+            if let Some((one, two)) = lines.as_deref_mut().and_then(|lines| lines.split_at_mut_checked(LINE)) {
+                let write = self.write as usize & (LINE - 1) & !(CHUNK - 1);
+                for ((line, taps), (read, step)) in [&*one, &*two].into_iter().zip(&mut taps).zip(read.iter().zip(&read_step)) {
+                    tape::read(line, write, read + step * at(0), read + step * at(1), taps);
                 }
-                let feed = self.wet * 0.85;
-                let at = (self.write & mask) as usize;
-                lines[at] = (soft(dry[0] + taps[1] * feed) * 32_000.0) as i16;
-                lines[LINE + at] = (soft(dry[1] + taps[0] * feed) * 32_000.0) as i16;
-                self.write = self.write.wrapping_add(1);
-                out[0] += taps[0] * self.wet;
-                out[1] += taps[1] * self.wet;
+                let wet = [wet + wet_step * at(0), wet + wet_step * at(1)];
+                let feed = wet.map(|wet| wet * 0.85);
+                blend(&mut line, false, left, [1.0; 2], &taps[1], feed);
+                soften(&mut line, 1.0, 1.0);
+                tape::write(one, write, &line);
+                blend(&mut line, false, right, [1.0; 2], &taps[0], feed);
+                soften(&mut line, 1.0, 1.0);
+                tape::write(two, write, &line);
+                self.write = (write + CHUNK) as u32;
+                line = *left;
+                blend(left, false, &line, [1.0; 2], &taps[0], wet);
+                line = *right;
+                blend(right, false, &line, [1.0; 2], &taps[1], wet);
             }
 
-            self.drive += drive_step;
-            let push = 1.0 + 9.0 * self.drive;
-            // Off centre, darker, and not louder.
-            let make_up = 1.0 / (1.0 + 1.4 * self.drive);
-            for c in 0..2 {
-                let d = soft(out[c] * push + 0.15 * self.drive) * make_up;
-                self.tone[c] += (d - self.tone[c]) * (0.9 - 0.55 * self.drive);
-                self.dc[c] += (self.tone[c] - self.dc[c]) * 0.0007;
-                out[c] = (self.tone[c] - self.dc[c]) * 0.42;
+            // ---- Drive and limiter ----
+            // Off centre, darker, and not louder. Bent lines are as good as
+            // straight ones over a third of a millisecond.
+            let here = |n: usize| {
+                let drive = drive + drive_step * at(n);
+                [1.0 + 9.0 * drive, 0.15 * drive, 1.0 / (1.0 + 1.4 * drive), 0.9 - 0.55 * drive]
+            };
+            let [mut push, mut off, mut make_up, dark] = here(0);
+            let mut to = [0.0; 3];
+            if drive_step != 0.0 {
+                let there = here(1);
+                to = [there[0] - push, there[1] - off, there[2] - make_up].map(|way| way * (1.0 / CHUNK as f32));
             }
-            // Limiter: instant up, 80 ms down.
-            let peak = out[0].max(-out[0]).max(out[1].max(-out[1]));
-            self.limit = if peak > self.limit { peak } else { self.limit * 0.999_74 };
-            let g = if self.limit > CEILING { CEILING / self.limit } else { 1.0 };
-            left[i] = out[0] * g;
-            right[i] = out[1] * g;
+            let ([mut tl, mut tr], [mut dl, mut dr], mut limit) = (self.tone, self.dc, self.limit);
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                push += to[0];
+                off += to[1];
+                make_up += to[2];
+                tl += (soft(*l * push + off) * make_up - tl) * dark;
+                tr += (soft(*r * push + off) * make_up - tr) * dark;
+                dl += (tl - dl) * 0.0007;
+                dr += (tr - dr) * 0.0007;
+                let (x, y) = ((tl - dl) * 0.42, (tr - dr) * 0.42);
+                // Instant up, 80 ms down.
+                let (a, b) = (size(x), size(y));
+                let peak = if a > b { a } else { b };
+                limit = if peak > limit { peak } else { limit * 0.999_74 };
+                let g = if limit > CEILING { CEILING / limit } else { 1.0 };
+                (*l, *r) = (x * g, y * g);
+            }
+            (self.tone, self.dc, self.limit) = ([tl, tr], [dl, dr], limit);
         }
     }
+
+    /// A chunk of the four voices: the middle into `mid`, the sides into `side`.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    fn voices(
+        &mut self,
+        mid: &mut [f32; CHUNK],
+        side: &mut [f32; CHUNK],
+        inc: &[f32; VOICES],
+        fm: &[f32; 2],
+        env_step: &[f32; VOICES],
+        on: &[bool; VOICES],
+        gain: f32,
+        bend: f32,
+        sources: impl Fn([f32; VOICES]) -> [f32; VOICES],
+    ) {
+        /// What a voice needs at every sample, side by side.
+        #[derive(Clone, Copy, Default)]
+        struct Run {
+            source: usize,
+            dc: f32,
+            phase: f32,
+            inc: f32,
+            fm: f32,
+            env: f32,
+            env_step: f32,
+            place: f32,
+        }
+        let mut runs = [Run::default(); VOICES];
+        let mut count = 0;
+        for (n, (v, on)) in self.voices.iter_mut().zip(on).enumerate() {
+            if !on {
+                v.raw = 0.0;
+                continue;
+            }
+            runs[count] = Run {
+                source: n,
+                dc: v.dc,
+                phase: v.phase,
+                inc: inc[n],
+                fm: inc[n] * fm[n / 2] * (1.0 - 0.0005),
+                env: v.env,
+                env_step: env_step[n],
+                place: PLACE[n] * 0.33,
+            };
+            count += 1;
+        }
+        let runs = &mut runs[..count.min(VOICES)];
+        let mut raw = self.voices.map(|v| v.raw);
+        for (out_mid, out_side) in mid.iter_mut().zip(side) {
+            let from = sources(raw);
+            let (mut mid, mut side) = (0.0f32, 0.0f32);
+            for v in runs.iter_mut() {
+                let n = v.source & (VOICES - 1);
+                // The middle of the source kept at zero: two voices that
+                // stop each other start again.
+                let away = from[n] - v.dc;
+                v.dc += away * 0.0005;
+                v.phase = turn(v.phase + v.inc + v.fm * away);
+                let t = 1.0 - 4.0 * size(v.phase - 0.5);
+                let x = clamp1(t * gain);
+                let square = (x * 0.8) * (1.5 - 0.5 * x * x);
+                let x = t + (square - t) * bend;
+                v.env += v.env_step;
+                raw[n] = x;
+                let x = x * v.env;
+                mid += x;
+                side += x * v.place;
+            }
+            (*out_mid, *out_side) = (mid * 0.33, side);
+        }
+        for v in runs {
+            let to = &mut self.voices[v.source & (VOICES - 1)];
+            (to.dc, to.phase, to.env) = (v.dc, v.phase, v.env);
+        }
+        for (v, raw) in self.voices.iter_mut().zip(raw) {
+            v.raw = raw;
+        }
+    }
+}
+
+#[inline(always)]
+fn size(x: f32) -> f32 {
+    f32::from_bits(x.to_bits() & 0x7fff_ffff)
 }

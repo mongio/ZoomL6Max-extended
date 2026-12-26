@@ -24,7 +24,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Pad EFX e fade, sugli encoder dalla 0.9) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Un solo elenco di campioni** per i quattro pad: cartella comune `SOUND_PAD/COMUNE` più PAD1–PAD4; avviso se a una scena manca un file | 0.9, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Nome dell'effetto** sul display quando lo scegli con il suo pulsante (non al cambio di scena o di registrazione), AI NOISE compreso | 0.9, corretto nella 1.0.1, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
-| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2); dalla 1.4 molto più leggera, con lo stesso suono | [`patches/efx-scia`](patches/efx-scia/README.md) |
+| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2); molto più leggera nella 1.32 e ancora nella 1.33, con lo stesso suono | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
 | **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
@@ -50,7 +50,9 @@ Hall, Delay, Echo e AI NR restano quelli di serie.
    CORO DELAY, Spring originale).
 2. Premi **TAP**: gli 8 encoder dei canali diventano i parametri dell'effetto,
    il display mostra nome e valore mentre giri.
-3. Premi di nuovo **TAP** per tornare agli encoder normali.
+3. Premi di nuovo **TAP** per tornare agli encoder normali. Con OCTO o GRANA accesi, SUB MIX, EFX, AUX 2 e AUX 1 chiudono
+   l'editor dell'effetto e aprono subito la pagina dello strumento. Il display scrive di chi sono gli encoder: EDIT SCIA,
+   EDIT GRANA, ENCODER MIXER.
 
 I valori restano finché il mixer è acceso; alla riaccensione si riparte dai valori iniziali.
 
@@ -175,13 +177,14 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 ## Limiti noti
 
 - La CPU reale non si misura nell'emulatore: sul mixer la mostra Menu → OCTO o GRANA → Processore. Misure sul mixer, a
-  strumenti spenti: SCIA 64–67 % (prima della 1.4 85–90 %, e poteva bloccare il mixer), gli altri effetti circa 55 %.
+  strumenti spenti: SCIA 64–67 % con la 1.32 (prima della 1.4 85–90 %, e poteva bloccare il mixer), gli altri effetti circa
+  55 %. La 1.33 è più leggera, da misurare.
 - Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
-- Se il processore non basta per SCIA e uno strumento insieme, si ferma SCIA. Con gli altri effetti si ferma lo strumento,
-  che riparte con un effetto più leggero.
+- Se il processore non basta per uno dei nostri effetti e uno strumento insieme, si ferma l'effetto (IN PAUSA) e torna da
+  solo quando c'è posto (RIPARTE). Con gli effetti di serie si riduce o si ferma lo strumento, che torna allo stesso modo.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
-- CORALE e CORO DELAY: CPU non misurata a parte. ORBITAL + SCIA, tolto, bloccava il mixer.
+- ORBITAL + SCIA, tolto, bloccava il mixer.
 - Il caso `extended-looper` dell'emulatore (Looper con pad per scena) a volte fallisce sui
   mute delle parti con i tasti SCENE, anche con il codice della 0.5: da guardare.
 - Dalla 0.5 alla 0.8, scegliere *Spring originale* dal menu con il segnale in ingresso poteva
