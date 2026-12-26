@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 26/12/2026: su GitHub c'è la 1.4 (il mixer mostra 1.32). Le cose fatte sono nel
+Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dopo la prova sul mixer. Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
@@ -22,7 +22,7 @@ Stato al 26/12/2026: su GitHub c'è la 1.4 (il mixer mostra 1.32). Le cose fatte
 
 - GRANA, campioni lenti dalla SD (Mario, prova 1.30): corretto nella 1.32. Quando la scheda è libera legge quasi sempre e a
   pezzi da 32 KB; con i pad o il registratore resta prudente; prima lo strato scelto; avanzamento sul display; SEZIONE
-  rilegge solo la metà nuova. Da provare con la scheda vera.
+  rilegge solo la metà nuova. Provato da Mario sul mixer: va bene.
 - **SCIA troppo pesante anche da sola** (Mario, 25/12, prova 1.30, strumenti spenti): 85 %, massimo 90 %; con gli altri
   effetti circa 55 %; il mixer si blocca tornando su SCIA, anche da TIMELAG e fuori dalla pagina Processore. Corretto nella
   1.31, da misurare sul mixer: non un picco ma peso costante. Il codice vero, eseguito e contato sul computer, faceva a ogni
@@ -32,10 +32,10 @@ Stato al 26/12/2026: su GitHub c'è la 1.4 (il mixer mostra 1.32). Le cose fatte
 - Misura di Mario con la 1.31: SCIA da sola 64–67 %. Dalla 1.32 suona insieme a OCTO e GRANA; se il processore non basta si
   ferma lei e lo strumento resta intero. Riparte spegnendo lo strumento o scegliendola di nuovo.
 
-- **Pause di SCIA e CORALE** (Mario, 26/12, 1.32: capita con Play, e col telefono sull'audio USB). Corretto nella 1.33, da
-  provare: dopo aver girato TEMPO, DIMENSIONE o ECO > RIV SCIA restava nel modo lento; tutti gli effetti, GRANA e OCTO sono
+- **Pause di SCIA e CORALE** (Mario, 26/12, 1.32: capita con Play, e col telefono sull'audio USB). Corretto nella 1.33: dopo aver girato TEMPO, DIMENSIONE o ECO > RIV SCIA restava nel modo lento; tutti gli effetti, GRANA e OCTO sono
   più leggeri (vedi [Banco Spring](../patches/efx-banco/README.md)); l'effetto fermato torna da solo; un singhiozzo isolato
-  non conta più.
+  non conta più. Prova di Mario sul mixer (27/12): SCIA con GRANA 73 % al massimo, tutti gli effetti ciclati con GRANA e
+  con OCTO senza problemi. Non riferito: telefono sull'audio USB e Play.
 - 1.33: dall'editor dell'effetto i pulsanti dello strumento portano subito alle sue pagine; il display scrive EDIT e il nome.
 
 ## Editor

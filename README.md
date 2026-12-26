@@ -6,7 +6,7 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.4, firmware 1.32)
+## Cosa c'è (versione 1.5, firmware 1.33)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ partendo dal tuo `L6max.bin` 1.10.
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Pad EFX e fade, sugli encoder dalla 0.9) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Un solo elenco di campioni** per i quattro pad: cartella comune `SOUND_PAD/COMUNE` più PAD1–PAD4; avviso se a una scena manca un file | 0.9, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Nome dell'effetto** sul display quando lo scegli con il suo pulsante (non al cambio di scena o di registrazione), AI NOISE compreso | 0.9, corretto nella 1.0.1, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
-| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2); molto più leggera nella 1.32 e ancora nella 1.33, con lo stesso suono | [`patches/efx-scia`](patches/efx-scia/README.md) |
+| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2); dalla 1.5 pesa un terzo della 1.4, con lo stesso suono | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
 | **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
@@ -152,7 +152,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.32** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA).
+La versione mostrata dal mixer è **1.33** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32).
 
 ## Costruire il firmware
 
@@ -176,9 +176,9 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 
 ## Limiti noti
 
-- La CPU reale non si misura nell'emulatore: sul mixer la mostra Menu → OCTO o GRANA → Processore. Misure sul mixer, a
-  strumenti spenti: SCIA 64–67 % con la 1.32 (prima della 1.4 85–90 %, e poteva bloccare il mixer), gli altri effetti circa
-  55 %. La 1.33 è più leggera, da misurare.
+- La CPU reale non si misura nell'emulatore: sul mixer la mostra Menu → OCTO o GRANA → Processore. Misure sul mixer:
+  con la 1.5 SCIA insieme a GRANA arriva al 73 % al massimo; SCIA da sola stava al 64–67 % con la 1.4 e all'85–90 % prima
+  (e poteva bloccare il mixer).
 - Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
 - Se il processore non basta per uno dei nostri effetti e uno strumento insieme, si ferma l'effetto (IN PAUSA) e torna da
   solo quando c'è posto (RIPARTE). Con gli effetti di serie si riduce o si ferma lo strumento, che torna allo stesso modo.

@@ -1,7 +1,7 @@
 # Editor HTML
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per la versione 1.4 (il mixer mostra 1.32) e va anche con la 1.3: lì le
+permesso SysEx), anche su Android. È fatto per le versioni 1.4 e 1.5 (il mixer mostra 1.32 o 1.33) e va anche con la 1.3: lì le
 pagine OCTO e GRANA restano spente.
 
 ## Porte
