@@ -1,5 +1,7 @@
 # GRANA dentro la L6max
 
+**Italiano** · [English](en/grana.md)
+
 Il granulatore [GRANA per M-VAVE FM-1](https://github.com/mongio/grana-fm1) dentro il mixer, con quattro strati. Ogni
 strato può essere un campione della microSD, una presa fatta al momento da un canale, o un canale **dal vivo**.
 

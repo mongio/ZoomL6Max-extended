@@ -1,0 +1,225 @@
+# User guide
+
+[Italiano](../guida.md) · **English**
+
+Everything L6max Extended 1.5 adds to the mixer, in the order you will need it. The guides to [OCTO](octo.md),
+[GRANA](grana.md) and the [editor](editor.md) have the details.
+
+**The mixer's display and menus are in Italian.** This guide gives the names exactly as you read them there, with the meaning
+in brackets. The most common ones are in the [glossary](#glossary) at the end.
+
+1. [Installing](#installing) · 2. [The first five minutes](#the-first-five-minutes) · 3. [Whose encoders are they](#whose-encoders-are-they)
+4. [Effects](#effects) · 5. [Samples and pads](#samples-and-pads) · 6. [Scenes](#scenes) · 7. [OCTO and GRANA](#octo-and-grana)
+8. [LFOs](#lfos) · 9. [Stereo AUX](#stereo-aux) · 10. [Recording and overdubbing](#recording-and-overdubbing)
+11. [Looper](#looper) · 12. [MIDI](#midi) · 13. [44.1 kHz](#441-khz) · 14. [Editor](#editor) · 15. [Troubleshooting](#troubleshooting)
+
+## Installing
+
+1. Build `L6max.bin` from Zoom's 1.10 firmware (see the [README](../../README.en.md#building-the-firmware)) and copy it to the
+   root of a microSD card formatted by the L6max.
+2. Copy `OCTO02.BIN` and `GRANA02.BIN` there too, from the [`banchi`](../../banchi) folder: twenty ready sounds for each
+   instrument. They leave your own sounds alone.
+3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
+   `SOUND_PAD/COMUNE`.
+4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
+   a minute. When it is done the mixer shows **1.33**.
+
+To go back, do the same with Zoom's own 1.10 `L6max.bin`.
+
+## The first five minutes
+
+1. **An effect.** Press EFX and choose Spring: the display shows SCIA. Raise the EFX send of a channel. Press **TAP** and turn
+   encoder 8 (ECO > RIV, echo to reverb): it goes from delay only to reverb only.
+2. **A synth.** Turn channel 8 down. **Menu → GRANA → Acceso** (on), or OCTO, then turn it up slowly. Press AUX 1, choose a
+   preset with encoder 1 and load it by turning encoder 2 to the right.
+3. **The pads.** Copy your WAV files into `SOUND_PAD/COMUNE`, assign them in **Menu → Sound Pad → Sound Assign**, then hold
+   SCENE A: those pads now belong to it.
+
+## Whose encoders are they
+
+The eight encoders serve the mixer, the effect or the synth. The display tells you when that changes.
+
+| To adjust | Do this | The display shows |
+| --- | --- | --- |
+| the mixer | press LEVEL, PAN or an EQ button | |
+| the effect | from one of those pages press **TAP** | EDIT / SCIA |
+| OCTO or GRANA, when on | press SUB MIX, EFX, AUX 2 or AUX 1 | EDIT GRANA |
+| the SUB MIX, EFX and AUX sends while a synth is on | press **TAP** on that page | ENCODER / MIXER |
+
+- From the effect to the synth, just press one of the synth's four buttons.
+- With GRANA, pressing the same button again moves to its next page.
+- Press TAP again to leave the effect. It keeps sounding.
+
+## Effects
+
+One effect runs at a time. Hall, Delay, Echo and AI NR are the stock ones. You choose what goes in the other two places:
+
+- **Menu → Mixer → Effetto Room**: TIMELAG, CORALE or Room originale (the stock Room);
+- **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY or Spring originale (the stock Spring).
+
+| Effect | What it is |
+| --- | --- |
+| **TIMELAG** | long tape delay, up to 3.4 seconds. With HOLD the loop stays |
+| **CORALE** | light chorus into a reverb |
+| **SCIA** | delay running into a dense reverb |
+| **ORBITAL** | bands moving around the stereo field, Doppler, rotary, phaser and flanger |
+| **CORO DELAY** | chorus in front of a digital delay |
+
+The controls, after TAP:
+
+| Encoder | TIMELAG | SCIA | ORBITAL |
+| --- | --- | --- | --- |
+| 1 | TEMPO (time) 20–3400 ms | TEMPO (time) 20–2000 ms | MODO (mode: DEEP … XJET) |
+| 2 | RIPETIZIONI (repeats) 0–100 % | RIPETIZIONI (repeats) 0–100 % | VELOCITA (speed) |
+| 3 | TONO (tone) | TONO ECO (echo tone) | SPREAD |
+| 4 | USURA (wear: wow and flutter) | DECADIMENTO (decay) | EQ AMT |
+| 5 | SATURAZIONE (saturation) | SMORZAMENTO (damping) | MOTION |
+| 6 | STEREO: DRITTO (straight) / PING-PONG | DIMENSIONE (size) 50–150 % | DEPTH |
+| 7 | LARGHEZZA (width) 0–50 % | MODULAZIONE (modulation) | SWEEP |
+| 8 | HOLD | ECO > RIV (0 = delay only, 100 = reverb only) | PEAK EQ |
+
+ORBITAL: MIX is fixed at 100% (the dry sound stays on the channel), Q at 650.
+
+| Encoder | CORALE | CORO DELAY |
+| --- | --- | --- |
+| 1 | CORO (chorus) 0–100 % | CORO (chorus) 0–100 % |
+| 2 | VELOCITA (chorus speed) 0.1–3 Hz | VELOCITA (chorus speed) 0.1–3 Hz |
+| 3 | DECADIMENTO (decay) | TEMPO (time) 20–3000 ms |
+| 4 | SMORZAMENTO (damping) | RIPETIZIONI (repeats) |
+| 5 | DIMENSIONE (size) 50–150 % | TONO (tone) |
+| 6 | PRE-DELAY 0–250 ms | TAGLIO BASSI (low cut) |
+| 7 | TAGLIO BASSI (low cut) | STEREO: DRITTO (straight) / PING-PONG |
+| 8 | MODULAZIONE (reverb modulation) | CORO DIRETTO (chorus outside the echoes too) |
+
+The values stay while the mixer is on; after a restart they go back to the initial ones.
+
+**If the processor cannot run** the effect and a synth together, the effect stops (IN PAUSA, paused) and comes back by itself a
+couple of seconds after there is room again (RIPARTE, starting again). **Menu → GRANA (or OCTO) → Processore** shows the load.
+
+## Samples and pads
+
+The pads and GRANA read the same files, from five folders of the microSD card: **`SOUND_PAD/COMUNE`** (common), the right place
+for new samples, and the stock `PAD1`–`PAD4`. The mixer makes one alphabetical list of them, a thousand files at most.
+
+- Other folders and subfolders are not seen: to group sounds use the start of the name (`DRONE 01`, `VOICE 01`).
+- Give every file a different name. Moving one between those folders is fine, renaming it is not: scenes and presets lose it.
+- The pads need WAV files at the mixer's sample rate; GRANA reads any rate.
+
+In **Menu → Sound Pad**:
+
+| Item | What it does |
+| --- | --- |
+| **Sound Assign** | each pad's sample |
+| **Play Mode** | One-shot, Loop, Hold and **Pausa** (pause) |
+| **Pad EFX e fade** | encoders 1–4: the pads' EFX sends; 5: which pad the fades belong to; 6 and 7: fade in and fade out, up to 5 s; 8: one at a time. TAP to leave |
+| **Pad insieme** (pads together) | Normale, or Uno alla volta (one at a time): the new pad comes in while the other fades |
+| **Pad per scena** (pads per scene) | Acceso (on) or Spento (off) |
+| **Pad al cambio** (pads on scene change) | what a playing pad does when the scene changes: Ferma (stops), Sfuma (fades), Sfuma e riparti (fades, then starts with the new sample) |
+
+**Pausa**: a click starts it, the next one pauses it, the one after resumes from there when you let go. Hold for 1.3 seconds to
+rewind.
+
+## Scenes
+
+- **Hold SCENE A–D** to save, **press** to recall.
+- A scene keeps the mixer, the effects chosen for Room and Spring, both LFOs and the four pads (sample, volume, mode, fades, EFX
+  send, one at a time).
+- The pads are only saved when you hold **the scene you are in**. If you are in A and hold B, B gets the mixer, effect and LFOs
+  but keeps its own pads.
+- Effect parameters and OCTO or GRANA presets are not part of a scene.
+- The pad table is `SOUND_PAD/SCENEPAD.TXT` on the card, and can be edited on a computer: `A1=COMUNE/RAIN.WAV` is scene A, pad 1.
+
+## OCTO and GRANA
+
+Two instruments inside the mixer, one at a time, on **channel 8**: its fader, pan, EQ, sends, LFO and recording are theirs. Turn
+channel 8 down before switching them on; it must use the input, not USB. They are off every time the mixer starts.
+
+- **[OCTO](octo.md)**: a drone synth with four voices that modulate each other, a filter, a double delay and distortion.
+- **[GRANA](grana.md)**: a granulator with four layers. Each layer is a sample, a take recorded on the spot or a live channel.
+
+| Button | OCTO | GRANA |
+| --- | --- | --- |
+| SUB MIX | level and tuning of the voices | layers: sound and volume; pitch and pan; start and area |
+| EFX | modulation, shape, filter, LFO | grains; engine |
+| AUX 2 | attack, release, delay, distortion | shape and filter; two LFOs |
+| AUX 1 | presets, banks, HOLD | presets, banks, HOLD; sampler |
+
+**HOLD** on: they sound by themselves. Off: they only sound with a MIDI keyboard or the editor's.
+
+**Presets**, on the AUX 1 page: encoder 1 chooses, 2 to the right loads, 3 to the right for five clicks saves, 4 clears the same
+way, 5 and 6 write the name, 7 changes bank. Every bank is a file on the card: sixteen banks of thirty-two slots.
+
+## LFOs
+
+**Menu → Mixer → LFO 1** (or LFO 2) opens its page: 1 destination, 2 channel, 3 shape, 4 speed, 5 sync, 6 depth, 8 switches to
+the other LFO. TAP leaves the page and the LFO keeps running.
+
+- It moves the pan, level, AUX, EFX or EQ of a channel, MASTER and SUB OUT, or the effect's parameters (channel set to EFFETTO).
+- **QUAD SUB** and **QUAD AUX** move a channel around four speakers.
+- It moves around the value you set and never changes it: at depth 0 everything is back where it was.
+- A send or a level at zero stays at zero. Two LFOs on the same destination add up.
+- With SYNC it follows the MIDI clock, from 1/16 to 8 bars. At depth 0 it is off.
+
+## Stereo AUX
+
+**Menu → Mixer → Modo AUX → AUX stereo**: AUX SEND 1 becomes the left and AUX SEND 2 the right. In AUX 1 the encoder is the send,
+in AUX 2 it is the channel's pan inside that send. With AUX mono everything is as in the stock firmware.
+
+## Recording and overdubbing
+
+OCTO and GRANA are recorded on track 8 (GRANA on 7 and 8 with the *Canali 7-8* outputs).
+
+**They are not heard during playback**, like everything else connected to the channels: the recorded tracks take the place of
+the inputs. To add parts use Zoom's **BOUNCE**: press BOUNCE, the eight tracks become one stereo track, then press REC and you
+hear it while you record. Recording again without a bounce erases the tracks.
+
+## Looper
+
+**Menu → Looper**, by derekstavis: four audio or MIDI parts, the first one sets the length. On its own screen SCENE A–D mute the
+parts. [Instructions](https://github.com/derekstavis/zoom-l6-hacks/tree/main/patches/looper).
+
+## MIDI
+
+- **OCTO and GRANA** listen to the MIDI IN jack and to USB (the Mixer Control port), on channel 8 to begin with. Change it in
+  **Menu → OCTO → Hold, MIDI** or **Menu → GRANA → Uscite, MIDI** (outputs, MIDI).
+- **The mixer from the MIDI IN jack**: **Menu → Mixer → Mixer da MIDI IN → Acceso** (on). It starts off.
+- **Long SysEx messages** go from MIDI IN to USB whole.
+
+## 44.1 kHz
+
+**Menu → System → Sample Rate → 44.1kHz → Yes**: the mixer switches off and, once on again, works entirely at 44.1. At that rate
+the pads and the recorder only read 44.1 kHz files.
+
+## Editor
+
+Open the [editor](https://mongio.github.io/Editor-Lab/en/) in Chrome or Edge, connect the L6max over USB and press **Connect**,
+with the mixer on its main screen. Mixer, pads, settings, OCTO, GRANA, presets and banks. [Editor guide](editor.md).
+
+## Troubleshooting
+
+| What happens | Why, and what to do |
+| --- | --- |
+| OCTO or GRANA silent | HOLD is off and no notes arrive; channel 8 is down or set to USB; the recorder is playing |
+| GRANA starts from DAL VIVO | the `GRANA ….WAV` samples are missing from `SOUND_PAD/COMUNE` |
+| IN PAUSA on the display | the processor is full: the effect comes back by itself, or choose a lighter one |
+| The encoders do not move the mixer | they belong to the effect or the synth: TAP |
+| PAD 1 / FILE ASSENTE | that scene's sample is no longer on the card |
+| A pad does not take a file | the WAV is not at the mixer's sample rate |
+| METTI SUB-MIX | the chosen output needs the SUB OUT switch on SUB-MIX |
+| The editor does not connect | leave the mixer's menus and press Connect; otherwise choose the ports in the MIDI ports tab |
+| A phone records silence | turn up the mixer's main output |
+
+## Glossary
+
+| On the display | Meaning | On the display | Meaning |
+| --- | --- | --- | --- |
+| Acceso / Spento | on / off | Processore | processor load |
+| Attacco / Rilascio | attack / release | Presa | take (a recording) |
+| Banco / Posto | bank / slot | Risonanza | resonance |
+| Canale / Tutti | channel / all | Salva / Carica / Svuota | save / load / clear |
+| Congela | freeze | Scegli | choose |
+| Densità / Dimensione | density / size | Strato, strati | layer, layers |
+| Deriva | drift | Suono, nessun suono | sound, no sound |
+| Forma | shape | Tempo | time, or tempo |
+| Ingresso / Uscite | input / outputs | Velocità / Profondità | speed / depth |
+| Motore | engine | Voce, voci | voice, voices |

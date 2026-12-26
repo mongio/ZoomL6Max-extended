@@ -1,5 +1,7 @@
 # OCTO dentro la L6max
 
+**Italiano** · [English](en/octo.md)
+
 Un drone synth a quattro voci che suona nel **canale 8** al posto dell'ingresso. È il fratello leggero di
 [OCTO per M-VAVE FM-1](https://github.com/mongio/OCTO-FM1), con il motore riscritto per il processore del mixer.
 

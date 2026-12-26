@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L6max Extended 1.5 – Editor</title>
+<style>
+:root{
+  --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
+  --acc:#f0a030; --acc2:#4fb3d9; --ok:#5ec27a; --bad:#e2574c; --mute:#c0392b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,"Helvetica Neue",Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#0f1113;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0 10px 0 0;letter-spacing:.5px}
+header h1 span{color:var(--acc)}
+select,button,input[type=number],input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 7px;font:inherit}
+button{cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+button.mute.on{background:var(--mute);color:#fff;border-color:var(--mute)}
+button.primary{background:var(--acc2);color:#05202c;border-color:var(--acc2);font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--bad);margin-right:4px;vertical-align:-1px}
+.dot.ok{background:var(--ok)}
+.status{color:var(--dim);font-size:12px}
+nav{display:flex;gap:2px;padding:8px 14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+nav button{border-radius:6px 6px 0 0;border-bottom:none;background:var(--panel)}
+nav button.active{background:var(--panel2);color:var(--acc)}
+main{padding:14px}
+section{display:none}
+section.active{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.card h2{font-size:13px;margin:0 0 10px;color:var(--acc);text-transform:uppercase;letter-spacing:.6px}
+.hint{color:var(--dim);font-size:12px;margin:4px 0 8px}
+.strips{display:grid;grid-template-columns:repeat(8,minmax(96px,1fr));gap:8px}
+.strip{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 6px;text-align:center}
+.strip h3{margin:0 0 6px;font-size:13px}
+.ctl{margin:4px 0}
+.ctl label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+.ctl input[type=range]{width:100%}
+.fader{writing-mode:vertical-lr;direction:rtl;height:150px;width:28px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row>label{min-width:150px;color:var(--dim)}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:middle}
+th{color:var(--dim);font-weight:500;font-size:12px}
+td select{max-width:220px}
+.scenes button{min-width:46px;font-size:15px;font-weight:700}
+#log{background:#0b0c0e;border:1px solid var(--line);border-radius:6px;height:420px;overflow:auto;font:11px/1.4 Menlo,monospace;padding:8px;white-space:pre-wrap}
+.in{color:var(--acc2)} .out{color:var(--acc)} .err{color:var(--bad)} .info{color:var(--dim)}
+.pill{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);font-size:11px;color:var(--dim)}
+.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.knobtable td:first-child{color:var(--acc);font-weight:600;width:40px}
+@media (max-width:900px){.strips{grid-template-columns:repeat(4,1fr)}}
+/* OCTO e GRANA */
+input[type=range]{accent-color:var(--acc)}
+button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+.inst{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px;align-items:start}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.bar label{color:var(--dim)}
+.meter{margin-left:auto;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.meter b{color:var(--text);font-weight:600}
+.meter .warn{color:var(--bad)}
+.card h2 .pill{text-transform:none;letter-spacing:0;font-weight:400;margin-left:6px;vertical-align:1px}
+.knobs{display:grid;grid-template-columns:repeat(8,minmax(70px,1fr));gap:12px 4px}
+.knobs.five{grid-template-columns:repeat(5,minmax(48px,1fr));gap:4px 0}
+.k{display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center;user-select:none;-webkit-user-select:none;border-radius:6px;padding:2px 0;min-width:0}
+.k .n{font-size:11px;color:var(--dim);white-space:nowrap}
+.k .v{font-size:12px;line-height:16px;height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.k svg{width:48px;height:48px;cursor:ns-resize;touch-action:none;display:block}
+.k circle{fill:none;stroke-width:4.5}
+.k .t{stroke:var(--line)}
+.k .a{stroke:var(--k,var(--acc))}
+.k line{stroke:var(--text);stroke-width:2.5;stroke-linecap:round}
+.k:focus{outline:none;background:var(--panel2)}
+.k:hover .n{color:var(--text)}
+.k select{width:100%;max-width:112px;margin:12px 0 4px;padding:4px 2px;font-size:12px}
+.five .k svg{width:40px;height:40px}
+.five .k .v{font-size:11px}
+.layers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.layer{background:var(--panel2);border:1px solid var(--line);border-top:3px solid var(--k);border-radius:6px;padding:8px}
+.layer.off{opacity:.55}
+.layer .top{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.layer .top b{color:var(--k)}
+.layer .how{flex:1;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer .src{width:100%}
+.layer .row{margin:6px 0;gap:6px}
+.layer .row label{min-width:0;font-size:11px;color:var(--dim)}
+.layer button{padding:3px 7px}
+.layer button.rec.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.layer .k:focus{background:var(--panel)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.two .knobs{grid-template-columns:repeat(4,minmax(66px,1fr))}
+.plist{list-style:none;margin:8px 0;padding:0;height:412px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.plist li{display:flex;gap:8px;padding:3px 8px;cursor:pointer;border-left:3px solid transparent;font-variant-numeric:tabular-nums}
+.plist li:nth-child(even){background:rgba(255,255,255,.02)}
+.plist li:hover{background:var(--panel2)}
+.plist li i{font-style:normal;color:var(--dim);width:18px;text-align:right}
+.plist li.none{color:var(--dim)}
+.plist li.here{border-left-color:var(--acc);color:var(--acc)}
+.plist li.sel{background:var(--line)}
+.plist li.over{outline:1px dashed var(--acc);outline-offset:-2px}
+.presets .row{margin:8px 0}
+.presets .row label:not(.pill){min-width:44px}
+.presets input[type=text]{width:128px;text-transform:uppercase;letter-spacing:.5px}
+.keys{position:relative;height:104px;display:flex;user-select:none;-webkit-user-select:none;touch-action:none;margin-top:8px}
+.keys .w{flex:1;background:#e9eaec;border:1px solid #888;border-radius:0 0 4px 4px;color:#666;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px}
+.keys .b{position:absolute;top:0;height:62%;background:#1b1d20;border:1px solid #000;border-radius:0 0 3px 3px;z-index:1}
+.keys .down{background:var(--acc)}
+.keys .out{opacity:.35}
+.missing{border-color:var(--acc)}
+@media (max-width:1180px){.inst{grid-template-columns:1fr}.plist{height:auto;columns:2;column-gap:0}}
+@media (max-width:760px){.knobs{grid-template-columns:repeat(4,minmax(64px,1fr))}.layers,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.5 (the mixer shows 1.33; based on Zoom 1.10); also works with 1.3 and 1.4</small></h1>
+  <button id="btnConnect" class="primary">Connect</button>
+  <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
+  <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
+  <span class="status" id="status">Not connected</span>
+  <span style="flex:1"></span>
+  <span class="pill" id="ratePill" style="display:none" title="The mixer's sample rate"></span>
+  <span class="pill" id="devInfo">—</span>
+</header>
+<nav id="tabs">
+  <button data-tab="mixer" class="active">Mixer</button>
+  <button data-tab="pads">Pads</button>
+  <button data-tab="scenepads">Pads per scene</button>
+  <button data-tab="fx">Effects</button>
+  <button data-tab="octo">OCTO</button>
+  <button data-tab="grana">GRANA</button>
+  <button data-tab="settings">Settings</button>
+  <button data-tab="ccmap">CC map</button>
+  <button data-tab="ports">MIDI ports</button>
+  <button data-tab="log">Log</button>
+</nav>
+<main>
+
+<!-- MIXER -->
+<section id="tab-mixer" class="active">
+  <div class="card">
+    <h2>Scenes and effect</h2>
+    <div class="row scenes">
+      <label>Scene (Program Change)</label>
+      <button data-scene="0">A</button><button data-scene="1">B</button><button data-scene="2">C</button><button data-scene="3">D</button>
+      <span class="hint" id="sceneHint">Recalls the scene saved on the mixer.</span>
+    </div>
+    <div class="row" id="efxTypeRow"><label>Effect type</label></div>
+    <div class="row">
+      <label>Global</label>
+      <button data-global="88">CH5 MONO×2</button>
+      <button data-global="89">CH6 MONO×2</button>
+      <button data-global="90">USB 1/2</button>
+      <button data-global="91">USB 3/4</button>
+      <button data-global="93">COMPRESSOR</button>
+      <button id="btnSync" title="Reads every value from the mixer again">Read state</button>
+    </div>
+    <div class="hint">From firmware 1.29 the values are read from the mixer as soon as you connect, and follow what you do there. With older firmware only the controls you touch are updated.</div>
+  </div>
+  <div class="strips" id="strips"></div>
+</section>
+
+<!-- PADS -->
+<section id="tab-pads">
+  <div class="card">
+    <h2>Sound pads</h2>
+    <div class="hint">The files come from the folders <b>SOUND_PAD/COMUNE</b> and <b>PAD1…PAD4</b> of the microSD card: with Extended they are one list for all the pads. They must be WAV files at <b class="wavRate">48 kHz</b>, like the mixer.</div>
+    <table id="padTable">
+      <thead><tr><th>Pad</th><th>File</th><th>Mode</th><th>Level</th><th>MIDI note</th><th>Clock sync</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row"><button id="btnReloadFiles">Read the card's files again</button><span class="status" id="sdInfo"></span></div>
+  </div>
+</section>
+
+<!-- SCENE PADS -->
+<section id="tab-scenepads">
+  <div class="card">
+    <h2>Different pads for every scene</h2>
+    <div class="hint">
+      <b>From firmware Extended 0.3 the mixer does pads per scene by itself</b>: hold SCENE to save the scene and the pads follow it. From 0.4 the pads' fades and the Pausa mode are set in the mixer's menu (Sound Pad); from 0.6 fades and EFX send are per pad too (from 0.9 Sound Pad → Pad EFX e fade, with the encoders) and saved with the scene. A pad in Pausa stays in Pausa even if you change its mode here, until you choose another Play Mode on the mixer.
+      This tab is only useful with the stock firmware: it chooses the samples for every scene and assigns them again when you change scene from the editor.
+    </div>
+    <table id="scenePadTable">
+      <thead><tr><th>Scene</th><th>Pad 1</th><th>Pad 2</th><th>Pad 3</th><th>Pad 4</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <label><input type="checkbox" id="scenePadsAuto"> Assign the pads again when the scene changes (stock firmware only)</label>
+      <label><input type="checkbox" id="scenePadsFollowMixer"> Follow scene changes made on the mixer</label>
+    </div>
+    <div class="row">
+      <button id="btnScenePadsExport">Export (.json)</button>
+      <label class="pill" style="cursor:pointer">Import <input type="file" id="scenePadsImport" accept=".json" style="display:none"></label>
+      <span class="status" id="scenePadStatus"></span>
+    </div>
+  </div>
+</section>
+
+<!-- FX -->
+<section id="tab-fx">
+  <div class="card">
+    <h2>Parameters of the stock effects</h2>
+    <div class="hint">Two parameters per effect, as in the Zoom editor. With the Extended firmware <b>Room</b> and <b>Spring</b> are replaced by two banks (Room: TIMELAG, CORALE, original Room; Spring: SCIA, ORBITAL, CORO DELAY, original Spring), chosen in Menu → Mixer and saved with the scene: their parameters are set on the mixer (below). The names are the ones the mixer shows, in Italian.</div>
+    <div class="fxgrid" id="fxGrid"></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>TIMELAG (Room slot)</h2>
+      <div class="hint">Select Room and press <b>TAP</b>: the 8 channel encoders become the parameters. TAP again to leave.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>TEMPO</td><td>time, 20–3400 ms</td></tr>
+        <tr><td>2</td><td>RIPETIZIONI</td><td>repeats, 0–100 % (100 = the loop never dies)</td></tr>
+        <tr><td>3</td><td>TONO</td><td>tone, dark → bright</td></tr>
+        <tr><td>4</td><td>USURA</td><td>wear: wow, flutter, hiss</td></tr>
+        <tr><td>5</td><td>SATURAZIONE</td><td>how hard the tape is driven</td></tr>
+        <tr><td>6</td><td>STEREO</td><td>DRITTO (straight) / PING-PONG</td></tr>
+        <tr><td>7</td><td>LARGHEZZA</td><td>width: shorter right loop (0–50 %)</td></tr>
+        <tr><td>8</td><td>HOLD</td><td>LIBERO (free) / BLOCCATO (held)</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>SCIA (Spring bank)</h2>
+      <div class="hint">A delay that runs into a reverb. Menu → Mixer → Effetto Spring → SCIA, then select Spring and press <b>TAP</b>.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>TEMPO</td><td>time, 20–2000 ms</td></tr>
+        <tr><td>2</td><td>RIPETIZIONI</td><td>repeats, 0–100 %</td></tr>
+        <tr><td>3</td><td>TONO ECO</td><td>echo tone, dark → bright</td></tr>
+        <tr><td>4</td><td>DECADIMENTO</td><td>decay of the reverb</td></tr>
+        <tr><td>5</td><td>SMORZAMENTO</td><td>damping, bright → dark</td></tr>
+        <tr><td>6</td><td>DIMENSIONE</td><td>size, 50–150 %</td></tr>
+        <tr><td>7</td><td>MODULAZIONE</td><td>modulation, 0–100 %</td></tr>
+        <tr><td>8</td><td>ECO &gt; RIV</td><td>0 = delay only, half = echoes into the reverb, 100 = reverb only</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>ORBITAL (Spring bank)</h2>
+      <div class="hint">SUPERORBITAL by Mario Texture. Menu → Mixer → Effetto Spring → ORBITAL, then select Spring and press <b>TAP</b>. MIX is fixed at 100%, Q at 650.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>MODO</td><td>DEEP, ORBIT, GALAXY, QUANT, EQ WAVE, EQ RAND, DOPPLER, ROTARY, XPHASER, XFLANGE, XJET</td></tr>
+        <tr><td>2</td><td>VELOCITA</td><td>speed, 0.012–32 Hz (ROTARY: slow below 50%, fast above)</td></tr>
+        <tr><td>3</td><td>SPREAD</td><td>stereo width</td></tr>
+        <tr><td>4</td><td>EQ AMT</td><td>gain of bands and bells (X modes: resonance)</td></tr>
+        <tr><td>5</td><td>MOTION</td><td>amount of movement (X modes: sweep range)</td></tr>
+        <tr><td>6</td><td>DEPTH</td><td>breathing of the bands, Doppler; XPHASER: 4–16 stages</td></tr>
+        <tr><td>7</td><td>SWEEP</td><td>range of the bells (X modes: centre or delay)</td></tr>
+        <tr><td>8</td><td>PEAK EQ</td><td>amount of the EQ bells</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>CORO DELAY (Spring bank)</h2>
+      <div class="hint">Roland/Boss-style chorus in front of a digital delay. Menu → Mixer → Effetto Spring → CORO DELAY, then select Spring and press <b>TAP</b>.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>CORO</td><td>chorus, 0–100 %</td></tr>
+        <tr><td>2</td><td>VELOCITA</td><td>chorus speed, 0.1–3 Hz</td></tr>
+        <tr><td>3</td><td>TEMPO</td><td>time, 20–3000 ms</td></tr>
+        <tr><td>4</td><td>RIPETIZIONI</td><td>repeats, 0–100 %</td></tr>
+        <tr><td>5</td><td>TONO</td><td>tone, dark → bright</td></tr>
+        <tr><td>6</td><td>TAGLIO BASSI</td><td>low cut on the repeats</td></tr>
+        <tr><td>7</td><td>STEREO</td><td>DRITTO (straight) / PING-PONG</td></tr>
+        <tr><td>8</td><td>CORO DIRETTO</td><td>direct chorus, 0 = echoes only</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>CORALE (Room bank)</h2>
+      <div class="hint">A light chorus, then a reverb. Menu → Mixer → Effetto Room → CORALE, then select Room and press <b>TAP</b>.</div>
+      <table class="knobtable"><tbody>
+        <tr><td>1</td><td>CORO</td><td>chorus, 0 = reverb only</td></tr>
+        <tr><td>2</td><td>VELOCITA</td><td>chorus speed, 0.1–3 Hz</td></tr>
+        <tr><td>3</td><td>DECADIMENTO</td><td>decay of the reverb</td></tr>
+        <tr><td>4</td><td>SMORZAMENTO</td><td>damping, bright → dark</td></tr>
+        <tr><td>5</td><td>DIMENSIONE</td><td>size, 50–150 %</td></tr>
+        <tr><td>6</td><td>PRE-DELAY</td><td>0–250 ms</td></tr>
+        <tr><td>7</td><td>TAGLIO BASSI</td><td>low cut before the reverb</td></tr>
+        <tr><td>8</td><td>MODULAZIONE</td><td>modulation of the tail</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- OCTO -->
+<section id="tab-octo">
+  <div class="card missing" data-missing="1"></div>
+  <div class="inst" data-inst="1">
+    <div>
+      <div class="card"><div class="bar" data-bar="1"></div></div>
+      <div class="card"><h2>Voices <span class="pill">SUB MIX</span></h2><div class="knobs" data-page="0"></div></div>
+      <div class="card"><h2>Tone and filter <span class="pill">EFX</span></h2><div class="knobs" data-page="1"></div></div>
+      <div class="card"><h2>Time and space <span class="pill">AUX 2</span></h2><div class="knobs" data-page="2"></div></div>
+      <div class="card" data-piano="1"></div>
+    </div>
+    <div class="card presets" data-presets="1"></div>
+  </div>
+</section>
+
+<!-- GRANA -->
+<section id="tab-grana">
+  <div class="card missing" data-missing="2"></div>
+  <div class="inst" data-inst="2">
+    <div>
+      <div class="card"><div class="bar" data-bar="2"></div></div>
+      <div class="card"><h2>Layers <span class="pill">SUB MIX</span></h2><div class="layers" id="layers"></div></div>
+      <div class="card"><h2>Grains <span class="pill">EFX</span></h2><div class="knobs" data-from="0"></div></div>
+      <div class="card"><h2>Engine <span class="pill">EFX, second page</span></h2><div class="knobs" data-from="8"></div></div>
+      <div class="card"><h2>Shape <span class="pill">AUX 2</span></h2><div class="knobs" data-from="16"></div></div>
+      <div class="two">
+        <div class="card"><h2>LFO 1 <span class="pill">AUX 2, second page</span></h2><div class="knobs" data-from="24" data-count="4"></div></div>
+        <div class="card"><h2>LFO 2</h2><div class="knobs" data-from="28" data-count="4"></div></div>
+      </div>
+      <div class="card" data-piano="2"></div>
+    </div>
+    <div class="card presets" data-presets="2"></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="tab-settings">
+  <div class="grid2">
+    <div class="card"><h2>System</h2><div id="setSystem"></div>
+      <div class="row"><label>Sample rate</label><b id="rateInfo">–</b></div>
+      <div class="hint">Change it on the mixer, <b>Menu → System → Sample Rate</b>; it applies after a restart. At 44.1 kHz the pads and the recorder only read 44.1 kHz files.</div>
+      <div class="row"><label>Date and time</label><button id="btnClock">Set from this computer's clock</button></div>
+    </div>
+    <div class="card"><h2>MIDI</h2><div id="setMidi"></div></div>
+    <div class="card"><h2>Outputs and USB</h2><div id="setOut"></div></div>
+    <div class="card"><h2>AUX pre/post fader</h2>
+      <table id="auxTable"><thead><tr><th>Channel</th><th>AUX 1</th><th>AUX 2</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- CC MAP -->
+<section id="tab-ccmap">
+  <div class="card">
+    <h2>Control Change map</h2>
+    <div class="hint">The CC number of every mixer control. 0 = not assigned. 32, 96–101 and anything above 119 are not allowed.</div>
+    <div class="row"><button id="btnCcSend">Send the map to the mixer</button><button id="btnCcDefault">Restore the default</button></div>
+    <table id="ccTable"><thead><tr><th>Control</th><th>Ch1</th><th>Ch2</th><th>Ch3</th><th>Ch4</th><th>Ch5</th><th>Ch6</th><th>Ch7</th><th>Ch8</th></tr></thead><tbody></tbody></table>
+    <div class="row" id="ccGlobals"></div>
+  </div>
+</section>
+
+<!-- PORTS -->
+<section id="tab-ports">
+  <div class="card">
+    <h2>MIDI ports</h2>
+    <div class="hint">They are usually found automatically. The L6max has three USB ports: the second (Mixer Control) for CCs and the third (Editor) for SysEx.</div>
+    <div class="row"><label>Mixer Control – input</label><select id="pMixIn"></select></div>
+    <div class="row"><label>Mixer Control – output</label><select id="pMixOut"></select></div>
+    <div class="row"><label>Editor – input</label><select id="pEdIn"></select></div>
+    <div class="row"><label>Editor – output</label><select id="pEdOut"></select></div>
+    <div class="row"><button id="btnApplyPorts">Use these ports</button></div>
+  </div>
+</section>
+
+<!-- LOG -->
+<section id="tab-log">
+  <div class="card">
+    <h2>MIDI log</h2>
+    <div class="row"><label><input type="checkbox" id="logKeepalive"> Show keep-alive</label><button id="btnLogClear">Clear</button><button id="btnLogCopy">Copy</button></div>
+    <div id="log"></div>
+  </div>
+</section>
+</main>
+
+<script>
+'use strict';
+/* =========================================================================
+   L6max Extended – editor WebMIDI
+   Protocollo: documentazione di derekstavis/zoom-l6-hacks (editor-midi.md,
+   mixer-midi.md) e catture di philmillman/zoom-l6-companion.
+   ========================================================================= */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const hex = a => Array.from(a, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('l6x.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('l6x.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------------- Log ---------------- */
+const logBox = $('#log');
+function log(kind, text) {
+  if (kind !== 'err' && /keep-alive/.test(text) && !$('#logKeepalive').checked) return;
+  const t = new Date().toTimeString().slice(0, 8);
+  const line = document.createElement('div');
+  line.className = kind;
+  line.textContent = `${t} ${kind === 'in' ? '←' : kind === 'out' ? '→' : '·'} ${text}`;
+  logBox.appendChild(line);
+  while (logBox.childNodes.length > 1500) logBox.removeChild(logBox.firstChild);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+function setStatus(t) { $('#status').textContent = t; }
+
+/* ---------------- Encodings ---------------- */
+const u14 = v => [v & 0x7f, (v >> 7) & 0x7f];          // low first
+const u14be = v => [(v >> 7) & 0x7f, v & 0x7f];        // high first (file numbers)
+const rd14 = (a, i) => a[i] | (a[i + 1] << 7);
+const rd14be = (a, i) => (a[i] << 7) | a[i + 1];
+function rd64(a, i) { let v = 0; for (let k = 9; k >= 0; k--) v = v * 128 + a[i + k]; return v; }
+// 7 -> 8: the first byte carries the high bits (bit 6 = first source byte).
+function pack78(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 7) {
+    const grp = bytes.slice(i, i + 7);
+    let hi = 0;
+    grp.forEach((b, k) => { if (b & 0x80) hi |= 1 << (6 - k); });
+    out.push(hi, ...grp.map(b => b & 0x7f));
+  }
+  return out;
+}
+function unpack78(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 8) {
+    const hi = bytes[i];
+    const grp = bytes.slice(i + 1, i + 8);
+    grp.forEach((b, k) => out.push(b | ((hi >> (6 - k)) & 1) << 7));
+  }
+  return out;
+}
+function decodeName(packed) {
+  const raw = unpack78(packed);
+  let s = '';
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const c = raw[i] | (raw[i + 1] << 8);
+    if (c === 0) break;
+    s += String.fromCharCode(c);
+  }
+  return s;
+}
+
+/* ---------------- Constants ---------------- */
+const SETTINGS = ['HIGH', 'FREQ', 'MID', 'LOW', 'SUB-MIX', 'AUX1', 'AUX2', 'EFX', 'PAN', 'LEVEL'];
+const STRIP_LABEL = { 'HIGH': 'High', 'FREQ': 'Mid freq', 'MID': 'Mid', 'LOW': 'Low', 'SUB-MIX': 'Sub-mix', 'AUX1': 'AUX 1', 'AUX2': 'AUX 2', 'EFX': 'EFX send', 'PAN': 'Pan', 'LEVEL': 'Level' };
+const CENTERED = { 'HIGH': 64, 'MID': 64, 'LOW': 64, 'FREQ': 64, 'PAN': 64 };
+const GLOBAL_NAMES = { 88: 'CH5 MONO×2', 89: 'CH6 MONO×2', 90: 'USB 1/2', 91: 'USB 3/4', 92: 'EFX TYPE', 93: 'COMPRESSOR' };
+const DEFAULT_CC = (() => {
+  const m = [];
+  const ranges = [[0x01, 0x08], [0x0B, 0x12], [0x15, 0x1C], [0x21, 0x58]];
+  ranges.forEach(([a, b]) => { for (let v = a; v <= b; v++) m.push(v); });
+  m.push(0x5D, 0x5E, 0x5F, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6D, 0x6E, 0x71, 0x72, 0x75, 0x77);
+  return m; // 94 entries
+})();
+const EFX_TYPES = [
+  { v: 0, name: 'AI NR' }, { v: 21, name: 'Hall' }, { v: 43, name: 'Room → bank (TIMELAG / CORALE / Room)' },
+  { v: 64, name: 'Spring → bank (SCIA / ORBITAL / CORO DELAY / Spring)' }, { v: 85, name: 'Delay' }, { v: 107, name: 'Echo' }
+];
+const FX_PARAMS = [
+  { name: 'Hall', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },
+  { name: 'Room (stock)', p: [['Decay', 0, 100, ''], ['Tone', 0, 100, '']] },
+  { name: 'Spring (stock)', p: [['Dwell', 0, 100, ''], ['Tone', 0, 100, '']] },
+  { name: 'Delay', p: [['Time', 10, 2000, ' ms'], ['Feedback', 0, 100, '']] },
+  { name: 'Echo', p: [['Time', 10, 2000, ' ms'], ['Repeat', 0, 100, '']] },
+];
+const PAD_MODES = ['One-shot', 'Loop', 'Hold'];
+const ERRORS = {
+  0x00: 'SD card reader refused: the recorder is busy', 0x02: 'reset refused: the recorder is busy',
+  0x03: 'reset: waiting for confirmation', 0x04: 'application version out of range', 0x05: 'application version zero',
+  0x06: 'pad assignment: waiting for confirmation', 0x07: 'pad file refused (check 1)', 0x08: 'pad file refused (check 2)',
+  0x09: 'pad file refused (check 3)', 0x0A: 'recorder mode change refused: busy', 0x0B: 'refused',
+  0x0C: 'the pad is in use (stop it before changing it)'
+};
+
+/* ---------------- State ---------------- */
+const st = {
+  access: null, mixIn: null, mixOut: null, edIn: null, edOut: null,
+  session: false, keepTimer: null, keepMiss: 0,
+  global: null, cc: DEFAULT_CC.slice(), channel: 0,
+  values: {},                // parameter id -> value 0..127
+  files: [[], [], [], []],   // per pad: [{num, name, packed}]
+  assigned: [null, null, null, null],
+  scene: null, assigning: false,
+  waiters: [],
+};
+
+/* ---------------- MIDI plumbing ---------------- */
+function sendEditor(bytes, quiet) {
+  if (!st.edOut) return false;
+  st.edOut.send(bytes);
+  if (!quiet) log('out', 'SysEx ' + hex(bytes));
+  return true;
+}
+function zoom(fn, ...data) { return [0xF0, 0x52, 0x00, 0x00, fn, ...data, 0xF7]; }
+function waitFor(match, ms = 1500) {
+  return new Promise((resolve, reject) => {
+    const w = { match, resolve, timer: setTimeout(() => { st.waiters = st.waiters.filter(x => x !== w); reject(new Error('no answer')); }, ms) };
+    st.waiters.push(w);
+  });
+}
+async function request(bytes, match, ms) {
+  const p = waitFor(match, ms);
+  sendEditor(bytes, /31 0B/.test(hex(bytes.slice(4, 6))));
+  return p;
+}
+// Serialize editor requests: the device answers one at a time.
+let chain = Promise.resolve();
+function queued(fn) { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
+
+function sendMixer(bytes) {
+  const out = st.mixOut || st.edOut;
+  if (!out) return;
+  out.send(bytes);
+  log('out', hex(bytes));
+}
+function sendCC(id, value) {
+  const cc = st.cc[id];
+  ext.touched[id] = Date.now();
+  if (!cc) { log('err', `control ${id} has no CC assigned`); return; }
+  sendMixer([0xB0 | st.channel, cc, value & 0x7f]);
+}
+
+/* ---------------- Incoming ---------------- */
+function onEditorMessage(ev) {
+  const d = Array.from(ev.data);
+  if (d[0] !== 0xF0) { onMixerMessage(ev); return; }
+  if (d[1] === 0x52 && d[4] === 0x4D) { heard(d); return; }
+  const isKA = d[4] === 0x00 && d[5] === 0x0B;
+  if (!isKA) log('in', 'SysEx ' + hex(d));
+  for (const w of st.waiters.slice()) {
+    if (w.match(d)) { clearTimeout(w.timer); st.waiters = st.waiters.filter(x => x !== w); w.resolve(d); return; }
+  }
+  unsolicited(d);
+}
+function unsolicited(d) {
+  if (d[1] !== 0x52) return;
+  const fn = d[4];
+  if (fn === 0x31 && d[5] === 0x10) {
+    const e = d[6];
+    log('err', 'Error from the mixer: ' + (ERRORS[e] || ('code ' + e)));
+    if (e === 0x06) answerPadDialog();
+  } else if (fn === 0x31) {
+    applyParamChange(d.slice(5, -1));
+  } else if (fn === 0x45) {
+    const k = d[5];
+    if (k === 0x03) { padPlaying(d[6], d[7]); }
+    else if (k === 0x06) {
+      // During an assignment the firmware uses 45 06 for its confirmation dialog.
+      if (st.assigning) answerPadDialog();
+      else { log('info', d[6] ? 'SD card inserted' : 'SD card removed'); if (d[6]) setTimeout(loadFiles, 500); }
+    }
+    else if (k === 0x07) { setFx(d[6], d[7], rd14(d, 8)); }
+    else if (k === 0x08) { setAux(d[6], d[7], d[8]); }
+  } else if (fn === 0x67 && d[5] === 0x00) {
+    showSd(d);
+  }
+}
+function answerPadDialog() {
+  log('info', 'the mixer asks to confirm the pad: answering yes');
+  sendEditor(zoom(0x31, 0x12, 0x06, 0x01));
+}
+function onMixerMessage(ev) {
+  const d = Array.from(ev.data);
+  if (d[0] === 0xF8 || d[0] === 0xFE) return;
+  const type = d[0] & 0xF0, ch = d[0] & 0x0F;
+  if (type === 0xB0) {
+    const id = st.cc.indexOf(d[1]);
+    log('in', `CC ${d[1]} = ${d[2]}` + (id >= 0 ? `  (${paramName(id)})` : ''));
+    if (id >= 0 && ch === st.channel) { st.values[id] = d[2]; refreshParam(id); }
+  } else if (type === 0xC0) {
+    log('in', `Program Change ${d[1]} (channel ${ch + 1})`);
+    if (d[1] < 4) { markScene(d[1]); if ($('#scenePadsAuto').checked && $('#scenePadsFollowMixer').checked) applyScenePads(d[1]); }
+  } else if (type === 0x90 || type === 0x80) {
+    log('in', `${type === 0x90 && d[2] ? 'Note On' : 'Note Off'} ${d[1]} vel ${d[2]}`);
+  } else if (d[0] !== 0xF0) {
+    log('in', hex(d));
+  }
+}
+
+/* ---------------- Connection ---------------- */
+function listPorts() {
+  const ins = Array.from(st.access.inputs.values());
+  const outs = Array.from(st.access.outputs.values());
+  const fill = (sel, list, pick) => {
+    sel.innerHTML = '<option value="">—</option>' + list.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    if (pick) sel.value = pick.id;
+  };
+  const z = p => /zoom|l-?6|livetrak/i.test(p.name);
+  const find = (list, re) => list.filter(z).find(p => re.test(p.name)) || null;
+  const zin = ins.filter(z), zout = outs.filter(z);
+  let mixIn = find(ins, /mixer/i), mixOut = find(outs, /mixer/i);
+  let edIn = find(ins, /editor/i), edOut = find(outs, /editor/i);
+  // Ports without names: assume order (1 = audio MIDI, 2 = mixer, 3 = editor).
+  if (!edIn && zin.length >= 3) edIn = zin[2];
+  if (!edOut && zout.length >= 3) edOut = zout[2];
+  if (!mixIn && zin.length >= 2) mixIn = zin[1];
+  if (!mixOut && zout.length >= 2) mixOut = zout[1];
+  const saved = store.get('ports', null);
+  const byId = (list, id) => list.find(p => p.id === id) || null;
+  if (saved) {
+    mixIn = byId(ins, saved.mixIn) || mixIn; mixOut = byId(outs, saved.mixOut) || mixOut;
+    edIn = byId(ins, saved.edIn) || edIn; edOut = byId(outs, saved.edOut) || edOut;
+  }
+  fill($('#pMixIn'), ins, mixIn); fill($('#pMixOut'), outs, mixOut);
+  fill($('#pEdIn'), ins, edIn); fill($('#pEdOut'), outs, edOut);
+  return { mixIn, mixOut, edIn, edOut };
+}
+function usePorts(p) {
+  if (st.mixIn) st.mixIn.onmidimessage = null;
+  if (st.edIn) st.edIn.onmidimessage = null;
+  Object.assign(st, p);
+  if (st.mixIn) st.mixIn.onmidimessage = onMixerMessage;
+  if (st.edIn) st.edIn.onmidimessage = onEditorMessage;
+  $('#dotMixer').classList.toggle('ok', !!(st.mixIn && st.mixOut));
+  $('#dotEditor').classList.toggle('ok', !!(st.edIn && st.edOut));
+}
+async function connect() {
+  if (!navigator.requestMIDIAccess) { alert('This browser does not support WebMIDI. Use Chrome or Edge.'); return; }
+  try {
+    st.access = await navigator.requestMIDIAccess({ sysex: true });
+  } catch (e) { setStatus('MIDI access denied: ' + e.message); return; }
+  // Se il mixer si riavvia (per esempio cambiando frequenza) l'editor si ricollega.
+  const known = new Map([...st.access.inputs.values(), ...st.access.outputs.values()].map(p => [p.id, p.state]));
+  st.access.onstatechange = e => {
+    if (known.get(e.port.id) === e.port.state) return;
+    known.set(e.port.id, e.port.state);
+    log('info', `port ${e.port.name}: ${e.port.state === 'connected' ? 'connected' : 'disconnected'}`);
+    if (!/zoom|l-?6|livetrak/i.test(e.port.name)) return;
+    clearTimeout(st.again);
+    if (e.port.state === 'connected') st.again = setTimeout(() => { usePorts(listPorts()); if (st.edOut) startSession(); }, 1500);
+    else { stopKeepAlive(); ext.ok = false; setStatus('Mixer disconnected'); renderExt(); }
+  };
+  usePorts(listPorts());
+  if (!st.edOut) { setStatus('Editor port not found: choose the ports in the MIDI ports tab'); return; }
+  await startSession();
+}
+async function startSession() {
+  stopKeepAlive();
+  st.session = false;
+  setStatus('Connecting…');
+  await hello();
+  try {
+    const id = await request([0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7], d => d[1] === 0x7E && d[3] === 0x06 && d[4] === 0x02, 3000);
+    const model = id[8] === 0x0D ? 'L6max' : id[8] === 0x0B ? 'L6' : 'model ' + id[8];
+    const ver = String.fromCharCode(...id.slice(10, 14));
+    $('#devInfo').textContent = `${model} · firmware ${ver[0] === '0' ? ver.slice(1, 2) + '.' + ver.slice(2) : ver}`;
+    const g = await request(zoom(0x2B), d => d[4] === 0x2A);
+    parseGlobal(g);
+    // Application version: 2.0.0.39 for the L6max, 2.1.0.0 for the L6.
+    const v = id[8] === 0x0B ? [2, 1, 0, 0] : [2, 0, 0, 39];
+    await request(zoom(0x45, 0x05, ...v.flatMap(u14)), d => d[4] === 0x00 && (d[5] === 0x11 || d[5] === 0x40));
+    try { showSd(await request(zoom(0x67, 0x01), d => d[4] === 0x67 && d[5] === 0x00)); } catch (e) {}
+    st.session = true;
+    startKeepAlive();
+    setStatus('Connected');
+    await loadFiles();
+  } catch (e) {
+    setStatus(ext.ok ? 'Mixer, OCTO and GRANA are connected. For pads and settings the mixer must be on its main screen: then press Connect'
+      : 'The mixer does not answer (' + e.message + '). It must be on its main screen, not in a menu.');
+    log('err', 'session: ' + e.message);
+  }
+}
+function startKeepAlive() {
+  st.keepMiss = 0;
+  st.keepTimer = setInterval(() => {
+    queued(() => request(zoom(0x31, 0x0B), d => d[4] === 0x00 && d[5] === 0x0B, 900)
+      .then(() => { st.keepMiss = 0; })
+      .catch(() => {
+        st.keepMiss++;
+        if (st.keepMiss >= 4) { log('err', 'session lost: connecting again'); startSession(); }
+      }));
+  }, 1000);
+}
+function stopKeepAlive() { if (st.keepTimer) clearInterval(st.keepTimer); st.keepTimer = null; }
+
+/* ---------------- Global dump ---------------- */
+function parseGlobal(d) {
+  const g = {
+    batteryType: d[7], autoPowerOff: d[8], mixerControlViaMidi: d[9], recorderMode: d[10],
+    usbAudioIFMode: d[11], usbMixMinus: d[12], midiClockSyncSource: d[13],
+    clockSyncEnable: d.slice(14, 18), padMode: d.slice(18, 22), padLevel: d.slice(22, 26),
+    padPlaying: d.slice(26, 30), sdCardReaderMode: d[30], midiOutMode: d[31], midiChannel: d[32],
+    cc: d.slice(33, 127), padNote: d.slice(127, 131), padNoteOff: d.slice(131, 135),
+    fx: [], monitorPoint: d[155], subOutPoint: d[156], aux: [d.slice(157, 165), d.slice(165, 173)]
+  };
+  for (let i = 0; i < 10; i++) g.fx.push(rd14(d, 135 + i * 2));
+  st.global = g;
+  st.channel = g.midiChannel;
+  st.cc = g.cc.map(v => v);
+  renderSettings(); renderPads(); renderFx(); renderCcMap(); renderAux();
+}
+
+/* ---------------- Parameter changes from the device ---------------- */
+function applyParamChange(a) {
+  const g = st.global; if (!g) return;
+  const t = a[0];
+  const map = { 0x01: 'batteryType', 0x02: 'autoPowerOff', 0x03: 'mixerControlViaMidi', 0x04: 'recorderMode', 0x0C: 'midiOutMode', 0x0D: 'midiChannel', 0x15: 'usbMixMinus', 0x16: 'midiClockSyncSource', 0x18: 'usbAudioIFMode', 0x19: 'monitorPoint', 0x1A: 'subOutPoint' };
+  if (map[t]) { g[map[t]] = a[1]; if (t === 0x0D) st.channel = a[1]; renderSettings(); }
+  else if (t === 0x13) setFx(a[1], a[2], rd14(a, 3));
+}
+function setFx(type, idx, v) {
+  if (!st.global || type > 4) return;
+  st.global.fx[type * 2 + idx] = v;
+  const el = $(`#fx-${type}-${idx}`);
+  if (el) { el.value = v; el.nextElementSibling.textContent = v; }
+}
+function setAux(ch, aux, v) { if (st.global) { st.global.aux[aux][ch] = v; renderAux(); } }
+function showSd(d) {
+  if (!d || d.length < 31) return;
+  const state = ['missing', 'ready', 'not usable'][d[6]] || '?';
+  const used = rd64(d, 11), cap = rd64(d, 21);
+  const gb = x => (x / 1e9).toFixed(1) + ' GB';
+  $('#sdInfo').textContent = `SD ${state}` + (d[6] === 1 ? ` · ${gb(used)} used of ${gb(cap)} · recording time left ${d[7] * 100 + d[8]} h ${d[9]} min` : '');
+}
+
+/* ---------------- Mixer UI ---------------- */
+function paramName(id) {
+  if (id < 80) return `${SETTINGS[Math.floor(id / 8)]} ch${id % 8 + 1}`;
+  if (id < 88) return `MUTE ch${id - 79}`;
+  return GLOBAL_NAMES[id] || 'id ' + id;
+}
+function buildStrips() {
+  const box = $('#strips');
+  box.innerHTML = '';
+  for (let ch = 0; ch < 8; ch++) {
+    const s = document.createElement('div');
+    s.className = 'strip';
+    let h = `<h3>${ch < 4 ? 'CH ' + (ch + 1) : 'CH ' + (ch + 1) + (ch >= 4 ? ' st' : '')}</h3>`;
+    SETTINGS.forEach((name, k) => {
+      if (name === 'LEVEL') return;
+      const id = k * 8 + ch;
+      h += `<div class="ctl"><label><span>${STRIP_LABEL[name]}</span><span id="v${id}">–</span></label><input type="range" min="0" max="127" value="${CENTERED[name] ?? 0}" data-id="${id}"></div>`;
+    });
+    const lv = 9 * 8 + ch;
+    h += `<div class="ctl"><input class="fader" type="range" min="0" max="127" value="100" data-id="${lv}"><div><span id="v${lv}">–</span></div></div>`;
+    h += `<button class="mute" data-id="${80 + ch}">MUTE</button>`;
+    s.innerHTML = h;
+    box.appendChild(s);
+  }
+  $$('#strips input[type=range]').forEach(r => r.addEventListener('input', () => {
+    const id = +r.dataset.id; st.values[id] = +r.value; $('#v' + id).textContent = r.value; sendCC(id, +r.value);
+  }));
+  $$('#strips button.mute').forEach(b => b.addEventListener('click', () => {
+    const id = +b.dataset.id; const v = st.values[id] ? 0 : 127; st.values[id] = v; b.classList.toggle('on', !!v); sendCC(id, v);
+  }));
+  const row = $('#efxTypeRow');
+  EFX_TYPES.forEach(t => {
+    const b = document.createElement('button'); b.textContent = t.name; b.dataset.efx = t.v;
+    b.addEventListener('click', () => { st.values[92] = t.v; refreshParam(92); sendCC(92, t.v); });
+    row.appendChild(b);
+  });
+  $$('button[data-global]').forEach(b => b.addEventListener('click', () => {
+    const id = +b.dataset.global; const v = st.values[id] ? 0 : 127; st.values[id] = v; refreshParam(id); sendCC(id, v);
+  }));
+  $$('button[data-scene]').forEach(b => b.addEventListener('click', () => selectScene(+b.dataset.scene)));
+  $('#btnSync').addEventListener('click', () => { if (ext.ok) { st.values = {}; follow(true); } else sendMixer([0xB0 | st.channel, 127, 127]); });
+}
+function refreshParam(id) {
+  const v = st.values[id];
+  if (id < 80) { const r = $(`#strips input[data-id="${id}"]`); if (r) { r.value = v; $('#v' + id).textContent = v; } }
+  else if (id < 88) { const b = $(`#strips button[data-id="${id}"]`); if (b) b.classList.toggle('on', v >= 64); }
+  else if (id === 92) {
+    let best = EFX_TYPES[0]; EFX_TYPES.forEach(t => { if (Math.abs(t.v - v) < Math.abs(best.v - v)) best = t; });
+    $$('button[data-efx]').forEach(b => b.classList.toggle('on', +b.dataset.efx === best.v));
+  } else { const b = $(`button[data-global="${id}"]`); if (b) b.classList.toggle('on', v >= 64); }
+}
+function markScene(n) { st.scene = n; $$('button[data-scene]').forEach(b => b.classList.toggle('on', +b.dataset.scene === n)); }
+function selectScene(n) {
+  sendMixer([0xC0 | st.channel, n]);
+  markScene(n);
+  if ($('#scenePadsAuto').checked) applyScenePads(n);
+}
+
+/* ---------------- Pads ---------------- */
+async function loadFiles() {
+  if (!st.edOut) return;
+  for (let pad = 0; pad < 4; pad++) {
+    await queued(async () => {
+      const list = [];
+      try {
+        const c = await request(zoom(0x46, 0x00, pad), d => d[4] === 0x45 && d[5] === 0x00 && d[6] === pad);
+        const count = rd14be(c, 7);
+        for (let n = 0; n < count && n < 400; n++) {
+          const f = await request(zoom(0x46, 0x01, pad, ...u14be(n)), d => d[4] === 0x45 && d[5] === 0x01 && d[6] === pad);
+          list.push(fileEntry(f));
+        }
+        const a = await request(zoom(0x46, 0x02, pad), d => d[4] === 0x45 && d[5] === 0x02 && d[6] === pad);
+        const e = fileEntry(a);
+        st.assigned[pad] = e.num === 0x3FFF ? null : e.name;
+      } catch (e) { log('err', `pad ${pad + 1}: ${e.message}`); }
+      st.files[pad] = list;
+    });
+  }
+  renderPads(); renderScenePads();
+}
+function fileEntry(d) {
+  const num = rd14be(d, 7);
+  const len = rd14(d, 9);
+  const packed = d.slice(11, 11 + len);
+  return { num, packed, name: decodeName(packed) };
+}
+function renderPads() {
+  const g = st.global;
+  const tb = $('#padTable tbody');
+  tb.innerHTML = '';
+  for (let p = 0; p < 4; p++) {
+    const tr = document.createElement('tr');
+    const opts = ['<option value="">(none)</option>'].concat(st.files[p].map(f => `<option ${f.name === st.assigned[p] ? 'selected' : ''}>${esc(f.name)}</option>`)).join('');
+    const mode = g ? g.padMode[p] : 1, lvl = g ? g.padLevel[p] : 49, note = g ? g.padNote[p] : 60 + p, off = g ? g.padNoteOff[p] : 0, sync = g ? g.clockSyncEnable[p] : 0;
+    tr.innerHTML = `<td><b>${p + 1}</b></td>
+      <td><select data-k="file">${opts}</select></td>
+      <td><select data-k="mode">${PAD_MODES.map((m, i) => `<option value="${i}" ${i === mode ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+      <td><input type="range" min="0" max="59" value="${lvl}" data-k="level"> <span>${levelDb(lvl)}</span></td>
+      <td><input type="number" min="0" max="127" value="${note}" data-k="note" ${off ? 'disabled' : ''}> <label><input type="checkbox" data-k="nonote" ${off ? 'checked' : ''}> off</label></td>
+      <td><input type="checkbox" data-k="sync" ${sync ? 'checked' : ''}></td>
+      <td><button data-k="play">▶︎</button> <button data-k="stop">■</button></td>`;
+    tb.appendChild(tr);
+    const q = k => tr.querySelector(`[data-k="${k}"]`);
+    q('file').addEventListener('change', e => assignPad(p, e.target.value));
+    q('mode').addEventListener('change', e => { g && (g.padMode[p] = +e.target.value); sendParam(0x06, p, +e.target.value); });
+    q('level').addEventListener('input', e => { e.target.nextElementSibling.textContent = levelDb(+e.target.value); });
+    q('level').addEventListener('change', e => { g && (g.padLevel[p] = +e.target.value); sendParam(0x07, p, +e.target.value); });
+    const sendNote = () => sendParam(0x0F, p, +q('note').value & 0x7f, q('nonote').checked ? 1 : 0);
+    q('note').addEventListener('change', sendNote);
+    q('nonote').addEventListener('change', () => { q('note').disabled = q('nonote').checked; sendNote(); });
+    q('sync').addEventListener('change', e => sendParam(0x17, p, e.target.checked ? 1 : 0));
+    q('play').addEventListener('click', () => sendParam(0x08, p, 1));
+    q('stop').addEventListener('click', () => sendEditor(zoom(0x31, 0x08, p, 0))); // allo stop non risponde
+  }
+}
+function levelDb(v) { return v === 0 ? '−∞' : (v - 49) / 1 + ' dB'; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function padPlaying(p, on) { const tr = $('#padTable tbody').children[p]; if (tr) tr.style.background = on ? 'rgba(240,160,48,.12)' : ''; }
+function sendParam(t, ...args) {
+  return queued(() => request(zoom(0x31, t, ...args), d => d[4] === 0x00, 1200).catch(e => log('err', `parameter ${t.toString(16)}: ${e.message}`)));
+}
+function assignPad(pad, name) {
+  return queued(async () => {
+    if (!name) {
+      await request(zoom(0x31, 0x05, pad, 0x7F, 0x7F, 0, 0), d => d[4] === 0x00, 1500).catch(() => {});
+      st.assigned[pad] = null; log('info', `pad ${pad + 1}: no file`); return true;
+    }
+    const f = st.files[pad].find(x => x.name === name);
+    if (!f) { log('err', `pad ${pad + 1}: file "${name}" not found on the card`); return false; }
+    // Same bytes the device sent in its file-name reply: pad, number, length, name.
+    const args = [pad, ...u14be(f.num), ...u14(f.packed.length), ...f.packed];
+    st.assigning = true;
+    try {
+      const done = waitFor(d => d[4] === 0x00 && d[5] === 0x05, 4000).then(() => true, () => false);
+      sendEditor(zoom(0x31, 0x05, ...args));
+      await done; // the confirmation dialog, if any, is answered in unsolicited()
+      // Check what the device really holds now.
+      for (let i = 0; i < 4; i++) {
+        const r = await request(zoom(0x46, 0x02, pad), d => d[4] === 0x45 && d[5] === 0x02 && d[6] === pad, 1200).catch(() => null);
+        if (r && hex(r.slice(6, -1)) === hex(args)) { st.assigned[pad] = name; log('info', `pad ${pad + 1} ← ${name}`); return true; }
+        await new Promise(res => setTimeout(res, 300));
+      }
+      log('err', `pad ${pad + 1}: the mixer did not take "${name}"`);
+      setStatus(`Pad ${pad + 1}: the mixer did not take ${name}. ${ext.ok && ext.hertz === 44100 ? 'The mixer runs at 44.1 kHz: it needs a 44.1 kHz WAV' : 'Check that it is a WAV and that the pad is stopped'}`);
+      setTimeout(renderPads, 50);
+      return false;
+    } finally { st.assigning = false; }
+  });
+}
+
+/* ---------------- Pads per scene ---------------- */
+let scenePads = store.get('scenePads', [[null, null, null, null], [null, null, null, null], [null, null, null, null], [null, null, null, null]]);
+function renderScenePads() {
+  const tb = $('#scenePadTable tbody');
+  tb.innerHTML = '';
+  for (let s = 0; s < 4; s++) {
+    const tr = document.createElement('tr');
+    let h = `<td><b>${'ABCD'[s]}</b></td>`;
+    for (let p = 0; p < 4; p++) {
+      const cur = scenePads[s][p];
+      const names = st.files[p].map(f => f.name);
+      if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+      h += `<td><select data-s="${s}" data-p="${p}"><option value="">(leave as is)</option>${names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td>`;
+    }
+    h += `<td><button data-copy="${s}" title="Copies the files the pads have now">Take the current pads</button> <button data-apply="${s}">Apply</button></td>`;
+    tr.innerHTML = h;
+    tb.appendChild(tr);
+  }
+  $$('#scenePadTable select').forEach(sel => sel.addEventListener('change', () => {
+    scenePads[+sel.dataset.s][+sel.dataset.p] = sel.value || null; store.set('scenePads', scenePads);
+  }));
+  $$('#scenePadTable button[data-copy]').forEach(b => b.addEventListener('click', () => {
+    scenePads[+b.dataset.copy] = st.assigned.slice(); store.set('scenePads', scenePads); renderScenePads();
+  }));
+  $$('#scenePadTable button[data-apply]').forEach(b => b.addEventListener('click', () => applyScenePads(+b.dataset.apply)));
+}
+async function applyScenePads(s) {
+  const set = scenePads[s];
+  if (!set || !st.session) return;
+  let n = 0;
+  for (let p = 0; p < 4; p++) {
+    if (set[p] && set[p] !== st.assigned[p]) { if (await assignPad(p, set[p])) n++; }
+  }
+  $('#scenePadStatus').textContent = n ? `Scene ${'ABCD'[s]}: ${n} pads assigned again` : `Scene ${'ABCD'[s]}: the pads are already right`;
+  renderPads();
+}
+
+/* ---------------- Effects ---------------- */
+function renderFx() {
+  const box = $('#fxGrid');
+  box.innerHTML = '';
+  FX_PARAMS.forEach((fx, t) => {
+    const c = document.createElement('div');
+    c.className = 'strip';
+    c.style.textAlign = 'left';
+    let h = `<h3>${fx.name}</h3>`;
+    fx.p.forEach(([name, min, max, unit], i) => {
+      const v = st.global ? st.global.fx[t * 2 + i] : min;
+      h += `<div class="ctl"><label><span>${name}${unit}</span></label><input type="range" id="fx-${t}-${i}" min="${min}" max="${max}" value="${v}"><span>${v}</span></div>`;
+    });
+    c.innerHTML = h;
+    box.appendChild(c);
+  });
+  $$('#fxGrid input').forEach(r => {
+    const [, t, i] = r.id.split('-').map(Number);
+    r.addEventListener('input', () => { r.nextElementSibling.textContent = r.value; });
+    r.addEventListener('change', () => { if (st.global) st.global.fx[t * 2 + i] = +r.value; sendParam(0x13, t, i, ...u14(+r.value)); });
+  });
+}
+
+/* ---------------- Settings ---------------- */
+const SETTING_DEFS = {
+  setSystem: [
+    ['Battery type', 'batteryType', 0x01, ['Alkaline', 'Ni-MH', 'Lithium']],
+    ['Auto power off', 'autoPowerOff', 0x02, ['After 10 hours', 'Never']],
+    ['Recorder mode', 'recorderMode', 0x04, ['Multitrack', 'Master only']],
+  ],
+  setMidi: [
+    ['Mixer control via MIDI', 'mixerControlViaMidi', 0x03, ['Off', 'On']],
+    ['MIDI OUT', 'midiOutMode', 0x0C, ['Out', 'Thru']],
+    ['MIDI channel', 'midiChannel', 0x0D, Array.from({ length: 16 }, (_, i) => 'Channel ' + (i + 1))],
+    ['Clock source', 'midiClockSyncSource', 0x16, ['Off', 'USB', 'MIDI IN']],
+  ],
+  setOut: [
+    ['Monitor point', 'monitorPoint', 0x19, ['Pre master', 'Pre master + comp', 'Post master']],
+    ['Sub-out point', 'subOutPoint', 0x1A, ['Pre master', 'Pre master + comp', 'Post master']],
+    ['USB mix-minus', 'usbMixMinus', 0x15, ['Off', 'On']],
+    ['USB audio mode', 'usbAudioIFMode', 0x18, ['Stereo mix', 'Multitrack']],
+  ],
+};
+function renderSettings() {
+  const g = st.global;
+  Object.entries(SETTING_DEFS).forEach(([box, defs]) => {
+    const el = $('#' + box);
+    el.innerHTML = '';
+    defs.forEach(([label, key, t, opts]) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const v = g ? g[key] : 0;
+      row.innerHTML = `<label>${label}</label><select>${opts.map((o, i) => `<option value="${i}" ${i === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+      row.querySelector('select').addEventListener('change', e => {
+        const val = +e.target.value;
+        if (t === 0x18 && !confirm('Changing the USB audio mode restarts the mixer USB: the editor connects again. Go on?')) { e.target.value = v; return; }
+        if (g) g[key] = val;
+        if (t === 0x0D) st.channel = val;
+        sendParam(t, val);
+        if (t === 0x18) setTimeout(() => connect(), 4000);
+      });
+      el.appendChild(row);
+    });
+  });
+}
+function renderAux() {
+  const tb = $('#auxTable tbody');
+  tb.innerHTML = '';
+  for (let ch = 0; ch < 8; ch++) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>CH ${ch + 1}</td>` + [0, 1].map(a => {
+      const v = st.global ? st.global.aux[a][ch] : 1;
+      return `<td><select data-ch="${ch}" data-a="${a}"><option value="0" ${v === 0 ? 'selected' : ''}>Pre fader</option><option value="1" ${v === 1 ? 'selected' : ''}>Post fader</option></select></td>`;
+    }).join('');
+    tb.appendChild(tr);
+  }
+  $$('#auxTable select').forEach(s => s.addEventListener('change', () => {
+    const ch = +s.dataset.ch, a = +s.dataset.a, v = +s.value;
+    if (st.global) st.global.aux[a][ch] = v;
+    sendParam(0x14, ch, a, v);
+  }));
+}
+$('#btnClock').addEventListener('click', () => {
+  const n = new Date();
+  sendParam(0x00, n.getFullYear() - 2000, n.getMonth() + 1, n.getDate(), n.getHours(), n.getMinutes(), n.getSeconds());
+});
+
+/* ---------------- CC map ---------------- */
+function renderCcMap() {
+  const tb = $('#ccTable tbody');
+  tb.innerHTML = '';
+  const rows = SETTINGS.concat(['MUTE']);
+  rows.forEach((name, k) => {
+    const tr = document.createElement('tr');
+    let h = `<td>${STRIP_LABEL[name] || name}</td>`;
+    for (let ch = 0; ch < 8; ch++) {
+      const id = k * 8 + ch;
+      h += `<td><input type="number" min="0" max="119" value="${st.cc[id] || 0}" data-id="${id}" style="width:56px"></td>`;
+    }
+    tr.innerHTML = h;
+    tb.appendChild(tr);
+  });
+  const gl = $('#ccGlobals');
+  gl.innerHTML = '';
+  for (let id = 88; id < 94; id++) {
+    const s = document.createElement('span');
+    s.innerHTML = `${GLOBAL_NAMES[id]} <input type="number" min="0" max="119" value="${st.cc[id] || 0}" data-id="${id}" style="width:56px">`;
+    gl.appendChild(s);
+  }
+  $$('#tab-ccmap input[type=number]').forEach(i => i.addEventListener('change', () => { st.cc[+i.dataset.id] = +i.value & 0x7f; }));
+}
+$('#btnCcSend').addEventListener('click', () => {
+  const dup = st.cc.filter((v, i) => v && st.cc.indexOf(v) !== i);
+  if (dup.length && !confirm('Some CCs are used twice (' + dup.join(', ') + '). Send anyway?')) return;
+  sendParam(0x0E, ...st.cc);
+});
+$('#btnCcDefault').addEventListener('click', () => {
+  queued(() => request(zoom(0x46, 0x04), d => d[4] === 0x45 && d[5] === 0x04).then(d => { st.cc = d.slice(6, 100); renderCcMap(); }).catch(e => log('err', e.message)));
+});
+
+/* ---------------- OCTO e GRANA: il collegamento ----------------
+   Messaggi nostri sulla porta Editor, F0 52 00 00 4D <comando> ... F7. Li capisce il firmware
+   Extended dalla 1.29 (patches/strumenti/l6max/src/link.rs), gli altri li ignorano.
+   I byte oltre 127 viaggiano come nei messaggi Zoom, sette in otto (pack78). */
+const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15 };
+const ORDER = { ON: 0, HOLD: 1, CHANNEL: 2, OUTPUTS: 3, PADS: 4, INPUT: 5, MUTE: 6, FREEZE: 7, TAKE: 8, SAVE_TAKE: 9, LAYER: 10 };
+const PLACES = 32, BANKS = 16, ALL_CHANNELS = 17;
+const INST = {
+  1: { id: 1, tab: 'octo', name: 'OCTO', letters: 8, words: 10, magic: 0x4f54434f, file: 'OCTO' },
+  2: { id: 2, tab: 'grana', name: 'GRANA', letters: 12, words: 25, magic: 0x414e5247, file: 'GRANA' },
+};
+Object.values(INST).forEach(i => Object.assign(i, { s: null, table: null, tableBank: -1, tableSum: -1, got: [], sel: 0, undo: null, clip: null, ctl: [], work: '' }));
+const ext = { ok: false, hertz: 48000, files: [], filesOf: -1, waiters: [], touched: {}, meter: null };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function say(cmd, ...args) { if (st.edOut) st.edOut.send([0xF0, 0x52, 0, 0, 0x4D, cmd, ...args, 0xF7]); }
+function answer(match, ms = 1200) {
+  return new Promise((resolve, reject) => {
+    const w = { match, resolve, timer: setTimeout(() => { ext.waiters = ext.waiters.filter(x => x !== w); reject(new Error('the mixer does not answer')); }, ms) };
+    ext.waiters.push(w);
+  });
+}
+function order(inst, what, value) { say(ASK.ORDER, inst.id, what, ...u14(value)); }
+
+/** Un messaggio nostro dal mixer. */
+function heard(d) {
+  const cmd = d[5], a = d.slice(6, -1);
+  if (cmd === ASK.READ && INST[a[0]]) INST[a[0]].got[a[2]] = { bank: a[1], words: toWords(unpack78(a.slice(3))) };
+  else if (cmd === ASK.FILES && a.length > 5) {
+    const b = unpack78(a.slice(5));
+    let name = '';
+    for (let i = 4; i + 1 < b.length; i += 2) name += String.fromCharCode(b[i] | b[i + 1] << 8);
+    ext.files[rd14(a, 0)] = { folder: a[4], hash: toWords(b)[0], name };
+  }
+  for (const w of ext.waiters.slice()) {
+    if (w.match(cmd, a)) { clearTimeout(w.timer); ext.waiters = ext.waiters.filter(x => x !== w); w.resolve(a); }
+  }
+  if (cmd === ASK.FOLLOW) {
+    const b = unpack78(a.slice(1));
+    if (a[0] === 3) mixerValues(b); else if (INST[a[0]]) instState(INST[a[0]], b);
+  } else if (cmd === ASK.METER) {
+    ext.meter = { on: a[0], level: a[1], own: rd14(a, 2), all: rd14(a, 4), most: rd14(a, 6), mhz: rd14(a, 8) };
+    Object.values(INST).forEach(renderMeter);
+  }
+}
+async function hello() {
+  let ok = false;
+  for (let t = 0; t < 3 && !ok && st.edOut; t++) {
+    const p = answer(c => c === ASK.HELLO, 700);
+    say(ASK.HELLO);
+    try { const a = await p; ok = true; ext.hertz = a[1] ? 44100 : 48000; } catch (e) {}
+  }
+  if (ok !== ext.ok) log('info', ok ? 'OCTO and GRANA: connected' : 'OCTO and GRANA: this firmware does not answer (Extended 1.29 or newer is needed)');
+  ext.ok = ok;
+  renderExt();
+  follow(true);
+}
+/** Finché lo chiediamo, il mixer manda i valori della scheda aperta ogni volta che cambiano. */
+function follow(all) {
+  if (!ext.ok || document.hidden) return;
+  const tab = $('#tabs button.active').dataset.tab;
+  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : 0;
+  if (which) say(ASK.FOLLOW, which, all ? 1 : 0);
+}
+setInterval(() => {
+  follow(false);
+  // Quello che era sotto le dita un attimo fa torna quello del mixer.
+  Object.values(INST).forEach(i => { if (i.s) renderValues(i); });
+  if (ext.ok && ext.mixer) mixerValues(ext.mixer);
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) allNotesOff(); else follow(true); });
+
+/* ---------------- I valori del mixer ---------------- */
+function mixerValues(b) {
+  const now = Date.now();
+  ext.mixer = b;
+  for (let id = 0; id < 94; id++) {
+    let v = b[id];
+    if (v > 127) continue;
+    // Gli effetti il mixer li conta da Hall, con AI NR per ultimo; gli interruttori sono 0 e 1.
+    if (id === 92) v = EFX_TYPES[(v + 1) % 6].v; else if (id >= 80) v = v ? 127 : 0;
+    if (st.values[id] === v || now - (ext.touched[id] || 0) < 700) continue;
+    st.values[id] = v;
+    refreshParam(id);
+  }
+  if ((b[94] < 4 ? b[94] : null) !== st.scene) markScene(b[94] < 4 ? b[94] : null);
+}
+
+/* ---------------- Parole, somme, file dei banchi ---------------- */
+function toWords(bytes) {
+  const out = [];
+  for (let i = 0; i + 3 < bytes.length; i += 4) out.push((bytes[i] | bytes[i + 1] << 8 | bytes[i + 2] << 16 | bytes[i + 3] << 24) >>> 0);
+  return out;
+}
+const toBytes = words => words.flatMap(w => [w & 255, w >>> 8 & 255, w >>> 16 & 255, w >>> 24]);
+function sumOf(words) {
+  let s = 0x811c9dc5;
+  for (const w of words) { s = Math.imul(s ^ w, 0x01000193) >>> 0; s = (s << 5 | s >>> 27) >>> 0; }
+  return s;
+}
+const used = (inst, words) => !!words && words[inst.words - 1] === 1;
+const nameIn = (inst, words) => String.fromCharCode(...toBytes(words.slice(0, inst.letters / 4))).replace(/[^ A-Z0-9+.-]/g, ' ').trimEnd();
+const emptyPlace = inst => new Array(inst.words).fill(0);
+const goodName = (inst, s) => s.normalize('NFD').toUpperCase().replace(/[^ A-Z0-9+.-]/g, '').slice(0, inst.letters);
+
+/** Un banco come lo scrive il mixer sulla microSD (patches/strumenti/l6max/src/presets.rs). */
+function bankFile(inst) {
+  const s = inst.s;
+  const third = inst.id === 2 ? s.outputs | s.pads << 8 | s.input << 16 : 0;
+  const words = [inst.magic, 1, 0, s.curBank === s.bank ? s.cur : 0, s.hold, s.channel, third, 0, ...inst.table.flat()];
+  words[2] = sumOf(words.slice(3));
+  return Uint8Array.from(toBytes(words));
+}
+function readBankFile(inst, bytes) {
+  const w = toWords(Array.from(bytes));
+  if (w[0] !== inst.magic) {
+    const other = Object.values(INST).find(i => i.magic === w[0]);
+    throw new Error(other ? `it is a bank for ${other.name}` : `it is not a bank for ${inst.name}`);
+  }
+  if (w[1] !== 1 || w.length !== 8 + PLACES * inst.words) throw new Error('it is from another version');
+  if (w[2] !== sumOf(w.slice(3))) throw new Error('it is damaged');
+  return Array.from({ length: PLACES }, (_, n) => w.slice(8 + n * inst.words, 8 + (n + 1) * inst.words));
+}
+
+/* ---------------- Quello che dice uno strumento ---------------- */
+function instState(inst, b) {
+  const v = new DataView(Uint8Array.from(b).buffer);
+  const s = {
+    on: b[0] === inst.id, card: !!(b[1] & 1), recording: !!(b[1] & 2), unsaved: !!(b[1] & 4), moving: !!(b[1] & 8),
+    hold: b[2], channel: b[3], bank: b[4], chosen: b[5], curBank: b[6], cur: b[7],
+    used: v.getUint32(8, true), sum: v.getUint32(12, true), name: String.fromCharCode(...b.slice(16, 28)).trimEnd(),
+  };
+  const r = 28;
+  if (inst.id === 1) {
+    s.values = b.slice(r, r + 20).concat([0, 1, 2, 3].map(n => v.getUint16(r + 20 + 2 * n, true)));
+  } else {
+    s.values = b.slice(r, r + 52);
+    s.layers = [0, 1, 2, 3].map(n => ({
+      word: v.getUint32(r + 52 + 8 * n, true), hash: v.getUint32(r + 56 + 8 * n, true), mode: b[r + 84 + n],
+      muted: b[r + 88] >> n & 1, frozen: b[r + 89] >> n & 1, saving: b[r + 90] >> n & 1,
+      tenths: v.getUint16(r + 91 + 4 * n, true), seconds: v.getUint16(r + 93 + 4 * n, true),
+    }));
+    s.outputs = b[r + 107]; s.pads = b[r + 108]; s.input = b[r + 109]; s.layer = b[r + 110];
+    s.bpm = v.getUint16(r + 111, true) & 0x7fff; s.clock = !!(b[r + 112] & 0x80); s.files = v.getUint16(r + 113, true);
+  }
+  if (!inst.s || s.chosen !== inst.s.chosen) inst.sel = s.chosen;
+  inst.s = s;
+  if (inst.id === 2 && s.files !== ext.filesOf) readFiles();
+  if (!s.moving && (s.sum !== inst.tableSum || s.bank !== inst.tableBank)) readTable(inst);
+  renderInst(inst);
+}
+async function readTable(inst) {
+  if (inst.reading) return;
+  inst.reading = true;
+  try {
+    for (let t = 0; t < 4; t++) {
+      inst.got = [];
+      for (let from = 0; from < PLACES; from += 8) {
+        const p = answer((c, a) => c === ASK.READ && a[0] === inst.id && a[2] === from + 7, 1500);
+        say(ASK.READ, inst.id, from, 8);
+        await p;
+      }
+      const got = inst.got, bank = got[0] && got[0].bank;
+      if (got.length !== PLACES || [...got].some(g => !g || g.bank !== bank || g.words.length !== inst.words)) continue;
+      inst.table = got.map(g => g.words);
+      inst.tableBank = bank;
+      inst.tableSum = sumOf(inst.table.flat());
+      // Se intanto è cambiato qualcosa si rilegge.
+      if (inst.tableSum === inst.s.sum && bank === inst.s.bank) break;
+    }
+  } catch (e) { log('err', `${inst.name}: ${e.message}`); }
+  inst.reading = false;
+  renderPresets(inst);
+}
+async function readFiles() {
+  if (ext.readingFiles) return;
+  ext.readingFiles = true;
+  try {
+    ext.files = [];
+    for (let from = 0, count = 1; from < count; from += 8) {
+      const p = answer((c, a) => c === ASK.FILES && (rd14(a, 0) === Math.min(from + 7, rd14(a, 2) - 1) || rd14(a, 2) <= from), 2000);
+      say(ASK.FILES, ...u14(from));
+      count = rd14(await p, 2);
+      ext.filesOf = count;
+    }
+    ext.files.length = Math.max(0, ext.filesOf);
+  } catch (e) { log('err', 'list of samples: ' + e.message); }
+  ext.readingFiles = false;
+  renderLayers(true);
+}
+
+/* ---------------- Scrivere nei banchi ---------------- */
+/** `places`: posto → parole. Il mixer li tiene e poi scrive il banco sulla microSD. */
+async function writePlaces(inst, places, what) {
+  if (inst.work || !inst.table) return;
+  const bank = inst.tableBank, entries = Object.entries(places).filter(([n, w]) => w.some((x, i) => x !== inst.table[n][i]));
+  if (!entries.length) return;
+  inst.undo = { bank, table: inst.table.map(w => w.slice()), what };
+  try {
+    for (const [i, [n, words]] of entries.entries()) {
+      inst.work = entries.length > 4 ? `Writing ${i + 1} of ${entries.length}…` : 'Writing…';
+      if (i % 4 === 0) renderPresets(inst);
+      let ok = false;
+      for (let t = 0; t < 3 && !ok; t++) {
+        const p = answer((c, a) => c === ASK.WRITE && a[0] === inst.id && a[2] === +n, 900);
+        say(ASK.WRITE, inst.id, bank, +n, ...pack78(toBytes(words)));
+        try { ok = (await p)[3] === 1; } catch (e) {}
+      }
+      if (!ok) throw new Error(`slot ${+n + 1} did not go through`);
+      inst.table[n] = words.slice();
+    }
+    say(ASK.KEEP, inst.id);
+    inst.tableSum = sumOf(inst.table.flat());
+    if (inst.s.card) note(inst, what + (inst.s.recording ? ': the file is written at STOP' : ''));
+    else note(inst, 'There is no microSD card in the mixer: the bank only stays in memory', true);
+  } catch (e) { note(inst, e.message, true); inst.tableSum = -1; }
+  inst.work = '';
+  renderPresets(inst);
+}
+function note(inst, text, bad) {
+  const el = $(`[data-presets="${inst.id}"] .said`);
+  el.textContent = text; el.style.color = bad ? 'var(--bad)' : '';
+  clearTimeout(inst.noteTimer);
+  inst.noteTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+  if (bad) log('err', `${inst.name}: ${text}`);
+}
+
+/* ---------------- Manopole ---------------- */
+const moves = new Map();
+function setValue(inst, index, value) {
+  if (!inst.s) return;
+  inst.s.values[index] = value;
+  if (!moves.size) setTimeout(() => {
+    for (const [, [id, i, v]] of moves) say(ASK.SET, id, i, ...u14(v));
+    moves.clear();
+  }, 12);
+  moves.set(inst.id * 100 + index, [inst.id, index, value]);
+  markChanged(inst);
+}
+/** { name, max, min, mid (centro degli archi a due versi), text(v), set(v), home() } */
+// What the mixer's display, which is in Italian, calls them.
+const ON_MIXER = { 'Voice 1': 'Voce 1', 'Voice 2': 'Voce 2', 'Voice 3': 'Voce 3', 'Voice 4': 'Voce 4', 'Shape': 'Forma', 'Filter': 'Filtro', 'Distortion': 'Distorsione', 'Delay time': 'Tempo delay', 'Attack': 'Attacco', 'Release': 'Rilascio', 'Resonance': 'Risonanza', 'Filter LFO': 'LFO filtro', 'MOD source': 'Sorgente MOD', 'Drift': 'Deriva', 'Width': 'Larghezza', 'Tune 1': 'Intona 1', 'Tune 2': 'Intona 2', 'Tune 3': 'Intona 3', 'Tune 4': 'Intona 4', 'Rhythm': 'Ritmo', 'Chaos': 'Caos', 'Intervals': 'Intervalli', 'Speed': 'Velocità', 'Blur': 'Sfocatura', 'Harmonics': 'Armonici', 'Formant': 'Formante', 'Breath': 'Respiro', 'Decay': 'Decadimento', 'Timbre': 'Timbro', 'Dispersion': 'Dispersione', 'Rate': 'Velocità', 'Depth': 'Intensità', 'Destination': 'Destinazione', 'Position': 'Posizione', 'Direction': 'Direzione', 'Size': 'Dimensione', 'Density': 'Densità', 'Engine': 'Motore', 'Window': 'Finestra', 'Jump': 'Salto', 'Restart': 'Ripartenza', 'Start': 'Inizio' };
+const onMixer = (el, n) => { el.title = ON_MIXER[n] ? 'On the mixer: ' + ON_MIXER[n] : ''; };
+function makeKnob(o) {
+  const el = document.createElement('div');
+  const min = o.min || 0, span = o.max - min;
+  el.className = 'k';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'slider');
+  el.innerHTML = '<span class="n"></span><svg viewBox="0 0 50 50"><g transform="rotate(135 25 25)"><circle class="t" cx="25" cy="25" r="20" pathLength="360" stroke-dasharray="270 360"/><circle class="a" cx="25" cy="25" r="20" pathLength="360"/></g><line x1="25" y1="16" x2="25" y2="8"/></svg><span class="v"></span>';
+  const arc = $('.a', el), hand = $('line', el), label = $('.v', el);
+  el.value = null;
+  el.touched = 0;
+  el.show = (v, again) => {
+    if (v === el.value && !again) return;
+    el.value = v;
+    const mid = typeof o.mid === 'function' ? o.mid() : o.mid;
+    const at = 270 * (v - min) / span, from = mid == null ? 0 : 270 * (mid - min) / span;
+    arc.setAttribute('stroke-dasharray', `${Math.max(Math.abs(at - from), 0.01)} 360`);
+    arc.setAttribute('stroke-dashoffset', -Math.min(at, from));
+    hand.setAttribute('transform', `rotate(${at - 135} 25 25)`);
+    label.textContent = o.text(v);
+    el.setAttribute('aria-valuenow', v);
+    el.setAttribute('aria-valuetext', label.textContent);
+  };
+  el.rename = n => { if ($('.n', el).textContent !== n) { $('.n', el).textContent = n; el.setAttribute('aria-label', n); onMixer(el, n); } };
+  el.rename(o.name);
+  const move = v => {
+    v = Math.max(min, Math.min(o.max, Math.round(v)));
+    el.touched = Date.now();
+    if (v !== el.value) { el.show(v); o.set(v); }
+  };
+  const svg = $('svg', el);
+  let drag = null;
+  svg.addEventListener('pointerdown', e => {
+    if (el.value == null) return;
+    e.preventDefault(); el.focus({ preventScroll: true });
+    svg.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, v: el.value };
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!drag) return;
+    // Mezzo giro in 90 punti; con Maiuscole dieci volte più fine.
+    drag.v = Math.max(min, Math.min(o.max, drag.v + (drag.y - e.clientY) * span / (e.shiftKey ? 1800 : 180)));
+    drag.y = e.clientY;
+    move(drag.v);
+  });
+  const stop = () => { drag = null; };
+  svg.addEventListener('pointerup', stop);
+  svg.addEventListener('pointercancel', stop);
+  svg.addEventListener('dblclick', () => { const h = o.home && o.home(); if (h != null) move(h); });
+  el.addEventListener('wheel', e => {
+    if (el.value == null || document.activeElement !== el) return;
+    e.preventDefault();
+    move(el.value - Math.sign(e.deltaY) * (e.shiftKey ? 1 : Math.max(1, Math.round(span / 100))));
+  }, { passive: false });
+  el.addEventListener('keydown', e => {
+    const big = Math.max(1, Math.round(span / 12));
+    const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: big, PageDown: -big }[e.key];
+    if (!step || el.value == null) return;
+    e.preventDefault();
+    move(el.value + step);
+  });
+  return el;
+}
+function makeChoice(o) {
+  const el = document.createElement('div');
+  el.className = 'k';
+  el.innerHTML = `<span class="n">${o.name}</span><select aria-label="${o.name}">${o.choices.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select>`;
+  onMixer(el, o.name);
+  const sel = $('select', el);
+  el.value = null;
+  el.touched = 0;
+  el.show = v => { if (v !== el.value) { el.value = v; sel.value = v; } };
+  el.rename = () => {};
+  sel.addEventListener('change', () => { el.touched = Date.now(); el.value = +sel.value; o.set(+sel.value); });
+  return el;
+}
+/** Il valore del preset caricato, per il doppio clic. */
+function presetValue(inst, index) {
+  const s = inst.s, w = s && inst.table && s.curBank === inst.tableBank && inst.table[s.cur];
+  if (!used(inst, w)) return null;
+  const b = toBytes(w), at = inst.letters + index;
+  return inst.id === 1 && index >= 20 ? w[7 + (index - 20 >> 1)] >>> 16 * (index & 1) & 0xffff : b[at];
+}
+
+/* ---------------- OCTO ---------------- */
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const percent = v => v + ' %';
+const noteText = v => {
+  const whole = Math.floor((v + 5) / 10), cents = (v - whole * 10) * 10;
+  return NOTES[whole % 12] + (Math.floor(whole / 12) - 1) + (cents ? (cents < 0 ? ' −' : ' +') + Math.abs(cents) : '');
+};
+const OCTO_NAMES = ['Voice 1', 'Voice 2', 'Voice 3', 'Voice 4', 'MOD 1-2', 'MOD 3-4', 'Shape', 'Filter', 'LFO', 'Distortion', 'Delay time', 'Delay', 'Attack', 'Release', 'Resonance', 'Filter LFO', 'MOD source', 'Drift', 'Width', 'Glide', 'Tune 1', 'Tune 2', 'Tune 3', 'Tune 4'];
+// Gli encoder 1-8 di ogni pulsante, come sul mixer.
+const OCTO_PAGES = [[0, 1, 2, 3, 20, 21, 22, 23], [4, 5, 16, 6, 7, 14, 15, 8], [12, 13, 19, 17, 10, 11, 9, 18]];
+function buildOcto() {
+  const inst = INST[1];
+  OCTO_PAGES.forEach((page, p) => page.forEach(i => {
+    const o = { name: OCTO_NAMES[i], max: 100, text: percent, set: v => setValue(inst, i, v), home: () => presetValue(inst, i) };
+    if (i >= 20) Object.assign(o, { min: 240, max: 960, text: noteText });
+    const k = i === 16 ? makeChoice({ ...o, choices: ['Partner', 'Other pair', 'All'] }) : makeKnob(o);
+    if (p === 0) k.style.setProperty('--k', LAYER_COLOURS[i % 4]);
+    inst.ctl[i] = k;
+    $(`#tab-octo [data-page="${p}"]`).appendChild(k);
+  }));
+}
+
+/* ---------------- GRANA ---------------- */
+const LAYER_COLOURS = ['#f0a030', '#4fb3d9', '#7ec850', '#d977b8'];
+const G = { ENGINE: 8, KNOB: 9, TEMPO: 23, VOLUMES: 32, PITCHES: 36, PANS: 40, STARTS: 44, AREAS: 48 };
+const KIND = { NOTHING: 0, CHANNEL: 1, TAKE: 2, FILE: 3 };
+const MODE = { EMPTY: 0, SAMPLE: 1, LIVE: 2, TAKING: 3 };
+const ENGINES = ['Classic', 'Stretch', 'Formants', 'Resonator'];
+const ENGINE_KNOBS = [['Rhythm', 'Chaos', 'Intervals', 'Glissando'], ['Speed', 'Blur', 'Harmonics', 'Drift'], ['Formant', 'Width', 'Breath', 'Vibrato'], ['Decay', 'Timbre', 'Dispersion', 'Mix']];
+const LFO_WAVES = ['Sine', 'Triangle', 'Saw up', 'Saw down', 'Square', 'Steps', 'Random'];
+const LFO_GOALS = ['Position', 'Area', 'Scan', 'Size', 'Density', 'Spray', 'Pitch', 'Filter', 'Resonance', 'Volume', 'Stereo', 'Layers 1-2', 'Layer round', 'Engine 1', 'Engine 2', 'Engine 3', 'Engine 4', 'Pitch 1', 'Pitch 2', 'Pitch 3', 'Pitch 4', 'Pan 1', 'Pan 2', 'Pan 3', 'Pan 4', 'LFO 1 rate', 'LFO 1 depth'];
+const LFO_SPEC = [['Shape', 6, null, LFO_WAVES], ['Rate', 133], ['Depth', 200, 100], ['Destination', 26, null, LFO_GOALS]];
+// Nome, massimo, centro, scelte: nell'ordine del firmware (grana/engine.rs).
+const GRANA_SPEC = [
+  ['Position', 200], ['Area', 200], ['Scan', 200], ['Direction', 3, null, ['Forward', 'Backward', 'Back and forth', 'Random']], ['Size', 63], ['Density', 63], ['Spray', 100], ['Pitch', 48, 24],
+  ['Engine', 3, null, ENGINES], ['', 100], ['', 100], ['', 100], ['', 100], ['Window', 3, null, ['Soft', 'Flat', 'Perc', 'Inverse']], ['Reverse', 100], ['Jitter', 100],
+  ['Attack', 63], ['Release', 63], ['Filter', 200], ['Resonance', 100], ['Stereo', 100], ['Jump', 100], ['Restart', 1, null, ['No', 'Yes']], ['Tempo', 220],
+  ...LFO_SPEC, ...LFO_SPEC,
+  ...[['Volume', 100], ['Pitch', 240, 120], ['Pan', 200, 100], ['Start', 200, 100], ['Area', 100]].flatMap(x => [x, x, x, x]),
+];
+const hz = x => x >= 9950 ? (x / 1000).toFixed(1) + ' kHz' : (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : Math.round(x)) + ' Hz';
+const ms = x => x < 1000 ? Math.round(x) + ' ms' : (x / 1000).toFixed(2) + ' s';
+const cents = c => { const a = Math.abs(c), sign = c < 0 ? '−' : c > 0 ? '+' : ''; return sign + (a && a <= 25 ? a + ' cent' : a % 100 ? (a / 100).toFixed(2) + ' st' : a / 100 + ' st'); };
+const tenths = x => String(Math.round(x * 10) / 10) + ' %';
+const signed = v => (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v);
+/** Come lo scrive il display del mixer (grana/show.rs). */
+function granaText(i, v) {
+  const s = INST[2].s, engine = s ? s.values[G.ENGINE] : 0;
+  if (i >= G.KNOB && i < G.KNOB + 4) {
+    const k = i - G.KNOB;
+    if (engine === 0 && k === 0) return v ? ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'][Math.floor((v - 1) * 6 / 100)] : 'Free';
+    if (engine === 0 && k === 2) return v ? ['Oct. ', 'Fifths ', 'Scale '][Math.min(2, Math.floor((v - 1) / 34))] + Math.floor(25 + (v - 1) % 34 * 75 / 33) + ' %' : 'No';
+    if ((engine === 0 && k === 3) || (engine === 2 && k === 0)) return cents((v - 50) * 24);
+    return percent(v);
+  }
+  if (i >= 24 && i < 32) {
+    const k = i % 4;
+    if (k === 1) return v >= 127 ? ['4/1', '2/1', '1/1', '1/2', '1/4', '1/8', '1/16'][v - 127] : hz(2 ** (v * 10.228819 / 126) / 60);
+    return signed(v - 100) + ' %';
+  }
+  if (i >= G.AREAS) return percent(v);
+  if (i >= G.STARTS) return signed(v - 100) === '0' ? '0 %' : (v < 100 ? '−' : '+') + Math.abs(v - 100) / 2 + ' %';
+  if (i >= G.PANS) return v === 100 ? 'Centre' : v < 100 ? 'L ' + (100 - v) : 'R ' + (v - 100);
+  if (i >= G.PITCHES) { const d = v - 120, a = Math.abs(d); return cents(Math.sign(d) * (a <= 25 ? a : Math.min(2400, 25 * a - 600))); }
+  switch (i) {
+    case 0: return v / 2 + ' %';
+    case 1: return tenths(v * v / 400);
+    case 4: return ms(5 * 2 ** (v * 8.228819 / 63));
+    case 5: { const d = 2 ** (v * 6.906891 / 63); return (d < 20 ? d.toFixed(1) : Math.round(d)) + '/s'; }
+    case 7: return signed(v - 24) + ' st';
+    case 15: return (v ? '±' : '') + v * 12 + ' cent';
+    case 16: case 17: return ms(2 * 2 ** (v * 10.965784 / 63));
+    case 18: return v === 200 ? 'Open' : hz(30 * 2 ** (v * 9 / 200));
+    case 23: return s && s.clock ? s.bpm + ' clock' : v + 20 + ' BPM';
+    default: return percent(v);
+  }
+}
+function granaControl(i) {
+  const inst = INST[2], [name, max, mid, choices] = GRANA_SPEC[i];
+  const o = { name, max, mid, choices, text: v => granaText(i, v), set: v => setValue(inst, i, v), home: () => presetValue(inst, i) };
+  if (i >= G.KNOB && i < G.KNOB + 4) o.mid = () => { const e = inst.s ? inst.s.values[G.ENGINE] : 0; return (e === 0 && i === G.KNOB + 3) || (e === 2 && i === G.KNOB) ? 50 : null; };
+  return inst.ctl[i] = choices ? makeChoice(o) : makeKnob(o);
+}
+function buildGrana() {
+  $$('#tab-grana [data-from]').forEach(box => {
+    for (let k = 0; k < (+box.dataset.count || 8); k++) box.appendChild(granaControl(+box.dataset.from + k));
+  });
+  for (let n = 0; n < 4; n++) {
+    const el = document.createElement('div');
+    el.className = 'layer';
+    el.style.setProperty('--k', LAYER_COLOURS[n]);
+    el.innerHTML = `<div class="top"><b>LAYER ${n + 1}</b><span class="how"></span><button class="mute" title="Layer off">M</button></div>
+      <select class="src" aria-label="Sound of layer ${n + 1}"></select>
+      <div class="knobs five"></div>
+      <div class="row"><button class="freeze" title="Freezes the live channel's tape">Freeze</button><button class="rec" title="Records up to ten seconds from the chosen channel">Record</button>
+        <label>from</label><select class="input" aria-label="Channel to record">${[1, 2, 3, 4, 5, 6, 7, 8].map(c => `<option value="${c - 1}">channel ${c}</option>`).join('')}</select>
+        <button class="keep" title="Writes the take into SOUND_PAD/COMUNE">Save the take</button></div>
+      <div class="row section"><label>From second</label><input type="range" min="0" step="1"><span class="status"></span></div>`;
+    for (const first of [G.VOLUMES, G.PITCHES, G.PANS, G.STARTS, G.AREAS]) $('.knobs', el).appendChild(granaControl(first + n));
+    const layer = () => INST[2].s.layers[n];
+    const give = (word, hash) => say(ASK.SOURCE, n, ...pack78(toBytes([word >>> 0, hash >>> 0])));
+    $('.src', el).addEventListener('change', e => {
+      const input = layer().word >> 4 & 0xf, [kind, a] = e.target.value.split(':');
+      const f = ext.files[a];
+      if (kind === 'n') give(input << 4, 0);
+      else if (kind === 'c') give(KIND.CHANNEL | a << 4, 0);
+      else if (kind === 'f' && f) give(KIND.FILE | input << 4 | f.folder << 8, f.hash);
+      e.target.blur();
+    });
+    $('.input', el).addEventListener('change', e => { const l = layer(); give(l.word & ~0xf0 | e.target.value << 4, l.hash); });
+    $('.mute', el).addEventListener('click', () => order(INST[2], ORDER.MUTE, n | (layer().muted ? 0 : 16)));
+    $('.freeze', el).addEventListener('click', () => order(INST[2], ORDER.FREEZE, n | (layer().frozen ? 0 : 16)));
+    $('.rec', el).addEventListener('click', () => order(INST[2], ORDER.TAKE, n | (layer().mode === MODE.TAKING ? 0 : 16)));
+    $('.keep', el).addEventListener('click', () => order(INST[2], ORDER.SAVE_TAKE, n));
+    $('.section input', el).addEventListener('input', e => { $('.section .status', el).textContent = clock(e.target.value * 5); });
+    $('.section input', el).addEventListener('change', e => { const l = layer(); give(l.word & 0xffff | e.target.value << 16, l.hash); });
+    $('#layers').appendChild(el);
+  }
+}
+const clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const FOLDERS = ['PAD1', 'PAD2', 'PAD3', 'PAD4', 'COMUNE'];
+function renderLayers(files) {
+  const s = INST[2].s;
+  if (!s) return;
+  $$('#layers .layer').forEach((el, n) => {
+    const l = s.layers[n], kind = l.word & 0xf, input = l.word >> 4 & 0xf, src = $('.src', el);
+    const folder = l.word >> 8 & 0xff;
+    let at = ext.files.findIndex(f => f && f.hash === l.hash && f.folder === folder);
+    if (at < 0) at = ext.files.findIndex(f => f && f.hash === l.hash);
+    const now = kind === KIND.CHANNEL ? 'c:' + input : kind === KIND.TAKE ? 't' : kind === KIND.FILE ? (at < 0 ? 'x' : 'f:' + at) : 'n';
+    if (files || !src.options.length || src.dataset.kind !== String(kind) + (now === 'x')) {
+      src.dataset.kind = String(kind) + (now === 'x');
+      const group = (label, options) => options.length ? `<optgroup label="${label}">${options.join('')}</optgroup>` : '';
+      src.innerHTML = '<option value="n">No sound</option>' + (kind === KIND.TAKE ? '<option value="t">Take in memory</option>' : '') + (now === 'x' ? '<option value="x">File missing</option>' : '')
+        + group('Live', [1, 2, 3, 4, 5, 6, 7, 8].map(c => `<option value="c:${c - 1}">Channel ${c} live</option>`))
+        + [4, 0, 1, 2, 3].map(d => group('SOUND_PAD/' + FOLDERS[d], ext.files.map((f, i) => f && f.folder === d ? `<option value="f:${i}">${esc(f.name.replace(/\.wav$/i, ''))}</option>` : '').filter(Boolean))).join('');
+    }
+    if (document.activeElement !== src) src.value = now;
+    if (document.activeElement !== $('.input', el)) $('.input', el).value = input;
+    const t = String(l.tenths / 10) + ' s';
+    $('.how', el).textContent = !s.on ? '' : l.saving ? 'saving the take…' : l.mode === MODE.TAKING ? 'recording ' + t : l.mode === MODE.LIVE ? (l.frozen ? 'frozen' : 'last 10 s') : l.mode === MODE.SAMPLE ? t + (l.seconds > 10 ? ` of ${clock(l.seconds)}` : '') : kind === KIND.NOTHING ? '' : now === 'x' ? 'missing on the card' : '…';
+    el.classList.toggle('off', !!l.muted || kind === KIND.NOTHING);
+    $('.mute', el).classList.toggle('on', !!l.muted);
+    $('.freeze', el).classList.toggle('on', !!l.frozen && l.mode === MODE.LIVE);
+    $('.freeze', el).disabled = l.mode !== MODE.LIVE;
+    $('.rec', el).classList.toggle('on', l.mode === MODE.TAKING);
+    $('.rec', el).textContent = l.mode === MODE.TAKING ? 'Stop' : 'Record';
+    $('.rec', el).disabled = !s.on;
+    $('.keep', el).disabled = kind !== KIND.TAKE || l.mode !== MODE.SAMPLE || !!l.saving;
+    const last = Math.floor((l.seconds - 6) / 5), section = $('.section', el), range = $('input', section);
+    section.style.display = kind === KIND.FILE && last > 0 ? '' : 'none';
+    if (last > 0 && document.activeElement !== range) { range.max = Math.min(last, 255); range.value = l.word >> 16 & 0xff; $('.status', section).textContent = clock((l.word >> 16 & 0xff) * 5); }
+  });
+}
+
+/* ---------------- Barra, preset, tastiera: uguali per tutti e due ---------------- */
+const CHANNELS = ['Off', ...Array.from({ length: 16 }, (_, i) => String(i + 1)), 'All'];
+function buildBar(inst) {
+  const bar = $(`[data-bar="${inst.id}"]`);
+  bar.innerHTML = `<button class="power primary"></button><button class="hold" title="${inst.id === 1 ? 'On: the voices always sound and the keys retune them. Off: the keys play' : 'On: the chord stays until you press another'}">HOLD</button>
+    <label>MIDI channel <select class="channel">${CHANNELS.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select></label>`
+    + (inst.id === 2 ? `<label>Outputs <select class="outputs"><option value="0">Stereo on channel 8</option><option value="1">Channels 7 and 8, a layer per side</option><option value="2">MASTER and SUB, a layer per side</option></select></label>
+    <button class="pads" title="A tap turns the layer on or off, holding freezes or records">Pads = layers</button>
+    <label>Input level <select class="input">${Array.from({ length: 49 }, (_, i) => `<option value="${i}">${signed(i - 12)} dB</option>`).join('')}</select></label>` : '')
+    + '<span class="meter"></span>';
+  const on = (sel, ev, fn) => { const el = $(sel, bar); if (el) el.addEventListener(ev, () => { if (inst.s) fn(el); }); };
+  on('.power', 'click', () => { if (inst.s.on) allNotesOff(); order(inst, ORDER.ON, inst.s.on ? 0 : 1); });
+  on('.hold', 'click', () => order(inst, ORDER.HOLD, inst.s.hold ? 0 : 1));
+  on('.channel', 'change', el => { allNotesOff(); order(inst, ORDER.CHANNEL, +el.value); el.blur(); });
+  on('.outputs', 'change', el => { order(inst, ORDER.OUTPUTS, +el.value); el.blur(); });
+  on('.pads', 'click', () => order(inst, ORDER.PADS, inst.s.pads ? 0 : 1));
+  on('.input', 'change', el => { order(inst, ORDER.INPUT, +el.value); el.blur(); });
+}
+function renderBar(inst) {
+  const bar = $(`[data-bar="${inst.id}"]`), s = inst.s;
+  const put = (sel, v) => { const el = $(sel, bar); if (el && document.activeElement !== el) el.value = v; };
+  $('.power', bar).textContent = s.on ? `Turn ${inst.name} off` : `Turn ${inst.name} on`;
+  $('.power', bar).classList.toggle('primary', !s.on);
+  $('.hold', bar).classList.toggle('on', !!s.hold);
+  put('.channel', s.channel);
+  if (inst.id === 2) { put('.outputs', s.outputs); put('.input', s.input); $('.pads', bar).classList.toggle('on', !!s.pads); }
+}
+function renderMeter(inst) {
+  const m = ext.meter, el = $(`[data-bar="${inst.id}"] .meter`);
+  if (!el) return;
+  if (!m || m.on !== inst.id) { el.textContent = ''; return; }
+  const p = x => Math.round(x / 10) + ' %';
+  const less = ['', inst.id === 1 ? 'delay removed' : 'half the grains', 'two voices', 'paused: processor full'][Math.min(m.level, 3)];
+  el.innerHTML = `processor: ${inst.name} <b>${p(m.own)}</b> · all <b>${p(m.all)}</b> · peak ${p(m.most)}${less ? ` · <span class="warn">${less}</span>` : ''}`;
+}
+
+function buildPresets(inst) {
+  const box = $(`[data-presets="${inst.id}"]`);
+  box.innerHTML = `<h2>Presets</h2>
+    <div class="row"><label>Bank</label><select class="bank" aria-label="Bank">${Array.from({ length: BANKS }, (_, i) => `<option value="${i}">${i + 1}</option>`).join('')}</select><span class="status about"></span></div>
+    <ol class="plist"></ol>
+    <div class="row"><label>Name</label><input type="text" class="pname" maxlength="${inst.letters}" spellcheck="false" aria-label="Name of the sound"><span class="status changed"></span></div>
+    <div class="row"><button class="save primary"></button><button class="undo" title="Puts the bank back as it was before the last write">Undo</button></div>
+    <div class="row"><button class="copy">Copy</button><button class="paste">Paste</button><button class="empty">Clear</button></div>
+    <div class="row"><button class="to-file">Export the bank</button><button class="from-file">Import…</button><input type="file" accept=".bin,.BIN,.bak,.BAK" hidden></div>
+    <div class="row"><button class="ready" title="They go into an empty bank: choose one above">Put the 20 ready sounds here</button></div>
+    <div class="status said" style="min-height:17px"></div>
+    <div class="hint">A click loads the sound. Drag a slot onto another to swap them, with Alt to copy. Every bank is a file on the microSD card (${inst.file}.BIN, ${inst.file}02.BIN … ${inst.file}16.BIN).${inst.id === 2 ? ' The ready sounds use the GRANA … .WAV samples in SOUND_PAD/COMUNE; the last four use channel 1.' : ' Among the ready sounds, ARCHI to DUB are for a keyboard, with HOLD off.'}</div>`;
+  const list = $('.plist', box);
+  for (let n = 0; n < PLACES; n++) {
+    const li = document.createElement('li');
+    li.draggable = true;
+    li.innerHTML = `<i>${n + 1}</i><span></span>`;
+    li.addEventListener('click', () => {
+      if (!inst.s) return;
+      inst.sel = n;
+      if (used(inst, inst.table && inst.table[n])) say(ASK.LOAD, inst.id, n);
+      renderPresets(inst);
+    });
+    li.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', `${inst.id}:${n}`); e.dataTransfer.effectAllowed = 'copyMove'; });
+    li.addEventListener('dragover', e => { e.preventDefault(); li.classList.add('over'); });
+    li.addEventListener('dragleave', () => li.classList.remove('over'));
+    li.addEventListener('drop', e => {
+      e.preventDefault(); li.classList.remove('over');
+      const [id, from] = e.dataTransfer.getData('text/plain').split(':').map(Number);
+      if (id !== inst.id || from === n || !inst.table) return;
+      const a = inst.table[from].slice(), b = inst.table[n].slice();
+      if (e.altKey) writePlaces(inst, { [n]: a }, `Copied ${from + 1} onto ${n + 1}`);
+      else writePlaces(inst, { [n]: a, [from]: b }, `Swapped ${from + 1} and ${n + 1}`);
+      inst.sel = n;
+    });
+    list.appendChild(li);
+  }
+  const on = (sel, ev, fn) => $(sel, box).addEventListener(ev, e => { if (inst.s && inst.table && !inst.work) fn(e); });
+  on('.bank', 'change', e => { say(ASK.BANK, inst.id, +e.target.value); e.target.blur(); });
+  on('.pname', 'input', e => {
+    const at = e.target.selectionStart, clean = goodName(inst, e.target.value);
+    if (clean !== e.target.value) { e.target.value = clean; e.target.setSelectionRange(at, at); }
+    say(ASK.NAME, inst.id, ...Array.from(clean.padEnd(12), c => c.charCodeAt(0)));
+    inst.s.name = clean.trimEnd();
+    markChanged(inst);
+  });
+  on('.pname', 'keydown', e => { if (e.key === 'Enter') { e.target.blur(); $('.save', box).click(); } });
+  on('.save', 'click', () => {
+    inst.undo = { bank: inst.tableBank, table: inst.table.map(w => w.slice()) };
+    say(ASK.SAVE, inst.id, inst.sel);
+    note(inst, inst.s.card ? (inst.s.recording ? `Saved in slot ${inst.sel + 1}: the file is written at STOP` : `Saved in slot ${inst.sel + 1}`) : 'There is no microSD card in the mixer', !inst.s.card);
+  });
+  on('.undo', 'click', () => {
+    const u = inst.undo;
+    if (!u || u.bank !== inst.tableBank) return;
+    writePlaces(inst, Object.fromEntries(u.table.map((w, n) => [n, w])), 'Put back as it was');
+  });
+  on('.copy', 'click', () => { const w = inst.table[inst.sel]; if (used(inst, w)) { inst.clip = w.slice(); note(inst, `Copied ${nameIn(inst, w)}: choose a slot, in another bank too, and paste`); renderPresets(inst); } });
+  on('.paste', 'click', () => { if (inst.clip) writePlaces(inst, { [inst.sel]: inst.clip }, `Pasted into slot ${inst.sel + 1}`); });
+  on('.empty', 'click', () => writePlaces(inst, { [inst.sel]: emptyPlace(inst) }, `Cleared slot ${inst.sel + 1}`));
+  on('.to-file', 'click', () => {
+    const n = inst.tableBank + 1, a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bankFile(inst)], { type: 'application/octet-stream' }));
+    a.download = inst.file + (n > 1 ? String(n).padStart(2, '0') : '') + '.BIN';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
+  on('.from-file', 'click', () => $('input[type=file]', box).click());
+  on('input[type=file]', 'change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try { putBank(inst, new Uint8Array(await f.arrayBuffer()), f.name); } catch (x) { note(inst, `${f.name}: ${x.message}`, true); }
+  });
+  on('.ready', 'click', () => putBank(inst, Uint8Array.from(atob(READY_BANKS[inst.id]), c => c.charCodeAt(0)), 'the 20 ready sounds'));
+}
+function putBank(inst, bytes, what) {
+  const table = readBankFile(inst, bytes);
+  writePlaces(inst, Object.fromEntries(table.map((w, n) => [n, w])), `In bank ${inst.tableBank + 1}: ${what}`);
+}
+function renderPresets(inst) {
+  const box = $(`[data-presets="${inst.id}"]`), s = inst.s;
+  if (!s) return;
+  const t = inst.table, here = s.curBank === inst.tableBank, count = t ? t.filter(w => used(inst, w)).length : 0;
+  if (document.activeElement !== $('.bank', box)) $('.bank', box).value = s.bank;
+  $('.about', box).textContent = inst.work || (s.moving || inst.tableBank !== s.bank ? 'reading…' : !s.card ? 'no microSD card' : count ? `${count} sound${count === 1 ? '' : 's'}` : 'empty');
+  $$('.plist li', box).forEach((li, n) => {
+    const w = t && t[n], there = used(inst, w);
+    const text = there ? nameIn(inst, w) || 'NO NAME' : '–';
+    const span = $('span', li);
+    if (span.textContent !== text) span.textContent = text;
+    li.className = (there ? '' : 'none') + (here && n === s.cur ? ' here' : '') + (n === inst.sel ? ' sel' : '');
+  });
+  $('.save', box).textContent = `Save in slot ${inst.sel + 1}`;
+  $('.undo', box).disabled = !inst.undo || inst.undo.bank !== inst.tableBank || !!inst.work;
+  $('.paste', box).disabled = !inst.clip;
+  $('.copy', box).disabled = $('.empty', box).disabled = !used(inst, t && t[inst.sel]);
+  $('.ready', box).disabled = !t || count > 0 || s.moving;
+  const name = $('.pname', box);
+  if (document.activeElement !== name) name.value = s.name;
+  markChanged(inst);
+}
+/** Il suono sotto le mani non è più quello del preset. */
+function markChanged(inst) {
+  const s = inst.s, w = inst.table && s.curBank === inst.tableBank && inst.table[s.cur];
+  let differs = false;
+  if (used(inst, w)) {
+    differs = s.values.some((v, i) => v !== presetValue(inst, i)) || nameIn(inst, w) !== s.name
+      || (inst.id === 2 && s.layers.some((l, n) => l.word !== w[16 + 2 * n] || l.hash !== w[17 + 2 * n]));
+  }
+  const el = $(`[data-presets="${inst.id}"] .changed`), text = differs ? 'changed' : '';
+  if (el.textContent !== text) el.textContent = text;
+}
+
+const TYPED = 'awsedftgyhujkolp';
+function buildPiano(inst) {
+  const box = $(`[data-piano="${inst.id}"]`);
+  box.innerHTML = `<h2>Keyboard</h2><div class="bar"><button class="down8">Octave −</button><button class="up8">Octave +</button><button class="pedal">Pedal</button><button class="quiet">All off</button>
+    <label>Velocity <input type="range" class="vel" min="1" max="127" value="100"></label><span class="status about"></span></div><div class="keys"></div>`;
+  inst.low = 36;
+  inst.held = new Map();
+  const keys = $('.keys', box);
+  const draw = () => {
+    keys.innerHTML = '';
+    const whites = 29;
+    let w = 0;
+    for (let n = inst.low; n <= inst.low + 48; n++) {
+      const black = [1, 3, 6, 8, 10].includes(n % 12), el = document.createElement('div');
+      el.className = black ? 'b' : 'w';
+      el.dataset.note = n;
+      if (black) { el.style.width = 62 / whites + '%'; el.style.left = (w - 0.31) * 100 / whites + '%'; }
+      else { w++; if (n % 12 === 0) el.textContent = 'C' + (n / 12 - 1); }
+      if (n < 24 || n > 96) el.classList.add('out');
+      keys.appendChild(el);
+    }
+  };
+  inst.redraw = draw;
+  draw();
+  const under = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && keys.contains(el) && el.dataset.note ? +el.dataset.note : null; };
+  keys.addEventListener('pointerdown', e => { e.preventDefault(); keys.setPointerCapture(e.pointerId); press(inst, 'p' + e.pointerId, under(e)); });
+  keys.addEventListener('pointermove', e => { if (inst.held.has('p' + e.pointerId)) press(inst, 'p' + e.pointerId, under(e)); });
+  const up = e => press(inst, 'p' + e.pointerId, null);
+  keys.addEventListener('pointerup', up);
+  keys.addEventListener('pointercancel', up);
+  const shift = d => { allNotesOff(); inst.low = Math.max(12, Math.min(60, inst.low + d)); draw(); };
+  $('.down8', box).addEventListener('click', () => shift(-12));
+  $('.up8', box).addEventListener('click', () => shift(12));
+  $('.quiet', box).addEventListener('click', () => { allNotesOff(); toInst(inst, 0xB0, 123, 0); });
+  $('.pedal', box).addEventListener('click', e => { const on = e.target.classList.toggle('on'); toInst(inst, 0xB0, 64, on ? 127 : 0); });
+}
+function toInst(inst, status, a, b) {
+  const ch = inst.s ? inst.s.channel : 0;
+  // Con «tutti» va bene qualsiasi canale.
+  if (ch) sendMixer([status | (ch === ALL_CHANNELS ? 15 : ch - 1), a, b]);
+}
+/** Chi tiene il tasto (un dito, una lettera) e quale nota vuole ora. */
+function press(inst, who, n) {
+  const was = inst.held.get(who);
+  if (was === n) return;
+  const show = (x, on) => { const el = $(`[data-piano="${inst.id}"] [data-note="${x}"]`); if (el) el.classList.toggle('down', on); };
+  if (n == null) inst.held.delete(who); else inst.held.set(who, n);
+  if (n != null) { toInst(inst, 0x90, n, +$(`[data-piano="${inst.id}"] .vel`).value); show(n, true); }
+  if (was != null && ![...inst.held.values()].includes(was)) { toInst(inst, 0x80, was, 0); show(was, false); }
+}
+function allNotesOff() { Object.values(INST).forEach(i => i.held && [...i.held.keys()].forEach(who => press(i, who, null))); }
+const openInst = () => Object.values(INST).find(i => $('#tab-' + i.tab).classList.contains('active'));
+document.addEventListener('keydown', e => {
+  const inst = openInst(), at = TYPED.indexOf(e.key.toLowerCase());
+  if (!inst || at < 0 || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  e.preventDefault();
+  press(inst, 'k' + at, inst.low + 12 + at);
+});
+document.addEventListener('keyup', e => { const at = TYPED.indexOf(e.key.toLowerCase()); if (at >= 0) Object.values(INST).forEach(i => i.held && i.held.has('k' + at) && press(i, 'k' + at, null)); });
+window.addEventListener('blur', allNotesOff);
+
+function renderValues(inst) {
+  const now = Date.now();
+  inst.ctl.forEach((k, i) => { if (now - k.touched > 500) k.show(inst.s.values[i]); });
+}
+function renderInst(inst) {
+  const s = inst.s, piano = $(`[data-piano="${inst.id}"] .about`);
+  if (inst.id === 2) {
+    const e = s.values[G.ENGINE];
+    if (e !== inst.engine) {
+      inst.engine = e;
+      for (let k = 0; k < 4; k++) { const c = inst.ctl[G.KNOB + k]; c.rename(ENGINE_KNOBS[e][k]); c.show(s.values[G.KNOB + k], true); }
+    }
+    const beat = s.bpm + '/' + s.clock;
+    if (beat !== inst.beat) { inst.beat = beat; inst.ctl[G.TEMPO].show(s.values[G.TEMPO], true); }
+    renderLayers();
+  }
+  renderValues(inst);
+  renderBar(inst);
+  renderMeter(inst);
+  renderPresets(inst);
+  piano.textContent = !s.on ? `${inst.name} is off` : !s.channel ? 'the MIDI channel is off: choose one' : 'also with the computer keys, from A on';
+}
+function renderExt() {
+  Object.values(INST).forEach(i => {
+    const el = $(`[data-missing="${i.id}"]`);
+    el.style.display = ext.ok ? 'none' : '';
+    el.textContent = !st.edOut ? 'Connect the mixer and press Connect.' : `This mixer does not answer for ${i.name}: firmware Extended 1.29 or newer is needed.`;
+    $(`[data-inst="${i.id}"]`).style.opacity = ext.ok ? '' : '.45';
+  });
+  const rate = $('#rateInfo');
+  rate.textContent = ext.ok ? (ext.hertz === 44100 ? '44.1 kHz' : '48 kHz') : 'cannot be read with this firmware';
+  $('#ratePill').textContent = ext.ok ? rate.textContent : '';
+  $('#ratePill').style.display = ext.ok ? '' : 'none';
+  $$('.wavRate').forEach(el => { el.textContent = ext.ok && ext.hertz === 44100 ? '44.1 kHz' : '48 kHz'; });
+}
+/* I banchi pronti (scripts/banchi.py li riscrive qui). */
+const READY_BANKS = { 1: 'T0NUTwEAAAARRW93AAAAAAEAAAAIAAAAAAAAAAAAAABBQklTU08gIEY8Ny0ODDwqDChGLUZGIx4CGTwyBAEGAX0BwgEBAAAATkVCQklBICA3NzIyBgYFMAoFS0ZLSwoZACNkN/QBCQI6Ak8CAQAAAFRBTVBVUkEgPDc8QQQEVS4JFC0WLUFSIAAMNx7gAa4B4QFoAQEAAABNT1RPUkUgIEZGMjIoIi0wOD4MHCgyHhoBEC0Z/wAGAXgBgAEBAAAAQUxCQSAgICBBPDItBAQoKggKPC1BPBQtAA9aKGgBrgEIAk8CAQAAAE1BUkVBICAgQTw3KAgGNygODDcoPDw3QQASUChKAZAB4AFPAgEAAABWRVRSTyAgIDItKCAQDABSEABCPjpKDAwBDmQA0AIXA10DjwMBAAAAVk9DRSAgICA8NzItAwM6LxYOMCIwOlQOACBIFOABJgJYAoECAQAAAEdPTkcgICAgRgI8AjQuAEoGDEEyLVAPDwAMUAASAqACXAL5AgEAAABMQU1JRVJBIDc3Mi06NCNIFjIISxkyRigBFkYA2QE4An0CxQIBAAAAVFVPTk8gICBLRjIjFhxLKhJQHg8ZKB4UAAweGfAA8QBpAa8BAQAAAFBVTFNBUiAgPjQuKgYKUA9ABjAYFCg+ZAAIQQpoAa4B4AEnAgEAAABBUkNISSAgIDw8PDwDA0EyLQgtFio0CggAD0sI4AEmAlgCgAIBAAAAVEFTVElFUkFGRkZGAAAPPh4PKBwAJhQGAAYyAOABJgJYAoACAQAAAFNPTElTVEEgS0tLSwAAXDwwGDQiBiAmCgAIKC5YAp4C0AL4AgEAAABQSVpaSUNBIFBQUFAAABY6FAoyKAAWHAYABFAAWAKeAtAC+AIBAAAARFVCICAgICBBQTw8BAQ8MA4cPkgAGiooAApVAOAB/gEmAkQCAQAAAFZFTlRPICAgJCQkJGRkFD4KCDIjPDxYIgI8WjyoAucCJwNdAwEAAABJTlNFVFRJIComAgI3AApYHBAcLSgtHg8BKGQFSAN9A/cAHgEBAAAAUkFESU8gICAoICYcRFg8QigeDDcKGTwyAS1VLa4BoQI7ARYDAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==', 2: 'R1JOQQEAAABgqJZfAAAAAAEAAAAIAAAAAAASAAAAAABOVUJFICAgICAgICA8lgAANyotGAAAAAAyAAAFLDbIAGQ8AGQAGJEAAChkAGRGZGR4eHh4RoJkZGRkZGRkZGRkAwQAAAUVXZQDBAAAtPFpRwAAAAAAAAAAAAAAAAAAAAABAAAAQVVST1JBICAgICAgAMgAADIsChgBFiMtDAAAAC44lgBaAABkABaMBwAoZABkLWRkeMB4eGRkZGRkZGRkZGRkZAMEAAAFFV2UAwQAAL4QYNUAAAAAAAAAAAAAAAAAAAAAAQAAAEdISUFDQ0lPICAgIAC0AAAeLjIkAABGVTIBAAAUMsgAZEYAZAAoZAAAKGQAZGRkZHh4eHhkZGRkZGRkZGRkZGQDBAAAvhBg1QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAABTQ0lBTUUgICAgICAAyAAAFj1kGAAAZCg+AgAoHizIAGQAAGQGPJsGAChkAFpQZGR4eHh4ZGRkZGRkZGRkZGRkAwQAAMqpOlADBAAAvhBg1QAAAAAAAAAAAAAAAAAAAAABAAAAQ0FSSUxMT04gICAgAHgAACwsACQAGBlkMgEAAAIwyABGAAFkAChkAAAoZABkZGRkeHh4eGRkZGRkZGRkZGRkZAMEAAB/nM1dAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAFRFTEFJTyAgICAgIADIHgAYLAAYADgjFDIBAAABJIIePAABZAF/lgcAKGQAZGRkZHh4eHhkZGRkZGRkZGRkZGQDBAAAPrHBgQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAABST1RUQU1JICAgICAAyDwDFCwUGABWPDwkAS0AABjIAFAAAWQAKGQAAChkAGQ8ZGR4eHh4ZGRkZGRkZGRkZGRkAwQAAI3Or+UDBAAAin83OAAAAAAAAAAAAAAAAAAAAAABAAAAT1JPTE9HSU8gICAgAB4AABQsBB0AKAoAMgEAAAAeyAAeAAFkBIGgBgAoZABkUGRkeHh4eDeRZGRkZGRkZGRkZAMEAAC+EGDVAwQAAI3Or+UAAAAAAAAAAAAAAAAAAAAAAQAAAEZPTkRBTEUgICAgIADIAAA6LAoAAQ4ZCggAAAAuOGAePAAAZAASjAcAKGQAZEZkZHh4eHhkZGRkZGRkZGRkZGQDBAAAtPFpRwMEAACKfzc4AAAAAAAAAAAAAAAAAAAAAAEAAABUVVJCSU5BICAgICAePAoAHjgPDAAAAAAyAAADIixuN0YAAGQAIocHBh6CBmRkZGR4eHh4ZGRkZGRkZGRkZGRkAwQAAIp/NzgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAQ09STyBBTFRPICAgMigAACgsChgCOigMHgAAAB4syABGAABkABqCDQAoZABkZGRkeHh4eGRkZGRkZGRkZGRkZAMEAAAFFV2UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAEZMQVVUTyAgICAgIDwUAAAoLAokAjIaIiIAAAAWIowAHgAAZAAoZAAAKGQAZGRkZHh4eHhkZGRkZGRkZGRkZGQDBAAAtPFpRwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAABTSVRBUiAgICAgICAAPAAABQYFGANYWC1cAQAAADLIABQAAWQAKGQAAChkAGRkZGR4eHh4ZGRkZGRkZGRkZGRkAwQAAI3Or+UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAVEVUVE8gICAgICAgAMgAAAgaZBgDUD4AWgIAABA2yABkAABkAChkAAAoZABkZGRkeHh4eGRkZGRkZGRkZGRkZAMEAADKqTpQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAEdBTUVMQU4gICAgIADIAAAKCCgkA1xOTlUBAAAAOMgAUAAAZAAoZAAAKGQAZDJkZHh4eHhkZGRkZGRkZGRkZGQDBAAAjc6v5QMEAAB/nM1dAAAAAAAAAAAAAAAAAAAAAAEAAABTVEFHSU9OSSAgICAAjAAANDIjGAAAAAAyAAAAJDTIACgAAGQAFMgMAB6CAFpkWlB4eHh4KFB4oGRkZGRkZGRkAwQAAMqpOlADBAAABRVdlAMEAAC+EGDVAwQAAIp/NzgBAAAARUNPIERJIEdSQU5JLBAAAC4sDBgAAAAAMgEAABAsyABQAABkAChkAAAoZABkZGRkeHh4eGRkZGRkZGRkZGRkZAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAFNQRUNDSElPICAgIAAaAAAyJBAYAAAAADIAZAASLsgAPAAAZAAoZAAAKGQAZEFkZHjAeHg8jGRkZGRkZGRkZGQBAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAABORVZFIFZJVkEgICAAPAAAFjIyJAAAUC0yAAAAEi7IAGQAAGQAKGQAAChkAGRkZGR4eHh4ZGRkZGRkZGRkZGRkAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAUk9CT1QgICAgICAgAAoAACgsChgCMi0AAAAAAAYYyAAKAABkAChkAAAoZABkZGRkeHh4eGRkZGRkZGRkZGRkZAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==' }; // BANCHI
+
+/* ---------------- Misc UI ---------------- */
+$$('#tabs button').forEach(b => b.addEventListener('click', () => {
+  $$('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  $$('main section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab));
+  allNotesOff();
+  follow(true);
+}));
+$('#btnConnect').addEventListener('click', connect);
+$('#btnReloadFiles').addEventListener('click', loadFiles);
+$('#btnApplyPorts').addEventListener('click', () => {
+  if (!st.access) return;
+  const get = (sel, map) => map.get(sel.value) || null;
+  const p = { mixIn: get($('#pMixIn'), st.access.inputs), mixOut: get($('#pMixOut'), st.access.outputs), edIn: get($('#pEdIn'), st.access.inputs), edOut: get($('#pEdOut'), st.access.outputs) };
+  store.set('ports', { mixIn: p.mixIn && p.mixIn.id, mixOut: p.mixOut && p.mixOut.id, edIn: p.edIn && p.edIn.id, edOut: p.edOut && p.edOut.id });
+  usePorts(p); startSession();
+});
+$('#btnLogClear').addEventListener('click', () => { logBox.innerHTML = ''; });
+$('#btnLogCopy').addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(logBox.innerText); });
+$('#btnScenePadsExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ scenePads }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'l6max-pads-per-scene.json'; a.click();
+});
+$('#scenePadsImport').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { const j = JSON.parse(t); if (Array.isArray(j.scenePads)) { scenePads = j.scenePads; store.set('scenePads', scenePads); renderScenePads(); } });
+});
+
+buildOcto(); buildGrana();
+Object.values(INST).forEach(i => { buildBar(i); buildPresets(i); buildPiano(i); });
+renderExt();
+buildStrips(); renderPads(); renderScenePads(); renderFx(); renderSettings(); renderAux(); renderCcMap();
+log('info', 'Editor ready. Press Connect (Chrome asks for permission to use SysEx).');
+</script>
+</body>
+</html>

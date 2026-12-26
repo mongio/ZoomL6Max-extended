@@ -1,0 +1,72 @@
+# ZoomL6Max-extended
+
+[Italiano](README.md) · **English**
+
+Custom firmware and editor for the **Zoom LiveTrak L6max** (Zoom firmware 1.10). A personal project by Mario, built on the
+[derekstavis/zoom-l6-hacks](https://github.com/derekstavis/zoom-l6-hacks) toolkit (GPL-3.0). Not affiliated with ZOOM. Zoom's
+firmware is not in this repository: you build yours from your own `L6max.bin` 1.10.
+
+**[Full user guide](docs/en/guide.md)** · [OCTO](docs/en/octo.md) · [GRANA](docs/en/grana.md) · [editor](docs/en/editor.md)
+
+The mixer's display and menus are in Italian; the guide gives the meaning of every name.
+
+## What it adds (version 1.5, the mixer shows 1.33)
+
+| Part | What it does |
+| --- | --- |
+| **GRANA** | a four-layer granulator on channel 8: samples from the card, takes from the channels or live channels, four engines, waveform and grains on the display |
+| **OCTO** | a four-voice drone synth on channel 8, played from the encoders or over MIDI |
+| **Preset banks** | sixteen banks of thirty-two slots for each instrument, one file per bank, with twenty ready sounds each |
+| **TIMELAG, CORALE** | long tape delay and chorus into reverb, in the Room place |
+| **SCIA, ORBITAL, CORO DELAY** | delay into reverb, moving bands with Doppler and rotary, chorus into delay, in the Spring place |
+| **Two LFOs** | on pan, level, sends, EQ, MASTER, SUB OUT, effect parameters, or around four speakers; free or synced to MIDI clock |
+| **Pads** | different ones for every scene, one common sample list, fade in and out, EFX send, a Pause mode, one at a time |
+| **Stereo AUX** | AUX 1 and 2 as one stereo send with its own pan |
+| **44.1 kHz** | the whole mixer, effects and instruments included (by derekstavis) |
+| **MIDI** | long SysEx from MIDI IN to USB, optional mixer control from the MIDI IN jack |
+| **Looper** | derekstavis's four-part looper |
+| **Editor** | a WebMIDI page for mixer, pads, settings, OCTO, GRANA, presets and banks |
+
+### New in 1.5
+
+- Every effect of ours, GRANA and OCTO are much lighter, with the same sound: SCIA takes a third of the instructions of 1.4.
+- Fixed: after turning TEMPO, DIMENSIONE or ECO > RIV, SCIA stayed in its heavy mode until it was chosen again, and could pause.
+- If the processor is not enough, the effect stops and comes back by itself.
+- From an effect's editor the instrument's buttons go straight to its pages, and the display says whose the encoders are.
+
+Measured on the mixer: SCIA together with GRANA peaks at 73 %. The Italian [README](README.md) lists what was tried on the real
+mixer and what only in the emulator.
+
+## Installing the firmware
+
+1. Copy `L6max.bin` to the root of a microSD card formatted by the L6max.
+2. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about a
+   minute.
+3. To go back, do the same with Zoom's 1.10 `L6max.bin`.
+
+## Building the firmware
+
+You need Rust (rustup) and Zoom's original `L6max.bin` 1.10 (SHA-256 `4e20f92c…`).
+
+```sh
+scripts/build.sh ~/Downloads/L6max_v1.10_E/L6max.bin out
+```
+
+The script downloads the toolkit at the tested version, applies `scripts/toolkit.patch`, copies in this repository's patches,
+runs the DSP tests and writes `out/L6max.bin`.
+
+## Editor
+
+Open [`editor/l6max-editor-en.html`](editor/l6max-editor-en.html) in **Chrome**, or use it
+[online](https://mongio.github.io/Editor-Lab/en/). Connect the L6max over USB, leave it on its main screen and press **Connect**.
+
+## Known limits
+
+- Effects only run when selected: the L6max runs one effect at a time.
+- OCTO and GRANA presets are not tied to scenes.
+- During playback the recorded tracks take the place of the inputs, so OCTO and GRANA are not heard.
+- MIDI control of the mixer from the MIDI IN jack has not been tried on the real mixer yet.
+
+## Licence
+
+GPL-3.0-or-later, like the toolkit it is built on. See [LICENSE](LICENSE).

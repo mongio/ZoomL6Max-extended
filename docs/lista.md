@@ -39,6 +39,8 @@ Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dop
 - 1.33: dall'editor dell'effetto i pulsanti dello strumento portano subito alle sue pagine; il display scrive EDIT e il nome.
 
 ## Editor
+- Fatto nella 1.5: editor, README e guide anche in inglese (`scripts/editor-inglese.py`). Display e menu del mixer restano in
+  italiano per ora (Mario, 27/12).
 - Idea (domanda di Mario, 26/12): mandare i WAV dal computer alla microSD dall'editor, per pad e GRANA. Oggi si scelgono solo quelli
   già sulla scheda. Da valutare quanto ci mette via MIDI USB.
 - Fatto nella 1.4: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.

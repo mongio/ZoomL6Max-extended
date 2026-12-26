@@ -1,5 +1,7 @@
 # ZoomL6Max-extended
 
+**Italiano** · [English](README.en.md)
+
 Firmware ed editor personalizzati per la **Zoom LiveTrak L6max** (firmware Zoom 1.10).
 Progetto personale di Mario, costruito sul toolkit
 [derekstavis/zoom-l6-hacks](https://github.com/derekstavis/zoom-l6-hacks) (GPL-3.0).
@@ -7,6 +9,10 @@ Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
 ## Cosa c'è (versione 1.5, firmware 1.33)
+
+**Novità della 1.5**: tutti i nostri effetti, GRANA e OCTO molto più leggeri e con lo stesso suono; SCIA e CORALE non restano più
+nel modo pesante dopo aver girato una manopola; se il processore non basta l'effetto si ferma e torna da solo; dall'editor
+dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anche in inglese.
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
@@ -42,108 +48,13 @@ partendo dal tuo `L6max.bin` 1.10.
 La parte MIDI è quella della 1.10 originale, con la correzione dei SysEx lunghi e, a OCTO acceso, l'ascolto delle sue note.
 Hall, Delay, Echo e AI NR restano quelli di serie.
 
-## Usare gli effetti sul mixer
+## Guida all'uso
 
-1. Premi **EFX** e scegli **Room** o **Spring**: il display mostra per un attimo il
-   nome dell'effetto. Quale effetto sta nei due slot si sceglie in Menu → Mixer →
-   Effetto Room (TIMELAG, CORALE, Room originale) e Effetto Spring (SCIA, ORBITAL,
-   CORO DELAY, Spring originale).
-2. Premi **TAP**: gli 8 encoder dei canali diventano i parametri dell'effetto,
-   il display mostra nome e valore mentre giri.
-3. Premi di nuovo **TAP** per tornare agli encoder normali. Con OCTO o GRANA accesi, SUB MIX, EFX, AUX 2 e AUX 1 chiudono
-   l'editor dell'effetto e aprono subito la pagina dello strumento. Il display scrive di chi sono gli encoder: EDIT SCIA,
-   EDIT GRANA, ENCODER MIXER.
+**[Guida completa](docs/guida.md)**: installazione, encoder, effetti, campioni e pad, scene, OCTO e GRANA, LFO, AUX stereo,
+registrazione, MIDI, 44,1 kHz, editor e cosa fare se qualcosa non va.
 
-I valori restano finché il mixer è acceso; alla riaccensione si riparte dai valori iniziali.
-
-| Encoder | TIMELAG | SCIA | ORBITAL |
-| --- | --- | --- | --- |
-| 1 | TEMPO 20–3400 ms | TEMPO 20–2000 ms | MODO (DEEP … XJET) |
-| 2 | RIPETIZIONI 0–100 % | RIPETIZIONI 0–100 % | VELOCITA |
-| 3 | TONO | TONO ECO | SPREAD |
-| 4 | USURA (wow/flutter) | DECADIMENTO | EQ AMT |
-| 5 | SATURAZIONE | SMORZAMENTO | MOTION |
-| 6 | STEREO: DRITTO / PING-PONG | DIMENSIONE 50–150 % | DEPTH |
-| 7 | LARGHEZZA 0–50 % | MODULAZIONE | SWEEP |
-| 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) | PEAK EQ |
-
-ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
-
-| Encoder | CORALE | CORO DELAY |
-| --- | --- | --- |
-| 1 | CORO 0–100 % | CORO 0–100 % |
-| 2 | VELOCITA del coro 0,1–3 Hz | VELOCITA del coro 0,1–3 Hz |
-| 3 | DECADIMENTO | TEMPO 20–3000 ms |
-| 4 | SMORZAMENTO | RIPETIZIONI |
-| 5 | DIMENSIONE 50–150 % | TONO |
-| 6 | PRE-DELAY 0–250 ms | TAGLIO BASSI |
-| 7 | TAGLIO BASSI | STEREO: DRITTO / PING-PONG |
-| 8 | MODULAZIONE del riverbero | CORO DIRETTO: il coro anche fuori dagli echi |
-
-**Effetti per scena**: tenendo premuto un tasto SCENE si salvano anche gli
-effetti scelti per Room (0.9) e Spring; richiamando la scena torna quello (anche se lo slot
-Spring è già acceso). Le scene salvate prima della 0.5 non cambiano l'effetto.
-
-## OCTO, il synth interno
-
-**Menu → OCTO → Acceso** (abbassa prima il livello del canale 8). Da lì SUB MIX, EFX, AUX 2 e AUX 1 sono le sue pagine:
-voci, timbro, tempo e spazio, preset. LEVEL, PAN e l'EQ restano del mixer, e **TAP** ridà gli encoder al mixer.
-Tabella dei comandi, preset, banchi e MIDI nella [guida](docs/octo.md).
-
-## GRANA, il granulatore
-
-**Menu → GRANA → Acceso.** Stessi pulsanti di OCTO: SUB MIX gli strati, EFX i grani e il motore, AUX 2 forma e LFO, AUX 1
-preset e sampler; premendo di nuovo lo stesso pulsante si passa alla pagina dopo. I suoni dei preset di fabbrica si fanno
-con `python3 scripts/campioni-grana.py CARTELLA` e vanno in `SOUND_PAD/COMUNE`. Tutto il resto nella [guida](docs/grana.md).
-
-## 44,1 kHz
-
-**Menu → System → Sample Rate** (il segno è sulla frequenza in uso) → 44.1kHz → **Yes**: il mixer si spegne, e alla
-riaccensione tutto lavora a 44,1 kHz: ingressi, USB, registrazioni, effetti. Allo stesso modo si torna a 48.
-A 44,1 kHz i pad e il registratore leggono solo file a 44,1 kHz; a 48 tutto come di serie. GRANA li legge tutti in ogni
-caso. I progetti del Looper si riaprono alla frequenza con cui sono nati.
-
-## Pad per scena, fade e Pausa
-
-1. Assegna i campioni ai pad come sempre (Menu → Sound Pad → Assign), con volume e modo.
-2. **Tieni premuto SCENE A–D** per salvare la scena: con il mixer si salvano i 4 pad
-   (file, volume, modo, fade, mandata EFX, uno alla volta).
-   I pad si salvano solo se tieni premuta **la scena in cui sei**. Se da A tieni premuto B, su B
-   vanno mixer, effetto e LFO; i pad di B restano i suoi.
-3. **Premi SCENE** per richiamarla: tornano anche i suoi pad.
-
-Tutto in **Menu → Sound Pad** (il segno di spunta è sulla scelta attiva):
-
-- **Pad per scena** → Acceso / Spento.
-- **Pad al cambio** → cosa fare a un pad che suona al cambio scena: *Ferma* (di partenza),
-  *Sfuma*, *Sfuma e riparti*.
-- **Pad insieme** → Normale / Uno alla volta.
-- **Pad EFX e fade**: gli encoder dei canali diventano 1–4 mandata EFX dei pad 1–4,
-  5 di quale pad sono i fade (tutti, 1–4), 6 fade in, 7 fade out (0–5 s). Si esce con TAP.
-- **Play Mode** → One-shot, Loop, Hold e **Pausa**: clic parte, la pressione mette in
-  pausa, il rilascio di quella dopo riprende dallo stesso punto, tenendo premuto 1,3 s si
-  riavvolge; a fine campione si ferma.
-- **Sound Assign**: ogni pad vede tutti i campioni, quelli della cartella comune
-  `SOUND_PAD/COMUNE` e quelli di PAD1–PAD4 (1000 in tutto).
-
-La tabella è in `SOUND_PAD/SCENEPAD.TXT` sulla scheda, modificabile anche dal computer.
-Dettagli in [`patches/pad-per-scena`](patches/pad-per-scena/README.md).
-
-## Looper
-
-**Menu → Looper.** È il Looper di derekstavis così com'è: fino a 4 parti (audio da
-CH1–CH8 o MIDI), la prima ripresa decide la lunghezza, REC per registrare e sovraincidere,
-SCENE A–D per mettere in muto le parti (solo nella schermata del Looper: fuori di lì
-i tasti SCENE richiamano le scene e i pad come sempre). I progetti si salvano sulla microSD.
-Istruzioni complete:
-[README del Looper](https://github.com/derekstavis/zoom-l6-hacks/tree/main/patches/looper).
-
-## Mixer da MIDI IN
-
-**Menu → Mixer → Mixer da MIDI IN → Acceso / Spento.** Con Acceso, i Control Change
-che arrivano dal jack MIDI IN (TRS) muovono il mixer, con le stesse assegnazioni CC
-e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenza è Spento.
-È separata da "Mixer Control via MIDI" di serie, che riguarda l'USB.
+Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [editor](docs/editor.md) ·
+[pad](patches/pad-per-scena/README.md) · [LFO e AUX stereo](patches/aux-stereo/README.md).
 
 ## Installare il firmware
 
@@ -169,7 +80,7 @@ esegue le prove del DSP e scrive `out/L6max.bin`.
 
 ## Editor
 
-Apri `editor/l6max-editor.html` in **Chrome** (anche sull'iMac 2011 con Ventura),
+Apri `editor/l6max-editor.html` (in inglese `editor/l6max-editor-en.html`) in **Chrome** (anche sull'iMac 2011 con Ventura),
 collega la L6max via USB e premi **Connetti**. Chrome chiede il permesso per la SysEx.
 Il mixer deve stare sulla schermata principale (non in un menu) quando l'editor si collega.
 Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
@@ -183,6 +94,7 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 - Se il processore non basta per uno dei nostri effetti e uno strumento insieme, si ferma l'effetto (IN PAUSA) e torna da
   solo quando c'è posto (RIPARTE). Con gli effetti di serie si riduce o si ferma lo strumento, che torna allo stesso modo.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
+- Il display e i menu del mixer sono in italiano.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
 - ORBITAL + SCIA, tolto, bloccava il mixer.
 - Il caso `extended-looper` dell'emulatore (Looper con pad per scena) a volte fallisce sui
