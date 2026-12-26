@@ -1,7 +1,7 @@
 # Editor HTML
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per il firmware in prova (il mixer mostra 1.30) e va anche con la 1.3: lì le
+permesso SysEx), anche su Android. È fatto per la versione 1.4 (il mixer mostra 1.32) e va anche con la 1.3: lì le
 pagine OCTO e GRANA restano spente.
 
 ## Porte
@@ -88,6 +88,6 @@ editor che chiede, il mixer non manda niente.
 
 - **Con il firmware vero nell'emulatore**: collegamento, valori nei due sensi, preset e banchi scritti sulla scheda, strati,
   prese, tastiera, pad, 44,1 kHz.
-- **Da provare sul mixer vero**: tutto quello che è nuovo, su Chrome del Mac e di Windows.
+- **Sul mixer vero**: il collegamento. Le pagine nuove sono da provare una per una, su Chrome del Mac e di Windows.
 - La decodifica dei nomi dei file dei pad (UTF-16 impacchettato 7→8): se i nomi appaiono strani l'assegnazione funziona lo
   stesso, perché l'editor rimanda i byte ricevuti.

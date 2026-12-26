@@ -144,7 +144,7 @@ voci, poi va in pausa e lo scrive; riparte da sola quando c'è posto.
 ## Provato e no
 
 - **Nell'emulatore**: tutto quello che è scritto qui sopra, con l'audio misurato, anche a 44,1 kHz.
-- **Sul mixer vero**: ancora niente. Da guardare per primi il carico del processore, le prese mentre il mixer registra e il
-  livello degli strati dal vivo. Nessuno ha ancora ascoltato i suoni del banco 2.
+- **Sul mixer vero**: suona, carica i campioni e convive con gli effetti senza blocchi nelle prime prove. Da provare: le prese
+  mentre il mixer registra, gli strati dal vivo, il MIDI, i suoni del banco 2.
 
 Il codice è in [`patches/strumenti`](../patches/strumenti/README.md).

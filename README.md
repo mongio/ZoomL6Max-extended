@@ -6,14 +6,14 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.3, firmware 1.27)
+## Cosa c'è (versione 1.4, firmware 1.32)
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
-| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, forma d'onda e grani sul display, uscita in stereo sul canale 8 o uno strato per uscita | in prova (firmware 1.30), solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, forma d'onda e grani sul display, uscita in stereo sul canale 8 o uno strato per uscita | 1.4, provato sul mixer; MIDI, prese e uscite separate solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/strumenti`](patches/strumenti/README.md) |
-| **Banchi di preset** per OCTO e GRANA: sedici da trentadue posti, ognuno un file della microSD, scelti dal mixer o via MIDI; un banco pronto da venti suoni per ciascuno | in prova (firmware 1.30), solo nell'emulatore | [`banchi`](banchi), [OCTO](docs/octo.md#preset-e-banchi), [GRANA](docs/grana.md#preset-e-banchi) |
-| **44,1 kHz** (Menu → System → Sample Rate, di derekstavis): tutto il mixer, per lavorare con altri strumenti. Effetti, OCTO, GRANA, looper e fade restano intonati e a tempo | in prova (firmware 1.30), solo nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
+| **Banchi di preset** per OCTO e GRANA: sedici da trentadue posti, ognuno un file della microSD, scelti dal mixer o via MIDI; un banco pronto da venti suoni per ciascuno | 1.4, provato nell'emulatore | [`banchi`](banchi), [OCTO](docs/octo.md#preset-e-banchi), [GRANA](docs/grana.md#preset-e-banchi) |
+| **44,1 kHz** (Menu → System → Sample Rate, di derekstavis): tutto il mixer, per lavorare con altri strumenti. Effetti, OCTO, GRANA, looper e fade restano intonati e a tempo | 1.4, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Banco Room**: nello slot Room TIMELAG, **CORALE** (chorus leggero → riverbero) o la Room originale, scelti da Menu → Mixer → Effetto Room e salvati con la scena | 0.9, provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco-room`](patches/efx-banco-room/README.md) |
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
@@ -24,13 +24,13 @@ partendo dal tuo `L6max.bin` 1.10.
 | **Fade per pad e per scena** e **mandata EFX dei pad** (Sound Pad → Pad EFX e fade, sugli encoder dalla 0.9) | 0.6, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Un solo elenco di campioni** per i quattro pad: cartella comune `SOUND_PAD/COMUNE` più PAD1–PAD4; avviso se a una scena manca un file | 0.9, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Nome dell'effetto** sul display quando lo scegli con il suo pulsante (non al cambio di scena o di registrazione), AI NOISE compreso | 0.9, corretto nella 1.0.1, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
-| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2) | [`patches/efx-scia`](patches/efx-scia/README.md) |
+| **SCIA**: delay che entra in un riverbero denso, con crossfade | provato sul mixer (0.2); dalla 1.4 molto più leggera, con lo stesso suono | [`patches/efx-scia`](patches/efx-scia/README.md) |
 | **ORBITAL**: SUPERORBITAL di Mario Texture (bande orbitanti, Doppler, rotary, phaser/flanger risonanti) | 0.5, uguale al sorgente C campione per campione; da ascoltare sul mixer | [`patches/efx-orbital`](patches/efx-orbital/README.md) |
 | **Delay ed Echo di serie** di nuovo funzionanti dopo TIMELAG/SCIA (prima restavano muti) | 0.5, provato nell'emulatore | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | **Mixer da MIDI IN** con interruttore salvato nel menu | 0.2, provato nell'emulatore (menu e salvataggio) | [`patches/midi-in-mixer`](patches/midi-in-mixer/README.md) |
 | **SysEx lunghi da MIDI IN a USB**: passano interi (per esempio il pattern del volca FM2 letto da STROMBOLI) e il MIDI IN non si blocca più | 1.2, provato sul mixer | [`patches/sysex-lunghi`](patches/sysex-lunghi/README.md) |
 | **Valori grandi sul display** (knob-dialog di derekstavis) | incluso | toolkit |
-| **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC; con il firmware in prova anche OCTO, GRANA, preset e banchi, e i valori del mixer letti al collegamento | le pagine nuove provate nell'emulatore con il firmware vero | [`editor/l6max-editor.html`](editor/l6max-editor.html), [guida](docs/editor.md) |
+| **Editor HTML** (WebMIDI): mixer, pad, impostazioni, effetti, mappa CC; dalla 1.4 anche OCTO, GRANA, preset e banchi, e i valori del mixer letti al collegamento | si collega al mixer vero; le pagine nuove provate nell'emulatore con il firmware vero | [`editor/l6max-editor.html`](editor/l6max-editor.html), [guida](docs/editor.md) |
 | **Pad diversi per ogni scena**, salvati sullo strumento (dalla 0.4 anche volume e modo) | 0.3, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Fade in / fade out dei pad** regolabili, e al cambio scena: ferma, sfuma, sfuma e riparti | 0.4, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Pausa**, quarto Play Mode dei pad: clic parte, pausa alla pressione, riprende al rilascio, 1,3 s premuto riavvolge | 0.4, rivisto nella 0.8, nel Play Mode dalla 0.9, provato nell'emulatore | [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
@@ -150,7 +150,7 @@ e lo stesso canale dell'USB. La scelta resta salvata anche da spento; di partenz
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.27** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; da 1.28 a 1.32 prove di GRANA).
+La versione mostrata dal mixer è **1.32** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA).
 
 ## Costruire il firmware
 
@@ -174,16 +174,14 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 
 ## Limiti noti
 
-- La CPU reale non si misura nell'emulatore. Sul mixer la 0.1 (NEBBIA, un po' più
-  pesante del Plateau) non dava scatti; SCIA costa come il Plateau.
+- La CPU reale non si misura nell'emulatore: sul mixer la mostra Menu → OCTO o GRANA → Processore. Misure sul mixer, a
+  strumenti spenti: SCIA 64–67 % (prima della 1.4 85–90 %, e poteva bloccare il mixer), gli altri effetti circa 55 %.
 - Mixer da MIDI IN: il controllo del mixer dal jack non è provato nell'emulatore, va provato sul mixer.
 - Se il processore non basta per SCIA e uno strumento insieme, si ferma SCIA. Con gli altri effetti si ferma lo strumento,
   che riparte con un effetto più leggero.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
-- SCIA e CORALE alleggeriti nella 1.31 (SCIA da sola portava il mixer all'85 % e lo bloccava): da misurare sul mixer.
-- CORALE e CORO DELAY: CPU non misurata sul mixer. Sul computer CORALE costa un po' meno di
-  SCIA e CORO DELAY circa un quarto; ORBITAL + SCIA, che costava il doppio, bloccava il mixer.
+- CORALE e CORO DELAY: CPU non misurata a parte. ORBITAL + SCIA, tolto, bloccava il mixer.
 - Il caso `extended-looper` dell'emulatore (Looper con pad per scena) a volte fallisce sui
   mute delle parti con i tasti SCENE, anche con il codice della 0.5: da guardare.
 - Dalla 0.5 alla 0.8, scegliere *Spring originale* dal menu con il segnale in ingresso poteva

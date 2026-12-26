@@ -1,16 +1,15 @@
 # Lista per le prossime versioni
 
-Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il firmware 1.32. Le cose fatte sono nel
+Stato al 26/12/2026: su GitHub c'è la 1.4 (il mixer mostra 1.32). Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
 - Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
 - OCTO: preset legati alle scene (da decidere); gli 8 suoni di partenza da rivedere all'ascolto.
-- In prova (firmware 1.30): sedici banchi di preset per OCTO e per GRANA, un file per banco; un banco 2 pronto da venti
+- Fatto nella 1.4: sedici banchi di preset per OCTO e per GRANA, un file per banco; un banco 2 pronto da venti
   suoni per ciascuno, che lascia stare quello che è già sulla scheda.
-- **GRANA dentro la L6max** (in prova, firmware 1.30): quattro strati da file, prese o canali dal vivo, quattro motori,
-  preset, MIDI, tre modi di uscita, pad come strati, forma d'onda e grani sul display. Vedi [grana.md](grana.md). Da
-  provare sul mixer.
+- **GRANA dentro la L6max** (fatto nella 1.4): quattro strati da file, prese o canali dal vivo, quattro motori,
+  preset, MIDI, tre modi di uscita, pad come strati, forma d'onda e grani sul display. Vedi [grana.md](grana.md).
 - GRANA, idee: campionare anche MASTER e i pad; strati e preset legati alle scene; quantità dei grani per strato e split della
   tastiera come sull'FM-1; soglia d'avvio per le prese.
 
@@ -34,12 +33,14 @@ Stato al 25/12/2026: su GitHub c'è la 1.3 (il mixer mostra 1.27), in prova il f
   ferma lei e lo strumento resta intero. Riparte spegnendo lo strumento o scegliendola di nuovo.
 
 ## Editor
-- In prova con il firmware 1.30: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
+- Idea (domanda di Mario, 26/12): mandare i WAV dal computer alla microSD dall'editor, per pad e GRANA. Oggi si scelgono solo quelli
+  già sulla scheda. Da valutare quanto ci mette via MIDI USB.
+- Fatto nella 1.4: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
 - Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
   dell'effetto nei banchi Room e Spring. Con il collegamento nuovo si possono aggiungere.
 
 ## Frequenza di campionamento
-- In prova (firmware 1.30): 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
+- Fatto nella 1.4: 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
   GRANA, effetti, pad, registratore, looper.
 
 ## Pad
