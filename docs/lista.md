@@ -35,7 +35,7 @@ Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dop
 - **Pause di SCIA e CORALE** (Mario, 26/12, 1.32: capita con Play, e col telefono sull'audio USB). Corretto nella 1.33: dopo aver girato TEMPO, DIMENSIONE o ECO > RIV SCIA restava nel modo lento; tutti gli effetti, GRANA e OCTO sono
   più leggeri (vedi [Banco Spring](../patches/efx-banco/README.md)); l'effetto fermato torna da solo; un singhiozzo isolato
   non conta più. Prova di Mario sul mixer (27/12): SCIA con GRANA 73 % al massimo, tutti gli effetti ciclati con GRANA e
-  con OCTO senza problemi. Non riferito: telefono sull'audio USB e Play.
+  con OCTO senza problemi. Play e telefono sull'audio USB: nessuna interruzione.
 - 1.33: dall'editor dell'effetto i pulsanti dello strumento portano subito alle sue pagine; il display scrive EDIT e il nome.
 
 ## Editor
