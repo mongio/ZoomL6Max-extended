@@ -77,6 +77,9 @@ Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dop
 - Fatti nella 0.9: Banco Room (TIMELAG / CORALE / Room originale), CORO DELAY nel Banco Spring, nome dell'effetto sul display.
 
 ## Mixer e MIDI
+- **Sequencer MIDI** (idea di Mario, 27/12): polifonico a 8 tracce e monofonico, 64 step, con le note scelte dalle manopole. Da
+  chiarire: due modi separati, o otto tracce monofoniche; cosa suona (OCTO, GRANA, strumenti esterni); clock; dove si salvano i
+  pattern. Tocca il MIDI: solo in una versione di prova a parte.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.
