@@ -126,7 +126,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.6 (the mixer shows 1.35; based on Zoom 1.10); also works from 1.3 on</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.6 (the mixer shows 1.36; based on Zoom 1.10); also works from 1.3 on</small></h1>
   <button id="btnConnect" class="primary">Connect</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -474,7 +474,13 @@ function sendCC(id, value) {
   ext.touched[id] = Date.now();
   if (!cc) { log('err', `control ${id} has no CC assigned`); return; }
   sendMixer([0xB0 | st.channel, cc, value & 0x7f]);
+  if (ext.ok && (id < 88 || id > 91)) {
+    // Il display del mixer dice il valore quando è arrivato.
+    moved = id;
+    if (!movedTimer) movedTimer = setTimeout(() => { movedTimer = 0; say(ASK.MOVED, moved); }, id === 92 ? 200 : 50);
+  }
 }
+let moved = 0, movedTimer = 0;
 
 /* ---------------- Incoming ---------------- */
 function onEditorMessage(ev) {
@@ -980,7 +986,7 @@ $('#btnCcDefault').addEventListener('click', () => {
    Messaggi nostri sulla porta Editor, F0 52 00 00 4D <comando> ... F7. Li capisce il firmware
    Extended dalla 1.29 (patches/strumenti/l6max/src/link.rs), gli altri li ignorano.
    I byte oltre 127 viaggiano come nei messaggi Zoom, sette in otto (pack78). */
-const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16 };
+const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16, MOVED: 17 };
 const ORDER = { ON: 0, HOLD: 1, CHANNEL: 2, OUTPUTS: 3, PADS: 4, INPUT: 5, MUTE: 6, FREEZE: 7, TAKE: 8, SAVE_TAKE: 9, LAYER: 10 };
 const PLACES = 32, BANKS = 16, ALL_CHANNELS = 17;
 const INST = {

@@ -3,7 +3,7 @@
 **Italiano** · [English](en/editor.md)
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per la 1.6 (il mixer mostra 1.35) e va anche con le precedenti; con la 1.3 le
+permesso SysEx), anche su Android. È fatto per la 1.6 (il mixer mostra 1.36) e va anche con le precedenti; con la 1.3 le
 pagine OCTO e GRANA restano spente.
 
 La versione inglese, `editor/l6max-editor-en.html`, si genera da quella italiana con `python3 scripts/editor-inglese.py`.
@@ -44,6 +44,10 @@ Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer
   USB, AUX pre/post, data e ora. La frequenza di campionamento si legge soltanto.
 - **Mappa CC** e **Log** (il traffico MIDI, copiabile).
 
+Dal firmware 1.36 **il display del mixer dice quello che cambi dall'editor**, come quando giri un encoder: canali, effetti e loro
+valori, OCTO e GRANA accesi o spenti con i loro parametri. Per i canali c'è anche il numero (`CH 3 LEVEL`). Con un menu aperto sul
+mixer non compare niente. Pad, scene e impostazioni non hanno scritte.
+
 ### OCTO e GRANA
 
 - Tutte le manopole nell'ordine degli encoder, con il pulsante del mixer accanto al titolo. Si trascinano in su e in giù
@@ -78,6 +82,7 @@ con i sette bassi prima; «…8» vuol dire byte interi impacchettati sette in o
 | `0B` campioni | primo (14 bit) | otto alla volta: numero, quanti, cartella, (codice, nome UTF-16)…8 |
 | `0C` suono | strato, due parole…8 | – |
 | `0D` scheda | quale | scrive il banco adesso |
+| `11` mosso | un comando del mixer, nell'ordine della mappa CC | niente: il display ne dice il valore |
 | `0F` | – | strumento, protezione, carichi e MHz, due volte al secondo mentre si segue |
 
 I valori muovono il suono subito; il resto passa dal task degli strumenti, che è l'unico a toccare la microSD. Senza un

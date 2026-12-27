@@ -332,6 +332,11 @@ pub unsafe fn aux_stereo_pan_text(channel: u32, mode: u32, absolute: u32, delta:
         unsafe { (delta as u32 as *mut [u32; 3]).write_volatile(lfo::clock_places()) };
         return hook_done();
     }
+    if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x107 {
+        // efx-loader asks what AUX 2 is, for the display.
+        unsafe { (delta as u32 as *mut u32).write_volatile(u32::from(stereo())) };
+        return hook_done();
+    }
     let action = hook_continue(channel, mode, absolute, delta, value);
     if mode == AUX2_MODE && (channel as usize) < CHANNELS && delta != 0 && stereo() && page::PAGE.load(Acquire) == 0 {
         let pan = aux2_of(channel as usize) as u32;

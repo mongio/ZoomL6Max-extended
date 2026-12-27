@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.35**.
+   un minuto. Alla fine il mixer mostra **1.36**.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 

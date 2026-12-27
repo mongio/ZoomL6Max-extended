@@ -9,12 +9,12 @@
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use super::presets::{BANKS, COUNT};
-use super::text::DIALOG_MAGIC;
+use super::text::{DIALOG_MAGIC, Text, dialog};
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
-use super::{GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, switch};
+use super::{GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, quiet, switch};
 use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
-use core::sync::atomic::Ordering::*;
+use core::sync::atomic::{AtomicU32, Ordering::*};
 
 /// Another number, another way to talk.
 const VERSION: u32 = 1;
@@ -48,6 +48,9 @@ const KEEP: u8 = 0x0d;
 /// The effects of ours (1.6). 1: effect, parameter, value (14 bits); 2: type,
 /// variant; 3: slot, 1 = the effect button goes through all of them.
 const EFFECT: u8 = 0x10;
+/// A control of the mixer the editor has just moved, by its place in the Control
+/// Change map: only for the display.
+const MOVED: u8 = 0x11;
 /// Only from here: how the processor is.
 const METER: u8 = 0x0f;
 
@@ -84,11 +87,88 @@ pub unsafe fn octo_editor(message: *const u8) {
                 GRANA => grana::set_value(index, value),
                 _ => return,
             }
+            news(VALUE, which.into(), index as u32);
             edit::stale();
         }
         _ => {
             QUEUE.push(body);
         }
+    }
+}
+
+/// What the display has to say of the last thing the editor did, 0 = nothing:
+/// a kind, then two small numbers (8 bits each).
+#[unsafe(link_section = ".data.octo")]
+static NEWS: AtomicU32 = AtomicU32::new(0);
+/// Which one, value.
+const VALUE: u32 = 1;
+/// Which one, what; the order's value is in `NEWS_VALUE`.
+const ORDERED: u32 = 2;
+const PLACE: u32 = 3;
+const NAMED: u32 = 4;
+const LAYER: u32 = 5;
+/// The effects' patch says these: `what` (1-4), its two numbers.
+const FROM_EFFECTS: u32 = 8;
+#[unsafe(link_section = ".data.octo")]
+static NEWS_VALUE: AtomicU32 = AtomicU32::new(0);
+
+fn news(kind: u32, a: u32, b: u32) {
+    NEWS.store(kind << 16 | (a & 0xff) << 8 | b & 0xff, Release);
+}
+
+/// The display follows the editor as it does the knobs. From the task, a step
+/// after what it tells: a page that opened is already there.
+fn tell_display() {
+    let news = NEWS.swap(0, AcqRel);
+    if news == 0 || !edit::recorder() {
+        return;
+    }
+    let (kind, a, b) = (news >> 16, news >> 8 & 0xff, news & 0xff);
+    let bank = if a == GRANA { &grana::BANK } else { &octo::BANK };
+    quiet(1500);
+    match kind {
+        VALUE if a == GRANA => grana::show::show(b as usize),
+        VALUE => octo::show(b as usize),
+        ORDERED => tell_order(a, b, NEWS_VALUE.load(Relaxed)),
+        PLACE => bank.show_place(b as usize),
+        NAMED => {
+            let name = bank.name_now();
+            dialog(b"NOME", if name.get().is_empty() { b"-" } else { name.get() });
+        }
+        LAYER => grana::show_source(b as usize),
+        _ => {
+            let mut said = [0u8; 48];
+            let words = [kind.wrapping_sub(FROM_EFFECTS), a, b, said.as_mut_ptr() as u32];
+            effects(4, words.as_ptr() as u32);
+            // Written behind the compiler's back.
+            let said = unsafe { (&raw const said).read_volatile() };
+            let [title, value, texts @ ..] = &said;
+            let (first, second) = texts.split_at(23);
+            let (Some(title), Some(value)) = (first.get(..usize::from(*title)), second.get(..usize::from(*value))) else {
+                return;
+            };
+            if !title.is_empty() && !value.is_empty() {
+                dialog(title, value);
+            }
+        }
+    }
+}
+
+fn tell_order(which: u32, what: u32, value: u32) {
+    let on: &[u8] = if value != 0 { b"ACCESO" } else { b"SPENTO" };
+    match what {
+        0 => dialog(if which == GRANA { b"GRANA" } else { b"OCTO" }, on),
+        1 => dialog(b"HOLD", on),
+        2 => {
+            let text = match value {
+                0 => Text::new().put(b"SPENTO"),
+                1..=16 => Text::new().number(value),
+                _ => Text::new().put(b"TUTTI"),
+            };
+            dialog(b"CANALE MIDI", text.get());
+        }
+        _ if which == GRANA => grana::show_order(what, value),
+        _ => {}
     }
 }
 
@@ -112,6 +192,7 @@ impl Link {
 
     /// Every 20 ms.
     pub unsafe fn step(&mut self) {
+        tell_display();
         let mut buffer = [0; 256];
         for _ in 0..4 {
             let Some(message) = QUEUE.pop(&mut buffer) else { break };
@@ -202,8 +283,14 @@ impl Link {
             }
             (LOAD_PRESET, Some(bank)) => bank.ask(number(1)),
             (SAVE_PRESET, Some(bank)) => bank.save_in(number(1) as usize),
-            (RENAME, Some(bank)) => bank.rename(rest.get(1..).unwrap_or(&[])),
-            (EMPTY_PRESET, Some(bank)) => bank.empty(number(1) as usize),
+            (RENAME, Some(bank)) => {
+                bank.rename(rest.get(1..).unwrap_or(&[]));
+                news(NAMED, which, 0);
+            }
+            (EMPTY_PRESET, Some(bank)) => {
+                bank.empty(number(1) as usize);
+                news(PLACE, which, number(1).min(COUNT as u32 - 1));
+            }
             (BANK, Some(bank)) => bank.go(number(1)),
             (READ, Some(bank)) => {
                 let from = number(1) as usize;
@@ -232,12 +319,20 @@ impl Link {
                 if (1..=5).contains(&what) {
                     bank.mark();
                 }
+                if what < 8 {
+                    NEWS_VALUE.store(value, Relaxed);
+                    news(ORDERED, which, what);
+                }
                 edit::stale();
             }
             (EFFECT, _) => {
                 let words = [number(1), number(2), number(3) | number(4) << 7];
                 effects(which, words.as_ptr() as u32);
+                if (1..=3).contains(&which) {
+                    news(FROM_EFFECTS + which, number(1), number(2));
+                }
             }
+            (MOVED, _) => news(FROM_EFFECTS + 4, which, 0),
             (FILES, _) => {
                 let (from, count) = ((number(0) | number(1) << 7) as usize, grana::files::count());
                 if from >= count {
@@ -260,6 +355,7 @@ impl Link {
                     words[n / 4 % 2] |= u32::from(byte) << (8 * (n % 4));
                 }
                 grana::give_source(which as usize, words);
+                news(LAYER, GRANA, which % 4);
                 edit::stale();
             }
             _ => {}

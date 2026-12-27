@@ -3,7 +3,7 @@
 [Italiano](../editor.md) · **English**
 
 A single file, `editor/l6max-editor-en.html`, with no external libraries. It works in Chrome and Edge with WebMIDI (it needs the
-SysEx permission), on Android too. It is made for 1.6 (the mixer shows 1.35) and also works with older versions; with 1.3
+SysEx permission), on Android too. It is made for 1.6 (the mixer shows 1.36) and also works with older versions; with 1.3
 the OCTO and GRANA pages stay off.
 
 The mixer's display is in Italian: hover over a knob to see what the mixer calls it.
@@ -32,6 +32,10 @@ choose them in the **MIDI ports** tab: *Mixer Control* for CCs and notes, *Edito
 - **Settings**: battery, auto power off, recorder mode, MIDI, monitor and sub-out points, mix-minus, USB audio mode, AUX
   pre/post, date and time. The sample rate can only be read.
 - **CC map** and **Log** (the MIDI traffic, which you can copy).
+
+From firmware 1.36 **the mixer's display shows what you change from the editor**, as when you turn an encoder: channels, effects and
+their values, OCTO and GRANA on or off with their parameters. For channels it also gives the number (`CH 3 LEVEL`). Nothing appears
+while a menu is open on the mixer. Pads, scenes and settings have no text.
 
 ### OCTO and GRANA
 

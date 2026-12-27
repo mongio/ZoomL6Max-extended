@@ -10,7 +10,7 @@ firmware is not in this repository: you build yours from your own `L6max.bin` 1.
 
 The mixer's display and menus are in Italian; the guide gives the meaning of every name.
 
-## What it adds (version 1.6, the mixer shows 1.35)
+## What it adds (version 1.6, the mixer shows 1.36)
 
 | Part | What it does |
 | --- | --- |
@@ -34,9 +34,10 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 - Every recording remembers which of our effects it had, with its values.
 - TAP sets the time of TIMELAG, SCIA and CORO DELAY and shows the BPM; held for half a second, it gives the encoders to the effect.
 - The values of our effects stay after power-off and are saved with the scenes.
+- What you change from the editor shows on the mixer's display.
 - The editor sets our effects and converts MP3, M4A, FLAC and OGG into WAV.
 - Fixed: TIMELAG stayed silent when you came back to it with HOLD on.
-- Tried on the real mixer: TAP, *Tutti*, values after power-off. The rest in the emulator only.
+- Tried on the real mixer, except the display following the editor (emulator only).
 
 ### New in 1.5
 

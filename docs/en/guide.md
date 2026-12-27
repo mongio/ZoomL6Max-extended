@@ -22,7 +22,7 @@ in brackets. The most common ones are in the [glossary](#glossary) at the end.
 3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
    `SOUND_PAD/COMUNE`.
 4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
-   a minute. When it is done the mixer shows **1.35**.
+   a minute. When it is done the mixer shows **1.36**.
 
 To go back, do the same with Zoom's own 1.10 `L6max.bin`.
 

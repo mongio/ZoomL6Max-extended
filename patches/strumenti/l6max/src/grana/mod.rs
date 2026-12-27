@@ -31,7 +31,7 @@ pub mod keys;
 #[path = "screen.rs"]
 mod screen;
 #[path = "show.rs"]
-mod show;
+pub mod show;
 #[path = "slots.rs"]
 mod slots;
 #[path = "tables.rs"]
@@ -724,7 +724,7 @@ fn choose_source(n: usize, delta: i32) {
     show_source(n);
 }
 
-fn show_source(n: usize) {
+pub fn show_source(n: usize) {
     let source = source(n);
     let text = match source.kind {
         slots::CHANNEL => Text::new().put(b"VIVO CAN ").number(source.input + 1),
@@ -816,8 +816,7 @@ fn sampler_turn(at: usize, delta: i32) {
         6 => {
             INPUT_DB.store(text::slide(INPUT_DB.load(Relaxed), delta, INPUT_LAST as i32), Relaxed);
             BANK.mark();
-            let db = INPUT_DB.load(Relaxed) as i32 - 12;
-            dialog(b"LIVELLO INGR.", Text::new().signed(db).put(b" DB").get());
+            show_input();
         }
         7 => {
             freeze_all(right);
@@ -937,6 +936,28 @@ pub fn order(what: u32, value: u32) {
         10 => CHOSEN.store(n as u32, Relaxed),
         _ => {}
     }
+}
+
+/// What the display says after `order`.
+pub fn show_order(what: u32, value: u32) {
+    let n = (value & 0xf) as usize % LAYERS;
+    match what {
+        3 if wants_sub_mix() => dialog(b"SUB OUT", b"METTI SUB-MIX"),
+        3 => dialog(
+            b"USCITE",
+            [b"STEREO SU 8" as &[u8], b"CANALI 7-8", b"MASTER + SUB"].get(outputs() as usize).copied().unwrap_or(b"-"),
+        ),
+        4 => dialog(b"PAD", if pads_play() != 0 { b"STRATI" } else { b"NORMALI" }),
+        5 => show_input(),
+        6 => dialog(layer_title(n).get(), if muted(n) { b"MUTO" } else { b"SUONA" }),
+        7 => dialog(layer_title(n).get(), if slots::frozen(n) { b"CONGELATO" } else { b"DAL VIVO" }),
+        _ => {}
+    }
+}
+
+fn show_input() {
+    let db = INPUT_DB.load(Relaxed) as i32 - 12;
+    dialog(b"LIVELLO INGR.", Text::new().signed(db).put(b" DB").get());
 }
 
 // ---------------------------------------------------------------- presets

@@ -33,7 +33,7 @@ GRANA, in `grana`:
 
 Le patch si parlano con `mixer_apply_channel_parameter` sul canale 0x4c464f31: 0x100 e 0x101 di chi sono gli encoder
 (`efx-loader`, in `scripts/toolkit.patch`), 0x102 dov'è il clock MIDI (`aux-stereo`), 0x103 se un pad è uno strato
-(`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA, 0x105 gli
+(`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA, 0x107 se gli AUX sono in stereo (`aux-stereo` risponde), 0x105 gli
 effetti (`efx-loader`: 0 c'è di nuovo posto, l'effetto riparte; 1 dove sono le tre parole `EFFECT_WORK` — in pausa, blocchi
 fatti, volte che l'effetto è cambiato; 2 scrivi che si è fermato, 3 che è tornato).
 

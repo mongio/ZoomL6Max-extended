@@ -608,7 +608,7 @@ index 244846b4..c5004bb7 100644
          {
              return None;
 diff --git a/patches/efx-loader/l6max/src/controls.rs b/patches/efx-loader/l6max/src/controls.rs
-index f40eaaf0..8d8bea12 100644
+index f40eaaf0..77f1d941 100644
 --- a/patches/efx-loader/l6max/src/controls.rs
 +++ b/patches/efx-loader/l6max/src/controls.rs
 @@ -32,6 +32,9 @@ pub enum Kind {
@@ -636,7 +636,7 @@ index f40eaaf0..8d8bea12 100644
      /// The ring position one edit of `delta` would reach, without applying it.
      pub unsafe fn preview_ring_position(
          &self,
-@@ -108,19 +119,31 @@ impl Effect {
+@@ -108,19 +119,36 @@ impl Effect {
          unsafe { (self.apply)(state, index, value) };
          let applied = unsafe { (self.value)(state, index) };
          self.saved[index].store(applied.to_bits(), Ordering::Release);
@@ -652,28 +652,35 @@ index f40eaaf0..8d8bea12 100644
 +    }
 +
 +    fn show_as(&self, index: usize, applied: f32, shown: Option<f32>) {
++        self.say(index, applied, shown, show_external_text);
++    }
++
++    /// Name and value as the display writes them, to `to`.
++    pub fn say(&self, index: usize, applied: f32, shown: Option<f32>, to: impl FnOnce(&[u8], &[u8])) {
 +        let Some(parameter) = self.parameters.get(index) else { return };
          match parameter.kind {
              Kind::Number { scale, unit, .. } => {
 -                let shown = unsafe { (self.shown)(state, index, applied) }
 -                    .unwrap_or(applied * scale);
 -                let (text, len) = format_unit(shown, unit);
+-                show_external_text(parameter.title, &text[..len]);
 +                let (text, len) = format_unit(shown.unwrap_or(applied * scale), unit);
-                 show_external_text(parameter.title, &text[..len]);
++                to(parameter.title, &text[..len]);
              }
              Kind::Toggle { on, off } => {
-                 show_external_text(parameter.title, if applied != 0.0 { on } else { off })
-             }
+-                show_external_text(parameter.title, if applied != 0.0 { on } else { off })
++                to(parameter.title, if applied != 0.0 { on } else { off })
++            }
 +            Kind::Choice { names } => {
 +                let at = choice_index(applied, names.len());
-+                show_external_text(parameter.title, names[at]);
-+            }
++                to(parameter.title, names[at]);
+             }
          }
 -        unsafe { self.ring_position(state, index) }
      }
  
      pub fn show_editor_state(&self, enabled: bool) {
-@@ -141,6 +164,11 @@ impl Effect {
+@@ -141,6 +169,11 @@ impl Effect {
                      0.0
                  }
              }
@@ -685,7 +692,7 @@ index f40eaaf0..8d8bea12 100644
          }
      }
  
-@@ -158,6 +186,10 @@ impl Effect {
+@@ -158,6 +191,10 @@ impl Effect {
                  Some(ring_q16(shown, ring_min, ring_max))
              }
              Kind::Toggle { .. } => Some(if value != 0.0 { 44 << 16 } else { 0 }),
@@ -696,10 +703,13 @@ index f40eaaf0..8d8bea12 100644
          }
      }
  }
-@@ -167,6 +199,11 @@ fn show_external_text(title: &[u8], value: &[u8]) {
+@@ -167,6 +204,14 @@ fn show_external_text(title: &[u8], value: &[u8]) {
      let _ = crate::knob_dialog::show_external_text(title, value);
  }
  
++/// The longest value `say` writes: a number with its unit.
++pub const TEXT: usize = 16;
++
 +fn choice_index(value: f32, count: usize) -> usize {
 +    let index = if value > 0.0 { (value + 0.5) as usize } else { 0 };
 +    index.min(count.saturating_sub(1))
@@ -708,12 +718,23 @@ index f40eaaf0..8d8bea12 100644
  fn ring_q16(value: f32, min: f32, max: f32) -> u32 {
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
+@@ -182,8 +227,8 @@ fn clamp(value: f32, min: f32, max: f32) -> f32 {
+ }
+ 
+ /// `value` with one decimal, followed by `unit`.
+-fn format_unit(value: f32, unit: &[u8]) -> ([u8; 16], usize) {
+-    let mut out = [0; 16];
++fn format_unit(value: f32, unit: &[u8]) -> ([u8; TEXT], usize) {
++    let mut out = [0; TEXT];
+     let mut len = 0;
+     let scaled = (value.abs() * 10.0 + 0.5) as u32;
+     if value < 0.0 {
 diff --git a/patches/efx-loader/l6max/src/keeper.rs b/patches/efx-loader/l6max/src/keeper.rs
 new file mode 100644
-index 00000000..7d8b73e0
+index 00000000..75dbfe61
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/keeper.rs
-@@ -0,0 +1,796 @@
+@@ -0,0 +1,802 @@
 +//! L6max Extended 1.6: what goes on around the effects of ours, outside the audio.
 +//!
 +//! - Their values stay after power-off and go with the scenes, in
@@ -1056,6 +1077,11 @@ index 00000000..7d8b73e0
 +        Some(name) => NAMES.iter().position(|n| *n == name).map_or(UNKNOWN, |n| n as u8),
 +        None => UNKNOWN,
 +    }
++}
++
++/// Whether effect `number` of ours is the one a bank calls `id`.
++pub fn is(number: usize, bank: &variants::Bank, id: u32) -> bool {
++    matches!((variants::ours(number), bank.numbered(id)), (Some(ours), Some(other)) if core::ptr::eq(ours, other))
 +}
 +
 +/// The bank's number for a choice, if it is one of the bank's.
@@ -1469,7 +1495,7 @@ index 00000000..7d8b73e0
 +
 +/// Message 0x106 from the instruments, who talk with the editor. 0: `REPORT`
 +/// halves at `at`; 1: [effect, parameter, value]; 2: [type, variant];
-+/// 3: [slot, through all].
++/// 3: [slot, through all]; 4: [what, a, b, a `Said` to fill].
 +pub unsafe fn message(what: u32, at: u32) {
 +    ensure_task();
 +    variants::prepare_all();
@@ -1505,6 +1531,7 @@ index 00000000..7d8b73e0
 +                bank.every.store(u32::from(word(1) != 0), Relaxed);
 +            }
 +        }
++        4 => unsafe { (word(3) as *mut said::Said).write(said::of(word(0), word(1), word(2))) },
 +        _ => {}
 +    }
 +}
@@ -1813,10 +1840,10 @@ index c87bf0ff..cd95194f 100644
  #[inline(always)]
  pub fn clamp(val: f32, min: f32, max: f32) -> f32 {
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..28e56887 100644
+index fd9cf285..740027db 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
-@@ -5,6 +5,12 @@ use crate::effect_replacement_config;
+@@ -5,6 +5,14 @@ use crate::effect_replacement_config;
  pub mod math;
  #[path = "controls.rs"]
  pub mod controls;
@@ -1826,10 +1853,12 @@ index fd9cf285..28e56887 100644
 +pub mod kept;
 +#[path = "keeper.rs"]
 +mod keeper;
++#[path = "said.rs"]
++mod said;
  
  use core::sync::atomic::{AtomicU32, Ordering};
  
-@@ -53,6 +59,21 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
+@@ -53,6 +61,21 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
  pub static DUAL_EFFECT_CALLBACK_GATE: AtomicU32 = AtomicU32::new(CALLBACK_CLOSED);
  #[unsafe(no_mangle)]
  pub static DUAL_EFFECT_SELECTION_PENDING: AtomicU32 = AtomicU32::new(1);
@@ -1851,7 +1880,7 @@ index fd9cf285..28e56887 100644
  #[unsafe(no_mangle)]
  pub static DUAL_EFFECT_PROCESSOR_TYPE: AtomicU32 = AtomicU32::new(0);
  /// The effect ID running in the selected slot, as a pointer and byte length,
-@@ -104,23 +125,52 @@ const EFX_PARAMETER_MODE: u32 = 6;
+@@ -104,23 +127,52 @@ const EFX_PARAMETER_MODE: u32 = 6;
  const PARAMETER_RING_PATTERN: u32 = 0;
  
  fn replacement_for(slot: u32) -> Option<&'static str> {
@@ -1906,7 +1935,7 @@ index fd9cf285..28e56887 100644
                  .and_then(|controls| unsafe {
                      controls.ring_position(EFFECT_STATE as *mut u8, encoder)
                  })
-@@ -173,14 +223,26 @@ unsafe fn set_tap_edit_indicator(enabled: bool) {
+@@ -173,14 +225,26 @@ unsafe fn set_tap_edit_indicator(enabled: bool) {
  
  unsafe fn set_parameter_edit_mode(slot: u32, enabled: bool) {
      DUAL_EFFECT_PARAMETER_EDIT_MODE.store(u32::from(enabled), Ordering::Release);
@@ -1935,7 +1964,7 @@ index fd9cf285..28e56887 100644
          unsafe { restore_stock_parameter_rings() };
          unsafe { set_tap_edit_indicator(false) };
      }
-@@ -205,7 +267,215 @@ fn close_and_drain() {
+@@ -205,7 +269,215 @@ fn close_and_drain() {
      }
  }
  
@@ -2151,7 +2180,7 @@ index fd9cf285..28e56887 100644
      if replacement_for(slot).is_none() {
          return false;
      }
-@@ -218,10 +488,27 @@ fn initialize_effect(slot: u32) -> bool {
+@@ -218,10 +490,27 @@ fn initialize_effect(slot: u32) -> bool {
      unsafe { effect_replacement_config::initialize(slot, EFFECT_STATE as *mut u8) }
  }
  
@@ -2179,7 +2208,7 @@ index fd9cf285..28e56887 100644
      if initialize_effect(slot) {
          let id = replacement_for(slot).unwrap_or("");
          DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
-@@ -241,6 +528,7 @@ fn finish_effect_selection(slot: u32) {
+@@ -241,6 +530,7 @@ fn finish_effect_selection(slot: u32) {
          DUAL_EFFECT_SELECTION_PENDING.store(0, Ordering::Release);
          DUAL_EFFECT_CALLBACK_GATE.store(CALLBACK_CLOSED, Ordering::Release);
      }
@@ -2187,7 +2216,7 @@ index fd9cf285..28e56887 100644
  }
  
  fn callback_enter() -> bool {
-@@ -288,7 +576,14 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+@@ -288,7 +578,14 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
  
  #[function_entry_hook(dsp_effect_workspace_clear)]
  pub unsafe fn effect_replacements_workspace_clear() {
@@ -2202,7 +2231,7 @@ index fd9cf285..28e56887 100644
      close_and_drain();
      unsafe { deactivate_editor_for_effect_change() };
      DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
-@@ -309,7 +604,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -309,7 +606,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
      if bus != 0 {
          return hook_continue(bus, effect_type);
      }
@@ -2212,7 +2241,7 @@ index fd9cf285..28e56887 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -320,6 +617,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -320,6 +619,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
  
  #[function_entry_hook(mixer_apply_effect_type)]
  pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
@@ -2221,7 +2250,7 @@ index fd9cf285..28e56887 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +627,126 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +629,126 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -2348,7 +2377,7 @@ index fd9cf285..28e56887 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +755,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +757,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -2367,7 +2396,7 @@ index fd9cf285..28e56887 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +795,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +797,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -2378,7 +2407,7 @@ index fd9cf285..28e56887 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -377,9 +810,34 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -377,9 +812,34 @@ pub unsafe fn effect_replacements_encoder_event(
      hook_done()
  }
  
@@ -2414,7 +2443,7 @@ index fd9cf285..28e56887 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -387,22 +845,8 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -387,22 +847,8 @@ pub unsafe fn effect_replacements_tap_event() {
          1 if replacement_for(slot).is_some()
              && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot =>
          {
@@ -2439,7 +2468,7 @@ index fd9cf285..28e56887 100644
              }
              hook_done()
          }
-@@ -428,6 +872,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +874,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -2450,7 +2479,7 @@ index fd9cf285..28e56887 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -437,6 +885,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -437,6 +887,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
  
  #[function_entry_hook(l6max_encoder_ring_pattern_apply)]
  pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u32) {
@@ -2458,7 +2487,7 @@ index fd9cf285..28e56887 100644
      if ring < 8 && DRAWING_PARAMETER_RINGS.load(Ordering::Acquire) == 0 {
          STOCK_RING_PATTERNS[ring as usize].store(pattern, Ordering::Relaxed);
          STOCK_RING_VALUES[ring as usize].store(value, Ordering::Relaxed);
-@@ -444,6 +893,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +895,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -2466,7 +2495,7 @@ index fd9cf285..28e56887 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +908,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +910,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -2499,7 +2528,7 @@ index fd9cf285..28e56887 100644
      }
      continuation
  }
-@@ -487,8 +943,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +945,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -2525,7 +2554,7 @@ index fd9cf285..28e56887 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +988,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +990,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -2577,7 +2606,7 @@ index fd9cf285..28e56887 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +1100,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1102,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -2605,6 +2634,138 @@ index fd9cf285..28e56887 100644
 +    DUAL_EFFECT_PROCESSOR_TYPE.store(0, Ordering::Release);
 +    unsafe { mixer_apply_effect_type_from_mixer(1) };
 +}
+diff --git a/patches/efx-loader/l6max/src/said.rs b/patches/efx-loader/l6max/src/said.rs
+new file mode 100644
+index 00000000..b609937c
+--- /dev/null
++++ b/patches/efx-loader/l6max/src/said.rs
+@@ -0,0 +1,126 @@
++//! L6max Extended 1.6: what the display would say of a value, as a text for
++//! the instruments, who show what the web editor changes (`link.rs`).
++//!
++//! Author: Mario (mongio), GPL-3.0-or-later.
++use super::kept::{EFFECTS, NAMES};
++use super::{controls, keeper, variants};
++use crate::firmware::*;
++
++/// Lengths of title and value, then their letters: 23 each at most.
++#[repr(C)]
++pub struct Said {
++    lengths: [u8; 2],
++    texts: [[u8; 23]; 2],
++}
++
++impl Said {
++    const NOTHING: Self = Self { lengths: [0; 2], texts: [[0; 23]; 2] };
++
++    fn put(&mut self, which: usize, text: &[u8]) {
++        let (Some(length), Some(to)) = (self.lengths.get_mut(which), self.texts.get_mut(which)) else { return };
++        for (to, from) in to.iter_mut().skip(usize::from(*length)).zip(text) {
++            *to = *from;
++            *length += 1;
++        }
++    }
++
++    fn new(title: &[u8], value: &[u8]) -> Self {
++        let mut said = Self::NOTHING;
++        said.put(0, title);
++        said.put(1, value);
++        said
++    }
++}
++
++/// 1: `a` = the effect of ours, `b` = its parameter; 2: type `a` with the
++/// choice `b`; 3: how the button goes through slot `a`; 4: control `a` of the
++/// mixer, in the order of its Control Change map.
++pub unsafe fn of(what: u32, a: u32, b: u32) -> Said {
++    match what {
++        1 => value(a as usize, b as usize),
++        2 => Said::new(b"EFFETTO", effect(a, b)),
++        3 => {
++            let every = variants::bank(a).is_some_and(|bank| bank.every());
++            Said::new(
++                if a == 1 { b"EFFETTO ROOM" } else { b"EFFETTO SPRING" },
++                if every { b"TUTTI" } else { variants::name(a) },
++            )
++        }
++        4 => unsafe { mixer(a) },
++        _ => Said::NOTHING,
++    }
++}
++
++fn value(number: usize, index: usize) -> Said {
++    let mut said = Said::NOTHING;
++    // The editor's numbers are anybody's.
++    if let Some(effect) = variants::ours(number).filter(|effect| index < effect.controls.parameters.len()) {
++        effect.controls.say(index, effect.set(index), None, |title, value| said = Said::new(title, value));
++    }
++    said
++}
++
++fn effect(slot: u32, id: u32) -> &'static [u8] {
++    let Some(bank) = variants::bank(slot) else { return variants::name(slot) };
++    match (0..EFFECTS).find(|n| keeper::is(*n, bank, id)).and_then(|n| NAMES.get(n)) {
++        Some(name) => name,
++        None if slot == 1 => b"ROOM",
++        None => b"SPRING",
++    }
++}
++
++const CHANNELS: [&[u8]; 8] = [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12"];
++/// The knob dialog's number of each control of a channel, and mute.
++const MODES: [u32; 10] = [0, 1, 2, 3, 7, 4, 5, 6, 8, 9];
++const TITLES: [&[u8]; 11] =
++    [b"HIGH", b"FREQ", b"MID", b"LOW", b"SUB MIX", b"AUX 1", b"AUX 2", b"EFX", b"PAN", b"LEVEL", b"MUTE"];
++
++const AUX_2: usize = 6;
++
++/// aux-stereo answers.
++unsafe fn stereo_aux() -> bool {
++    let mut stereo = 0u32;
++    unsafe {
++        mixer_apply_channel_parameter(super::DIALOG_MAGIC, 0x107, 0, &raw mut stereo as i32, 0);
++        (&raw const stereo).read_volatile() != 0
++    }
++}
++
++unsafe fn mixer(control: u32) -> Said {
++    let (what, channel) = ((control / 8) as usize, control % 8);
++    if control == 92 {
++        return Said::new(b"EFFETTO", variants::name(unsafe { mixer_get_efx_type(0) }));
++    }
++    if control == 93 {
++        let on = unsafe { mixer_get_compressor() } != 0;
++        return Said::new(b"COMPRESSORE", if on { b"ACCESO" } else { b"SPENTO" });
++    }
++    let Some(title) = TITLES.get(what) else { return Said::NOTHING };
++    // With the stereo AUX the knob of AUX 2 is its pan.
++    let pan = what == AUX_2 && unsafe { stereo_aux() };
++    let title: &[u8] = if pan { b"PAN AUX" } else { title };
++    let mut said = Said::new(b"CH ", b"");
++    said.put(0, CHANNELS.get(channel as usize).copied().unwrap_or(b""));
++    said.put(0, b" ");
++    said.put(0, title);
++    match MODES.get(what) {
++        Some(mode) => {
++            let text = if pan {
++                Some(crate::knob_dialog::pan_text(unsafe { mixer_get_aux(mixer_channel_index(channel), 1) }))
++            } else {
++                unsafe { crate::knob_dialog::mixer_text(channel, *mode) }
++            };
++            let Some(text) = text else { return Said::NOTHING };
++            for unit in text.iter().take_while(|unit| **unit != 0) {
++                said.put(1, &[*unit as u8]);
++            }
++        }
++        None => {
++            let on = unsafe { mixer_get_mute(mixer_channel_index(channel)) } != 0;
++            said.put(1, if on { b"ACCESO" } else { b"SPENTO" });
++        }
++    }
++    said
++}
++
++const _: () = assert!(core::mem::size_of::<Said>() == 48 && controls::TEXT <= 23);
 diff --git a/patches/efx-loader/l6max/src/variants.rs b/patches/efx-loader/l6max/src/variants.rs
 new file mode 100644
 index 00000000..f22f1507
@@ -2879,7 +3040,7 @@ index 00000000..f22f1507
 +    }
 +}
 diff --git a/patches/knob-dialog/src/payload.rs b/patches/knob-dialog/src/payload.rs
-index ac868161..de9e5257 100644
+index ac868161..7441f7d2 100644
 --- a/patches/knob-dialog/src/payload.rs
 +++ b/patches/knob-dialog/src/payload.rs
 @@ -81,6 +81,46 @@ static EXTERNAL_TEXT_PENDING: AtomicU8 = AtomicU8::new(0);
@@ -2929,7 +3090,19 @@ index ac868161..de9e5257 100644
  #[cfg(any(sd_dynamic_module, static_composed))]
  unsafe fn publish_external_text(
      title: *const u8,
-@@ -441,8 +481,7 @@ unsafe fn return_descriptors() {
+@@ -345,7 +385,10 @@ unsafe fn widget_matches_firmware_default(widget: *const u8, id: usize) -> bool
+         };
+         read(widget) == style.layer
+             && read(widget.add(2) as *const u16) == style.polarity
+-            && read(widget.add(4) as *const u16) == style.resource
++            // L6max Extended: the title keeps the last text of the screens shown
++            // at power-on (the date), and the scene would never come until the
++            // menu is opened. Nobody draws it in the recorder's window.
++            && (id == TITLE_WIDGET || read(widget.add(4) as *const u16) == style.resource)
+             && read(widget.add(6) as *const u16) == style.x
+             && read(widget.add(8) as *const u16) == style.y
+             && read(widget.add(10) as *const u16) == style.width
+@@ -441,8 +484,7 @@ unsafe fn return_descriptors() {
  
  unsafe fn restore_scene(discard_pending: bool) {
      unsafe {
@@ -2939,7 +3112,7 @@ index ac868161..de9e5257 100644
              return;
          }
          gui_clear_layer_rect(
-@@ -453,6 +492,18 @@ unsafe fn restore_scene(discard_pending: bool) {
+@@ -453,6 +495,18 @@ unsafe fn restore_scene(discard_pending: bool) {
              GUI_DISPLAY_HEIGHT,
          );
          gui_publish(0);
@@ -2958,7 +3131,7 @@ index ac868161..de9e5257 100644
          let (text_table, _) = language_tables();
          let shared_text_buffer = read(text_table.add(DIALOG_TEXT_RESOURCE)) as *mut u16;
          if !shared_text_buffer.is_null() {
-@@ -486,6 +537,7 @@ unsafe fn render_scene(title_text: &[u16; 24], value_text: &[u16; 24]) {
+@@ -486,6 +540,7 @@ unsafe fn render_scene(title_text: &[u16; 24], value_text: &[u16; 24]) {
              return;
          }
          gui_clear_layer_rect(SCENE_LAYER as u32, 0, 0, 128, 64);
@@ -2966,7 +3139,7 @@ index ac868161..de9e5257 100644
          for background_id in SCENE_BACKGROUNDS {
              let background = background_descriptor(background_id);
              write(background, SCENE_LAYER);
-@@ -524,6 +576,11 @@ unsafe fn scene_tick() {
+@@ -524,6 +579,11 @@ unsafe fn scene_tick() {
          }
          write(core::ptr::addr_of_mut!((*pointer).ticks), ticks - 1);
          if ticks == 1 {
@@ -2978,7 +3151,7 @@ index ac868161..de9e5257 100644
              // Preserve an event that arrived on the expiry boundary. It will
              // open a fresh scene on the next callback pass.
              restore_scene(false);
-@@ -559,7 +616,7 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
+@@ -559,7 +619,7 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
              return;
          }
          if current_window.read() != GUI_RECORDER_WINDOW {
@@ -2987,7 +3160,7 @@ index ac868161..de9e5257 100644
                  restore_scene(true);
              } else {
                  (*pointer).pending.store(NO_PENDING_EVENT, Ordering::Relaxed);
-@@ -584,10 +641,31 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
+@@ -584,10 +644,31 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
                      render_scene(&title, &value);
                  }
              }
@@ -3021,7 +3194,7 @@ index ac868161..de9e5257 100644
          }
      }
  }
-@@ -618,6 +696,10 @@ pub unsafe fn knob_changed(
+@@ -618,6 +699,10 @@ pub unsafe fn knob_changed(
          if KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.load(Ordering::Acquire) != 0 {
              return;
          }
@@ -3032,6 +3205,52 @@ index ac868161..de9e5257 100644
          let active = state();
          if !active.is_null() {
              (*active)
+@@ -693,6 +778,23 @@ unsafe fn present(channel: u32, mode: u32) {
+         }
+         let mut title = [0u16; 24];
+         text(&mut title, MODE_TITLES[mode as usize]);
++        let Some(value_text) = mixer_text(channel, mode) else { return };
++        write(
++            core::ptr::addr_of_mut!((*pointer).ticks),
++            SCENE_TIMEOUT_TICKS,
++        );
++        render_scene(&title, &value_text);
++    }
++}
++
++/// `raw` written as a pan.
++pub(crate) fn pan_text(raw: u32) -> [u16; 24] {
++    values::format_value(8, raw, 0.0, 0.0)
++}
++
++/// The value of a channel's knob now, as the dialog writes it.
++pub(crate) unsafe fn mixer_text(channel: u32, mode: u32) -> Option<[u16; 24]> {
++    unsafe {
+         let audio = mixer_channel_index(channel);
+         let raw = match mode {
+             0 => mixer_get_eq_gain(audio, 0),
+@@ -706,7 +808,7 @@ unsafe fn present(channel: u32, mode: u32) {
+             _ => mixer_get_level(audio),
+         };
+         if raw > 127 {
+-            return;
++            return None;
+         }
+         let gain = if matches!(mode, 0 | 2 | 3) {
+             read((EQ_GAIN_DB_TABLE + 4 * raw) as *const f32)
+@@ -718,11 +820,6 @@ unsafe fn present(channel: u32, mode: u32) {
+         } else {
+             0.0
+         };
+-        let value_text = values::format_value(mode, raw, gain, frequency);
+-        write(
+-            core::ptr::addr_of_mut!((*pointer).ticks),
+-            SCENE_TIMEOUT_TICKS,
+-        );
+-        render_scene(&title, &value_text);
++        Some(values::format_value(mode, raw, gain, frequency))
+     }
+ }
 diff --git a/patches/looper/l6max/src/audio.rs b/patches/looper/l6max/src/audio.rs
 index b76b5d62..6682781d 100644
 --- a/patches/looper/l6max/src/audio.rs

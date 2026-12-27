@@ -631,7 +631,7 @@ impl Bank {
         self.show_place(self.state.chosen.load(Relaxed) as usize);
     }
 
-    fn show_place(&self, n: usize) {
+    pub fn show_place(&self, n: usize) {
         let words = self.preset(n);
         let name = self.name_of(words.into_iter());
         let bank = self.bank() as u32;

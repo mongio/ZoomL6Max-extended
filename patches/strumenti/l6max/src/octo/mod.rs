@@ -267,6 +267,14 @@ fn show_note(n: usize) {
     dialog(Text::new().put(b"INTONA ").number(n as u32 + 1).get(), value.get());
 }
 
+/// A value the editor moved, in the order of `set`.
+pub fn show(index: usize) {
+    match index.checked_sub(SOUNDS) {
+        Some(n) => show_note(n),
+        None => show_value(index),
+    }
+}
+
 fn show_value(index: usize) {
     let v = value(index);
     let name = SOUND_NAMES.get(index).copied().unwrap_or(b" ");
