@@ -121,7 +121,7 @@ mod tests {
         rows[4][4] = [50, 6, 3000, 0, 85, 20, 1, 0];
         rows[1][0] = [3400, 100, 60, 25, 30, 0, 0, NONE];
         let mut text = [0u8; FILE];
-        let length = write(&rows, &mut text);
+        let length = write(&rows, [15_999, 7], &mut text);
         println!("{}", std::str::from_utf8(&text[..length]).unwrap());
         let mut back = [EMPTY; ROWS];
         read(&text[..length], &mut back);
@@ -129,7 +129,7 @@ mod tests {
         // As long as it can be; broken lines; what a hand can write.
         let mut full = [[[9999u16; VALUES]; EFFECTS]; ROWS];
         full[2][1][3] = 16_000;
-        let length = write(&full, &mut text);
+        let length = write(&full, [15_999, 15_999], &mut text);
         assert!(length < FILE);
         read(&text[..length], &mut back);
         assert_eq!(full, back);
@@ -138,6 +138,30 @@ mod tests {
         assert_eq!(back[2], EMPTY[..]);
         assert_eq!(back[3][0], [5, NONE, NONE, 7, 7, 7, 7, 7]);
         assert_eq!(back[0][2][..3], [4, 5, 6]);
+
+        assert_eq!(tag(&text[..length]), [15_999, 15_999]);
+        assert_eq!(tag(b"N SCIA=4\r\n"), [NONE; 2]);
+
+        // A take's file.
+        let mut take = [0u8; TAKE];
+        let length = write_take([NAMES[4], NAMES[4]], &full[2], &mut take);
+        assert!(length <= TAKE);
+        let mut one = EMPTY;
+        read(&take[..length], std::slice::from_mut(&mut one));
+        assert_eq!(one, full[2]);
+        let length = write_take([STOCK, NAMES[2]], &rows[0], &mut take);
+        println!("{}", std::str::from_utf8(&take[..length]).unwrap());
+        assert_eq!(choices(&take[..length]), [Some(STOCK), Some(NAMES[2])]);
+        assert_eq!(choices(b"ROOM=X\nN SCIA=1"), [Some(&b"X"[..]), None]);
+        let folder = |name: &str| tag_of(&name.encode_utf16().collect::<Vec<_>>());
+        assert_ne!(folder("A:\\RECORDER\\250101_000900"), folder("A:\\RECORDER\\250101_000901"));
+
+        let shown = |ms: u16| tempo(ms).map(|(text, length)| String::from_utf8(text[..length].to_vec()).unwrap());
+        assert_eq!(shown(500), ["TEMPO 500 MS", "120 BPM"]);
+        assert_eq!(shown(480), ["TEMPO 480 MS", "125 BPM"]);
+        assert_eq!(shown(470), ["TEMPO 470 MS", "127.7 BPM"]);
+        assert_eq!(shown(3400), ["TEMPO 3400 MS", "17.6 BPM"]);
+        assert_eq!(shown(16_000), ["TEMPO 16000 MS", "3.8 BPM"]);
 
         let mut taps = Taps::NEW;
         assert_eq!(taps.tap(1000), None);

@@ -59,7 +59,10 @@ Valgono per tutti i nostri effetti, anche del banco Room (`keeper.rs` e `kept.rs
 
 - **TAP** con un effetto che ha un tempo (TIMELAG, SCIA, CORO DELAY): i tocchi brevi lo battono, tenuto mezzo secondo apre o chiude
   gli encoder. Con CORALE e ORBITAL un tocco apre e chiude gli encoder.
-- **Spia** di Room o Spring: lampeggia, mezzo secondo sì e mezzo no, quando suona uno dei nostri.
+  Dopo un tocco il display dice `TEMPO 500 MS` e `120 BPM`; l'encoder del tempo dice solo i ms.
+- **Spia** di Room o Spring quando suona uno dei nostri: accesa, con un buio di un decimo di secondo a ogni battuta, nello stesso
+  istante in cui si accende TAP. Sotto i 300 ms ne salta una su due (o tre su quattro…), per non tremolare. CORALE e ORBITAL: ogni due
+  secondi.
 - **`EFFETTI.TXT`** nella radice della microSD: `N` sono i valori di adesso, scritti quattro secondi dopo l'ultima modifica; `A`–`D`
   quelli delle scene, scritti quando tieni premuto SCENE. Gli otto numeri sono gli encoder: ms, %, decimi di Hz, scelte da 0; `-`
   lascia com'è. HOLD non si salva mai. Durante una registrazione il file aspetta lo STOP.
@@ -69,7 +72,28 @@ A SCIA=375 45 60 70 35 100 40 50
 A TIMELAG=1500 60 60 25 30 0 0 -
 ```
 
-Una scena salvata prima della 1.6 non ha valori suoi: richiamandola restano quelli di adesso.
+Una scena salvata prima della 1.6 non ha valori suoi: richiamandola restano quelli di adesso. La riga `T` dice a quale registrazione
+appartengono i valori di adesso.
+
+## Registrazioni (1.6)
+
+Zoom tiene il mixer di ogni registrazione in `L6MAXPRJDATA.prj`, nella sua cartella; dell'effetto scrive solo il tipo (Room, Spring…).
+Accanto mettiamo `EFFETTI.TXT`:
+
+```
+ROOM=TIMELAG
+SPRING=SCIA
+N SCIA=500 33 60 70 35 50 40 0
+```
+
+`ZOOM` è l'effetto originale. Seguiamo Zoom passo per passo:
+
+- quando prende il mixer com'è (STOP di una registrazione, passaggio a un'altra) prendiamo effetto e valori;
+- quando scrive il suo file scriviamo il nostro. A volte riscrive una registrazione con quello che aveva già, e così facciamo noi;
+- quando ne carica una, rimettiamo l'effetto prima che lo applichi. Senza il nostro file non cambia niente.
+
+All'accensione, se la registrazione in primo piano è la stessa di prima, i valori sono quelli di `A:\EFFETTI.TXT`, più recenti, e per
+Room e Spring vale la scelta del menu; con *Tutti* invece torna l'effetto della registrazione.
 
 Il pacchetto usa le preferenze (config-loader) e il menu (menu-loader) senza
 dichiararli: li portano midi-in-mixer e pad-per-scena come unità a sé. Se

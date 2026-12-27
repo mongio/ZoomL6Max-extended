@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.34**.
+   un minuto. Alla fine il mixer mostra **1.35**.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
@@ -56,7 +56,8 @@ Gira un effetto alla volta. Hall, Delay, Echo e AI NR sono quelli di serie. Negl
 - **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY, Spring originale o **Tutti**.
 
 Con **Tutti** il pulsante dell'effetto passa per ognuno, originale compreso, con il nome sul display. La spia di Room o di Spring
-**lampeggia** quando suona uno dei nostri ed è fissa con quello di Zoom.
+con l'effetto di Zoom è fissa; con uno dei nostri **si spegne un attimo a ogni battuta**, insieme al lampo di TAP (ogni due secondi
+con CORALE e ORBITAL, che non hanno un tempo).
 
 | Effetto | Cos'è |
 | --- | --- |
@@ -68,7 +69,8 @@ Con **Tutti** il pulsante dell'effetto passa per ognuno, originale compreso, con
 
 **TAP** con TIMELAG, SCIA e CORO DELAY:
 
-- **tocchi brevi**: battono il tempo, come con Delay ed Echo di Zoom; il tasto lampeggia a quel tempo;
+- **tocchi brevi**: battono il tempo, come con Delay ed Echo di Zoom; il tasto lampeggia a quel tempo e il display dice i ms e i
+  **BPM**. Girando l'encoder si leggono solo i ms;
 - **tenuto mezzo secondo**: gli encoder diventano quelli dell'effetto; di nuovo, e tornano al mixer.
 
 I comandi:
@@ -99,6 +101,11 @@ ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
 
 I valori restano anche spegnendo il mixer, e ogni scena tiene i suoi (HOLD escluso). Stanno in `EFFETTI.TXT`, nella radice della
 microSD: senza scheda durano finché il mixer è acceso. Si regolano anche dall'[editor](editor.md).
+
+**Ogni registrazione ricorda il suo effetto.** Zoom salva il mixer nella cartella della registrazione e lo rimette quando la scegli,
+o all'accensione se è quella in primo piano; di Room e Spring però scrive solo il posto. Accanto al suo file ora c'è il nostro
+`EFFETTI.TXT`, con l'effetto e i valori: una registrazione fatta con SCIA torna con SCIA. Quelle vecchie lo ricevono la prima volta
+che le lasci per un'altra; fino ad allora aprono Room o Spring con l'effetto che c'è in quel momento.
 
 **Se il processore non basta** per l'effetto e un synth insieme, l'effetto si ferma (IN PAUSA) e torna da solo dopo un paio di
 secondi quando c'è posto (RIPARTE). Il carico si legge in **Menu → GRANA (o OCTO) → Processore**.

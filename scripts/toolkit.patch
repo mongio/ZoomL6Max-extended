@@ -39,7 +39,7 @@ index 1de76621..ba6e6583 100644
      /// the identity filter at neutral.
      pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928f..e48dfe98 100644
+index 71af928f..e2e34ddc 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
 @@ -67,6 +67,12 @@ define_function_hooks! {
@@ -82,13 +82,31 @@ index 71af928f..e48dfe98 100644
      native_audio_clock_select {
          displaced_len: 6,
          guard_sha256: "0daca8cc1e99ac4b3769cbbf03b65d8a76c4ba6990d85226bafc0e1e3cd70540",
-@@ -249,4 +273,100 @@ define_function_hooks! {
+@@ -249,4 +273,118 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
 +    scene_recall {
 +        displaced_len: 4,
 +        guard_sha256: "de2d1c4d9bcc43caf264789bee76506f5e130ec96c964fd14caefea9ef172a4a",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    project_settings_load {
++        displaced_len: 4,
++        guard_sha256: "25ab4500d49822a9cbf8d068b2823a1f42f7f6b1ad4c6db6025e8b14eaad1b74",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    project_settings_capture {
++        displaced_len: 4,
++        guard_sha256: "286fabd3693411e24aaa20d9c363c117af4006d9a45877a67f1b5ed68f149a73",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
++    project_settings_store {
++        displaced_len: 4,
++        guard_sha256: "f0bfab5e2d59719eecdc587e0e1aa0d4b6cb1fb01cbb09205069ba72926413fd",
 +        continuation: Linear,
 +        dynamic_dispatch: false,
 +    };
@@ -360,10 +378,10 @@ index 6a3c179e..08f9115e 100644
      /// event and `context` is the current window/controller context.
      pub unsafe fn panel_handle_main_button_event(event: *const u32, context: *mut u32) at 0x8003_6a40;
 diff --git a/patches/api/firmware/l6max/rec.rs b/patches/api/firmware/l6max/rec.rs
-index 447bc5a5..d4fd721e 100644
+index 447bc5a5..480aa61a 100644
 --- a/patches/api/firmware/l6max/rec.rs
 +++ b/patches/api/firmware/l6max/rec.rs
-@@ -93,6 +93,84 @@ firmware_functions! {
+@@ -93,6 +93,93 @@ firmware_functions! {
      pub unsafe fn pad_mixer_rate() -> u32, at 0x8000_afe8;
      /// Stores recorder source scan sample rate and frame-block size.
      pub unsafe fn rec_set_source_format(hz: u32, block: u32) at 0x8002_aac0;
@@ -372,6 +390,15 @@ index 447bc5a5..d4fd721e 100644
 +    pub unsafe fn scene_recall(index: u32) -> i32, at 0x8005_2ad0;
 +    /// Saves the current mixer into scene 0-3.
 +    pub unsafe fn scene_save(index: u32) at 0x8005_3298;
++    /// Reads a take's own mixer (`L6MAXPRJDATA.prj` in `folder`) into the
++    /// same block, or the defaults when it has none; the caller applies it.
++    pub unsafe fn project_settings_load(folder: *const u16) -> u32, at 0x8004_5e98;
++    /// Takes the mixer as it is now into the block that `project_settings_store`
++    /// writes. Not every store comes after this: a take can be written again
++    /// with what it already had.
++    pub unsafe fn project_settings_capture() at 0x8000_c228;
++    /// Writes that block into a take's folder.
++    pub unsafe fn project_settings_store(folder: *const u16) -> u32, at 0x8004_6258;
 +    /// The pad's assigned WAV path (UTF-16) in the active settings table.
 +    pub unsafe fn sound_pad_settings_path(pad: u32) -> *mut u16, at 0x8000_b4d0;
 +    /// Copies a path of at most 260 UTF-16 units into the pad's settings slot.
@@ -683,16 +710,19 @@ index f40eaaf0..8d8bea12 100644
  }
 diff --git a/patches/efx-loader/l6max/src/keeper.rs b/patches/efx-loader/l6max/src/keeper.rs
 new file mode 100644
-index 00000000..3cd532ad
+index 00000000..7d8b73e0
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/keeper.rs
-@@ -0,0 +1,527 @@
+@@ -0,0 +1,796 @@
 +//! L6max Extended 1.6: what goes on around the effects of ours, outside the audio.
 +//!
 +//! - Their values stay after power-off and go with the scenes, in
 +//!   `A:\EFFETTI.TXT` (`kept.rs`). Holding SCENE keeps all of them; recalling it
 +//!   puts them back before the stock code chooses the effect.
-+//! - The lamp of Room or Spring blinks while one of ours is there.
++//! - A take keeps its own (1.35): Zoom's file in its folder only says Room or
++//!   Spring, so `EFFETTI.TXT` beside it says which of ours, and the values.
++//! - The lamp of Room or Spring goes out for a moment now and then while one of
++//!   ours is there: on each beat of a delay, together with TAP's.
 +//! - TAP on an effect with a delay time: short sets the time, held opens and
 +//!   closes the encoders. Its lamp blinks with the time, as with Zoom's.
 +//! - The web editor reads and sets all of it (message 0x106).
@@ -712,7 +742,10 @@ index 00000000..3cd532ad
 +const STEP_MS: u32 = 20;
 +/// TAP held this long opens or closes the encoders.
 +const HELD_MS: u32 = 500;
-+const BLINK_MS: u32 = 500;
++/// How long a beat shows on the lamps, at most.
++const BEAT_MS: u32 = 100;
++/// The beat of an effect without a time.
++const NO_TIME_MS: u32 = 2000;
 +const TAP_LAMP: u32 = 33;
 +/// The panel's key number of TAP; the second word of its event is 1 when let go.
 +const KEY_TAP: u32 = 0x23;
@@ -733,8 +766,13 @@ index 00000000..3cd532ad
 +const WORK_ENCODERS: u32 = 1;
 +const WORK_RINGS: u32 = 2;
 +const WORK_CHOOSE: u32 = 4;
++/// The effect running may not be the one chosen any more.
++const WORK_AGAIN: u32 = 8;
 +/// Effect type and variant wanted by the editor.
 +static WANTED: AtomicU32 = AtomicU32::new(0);
++
++/// What `finish_effect_selection` started: type and the bank's choice.
++static RUNNING: AtomicU32 = AtomicU32::new(u32::MAX);
 +
 +static TASK: AtomicU32 = AtomicU32::new(0);
 +
@@ -800,14 +838,20 @@ index 00000000..3cd532ad
 +}
 +
 +fn put_back_row(row: usize) {
-+    for number in 0..EFFECTS {
-+        let (Some(cells), Some(effect)) = (KEPT.get(row).and_then(|row| row.get(number)), variants::ours(number)) else {
-+            continue;
-+        };
-+        for (index, (cell, now)) in cells.iter().zip(values(number)).enumerate() {
-+            let value = cell.load(Relaxed);
-+            if value != NONE && now != NONE && value != now {
-+                give(effect, index, value);
++    let Some(cells) = KEPT.get(row) else { return };
++    let mut row = kept::EMPTY;
++    for (to, from) in row.iter_mut().flatten().zip(cells.iter().flatten()) {
++        *to = from.load(Relaxed);
++    }
++    put_back_values(&row);
++}
++
++fn put_back_values(row: &Row) {
++    for (number, wanted) in row.iter().enumerate() {
++        let Some(effect) = variants::ours(number) else { continue };
++        for (index, (value, now)) in wanted.iter().zip(values(number)).enumerate() {
++            if *value != NONE && now != NONE && *value != now {
++                give(effect, index, *value);
 +            }
 +        }
 +    }
@@ -897,7 +941,9 @@ index 00000000..3cd532ad
 +    let _ = unsafe { file.close() };
 +    let Ok(length) = read else { return false };
 +    let table = unsafe { &mut *addr_of_mut!(TABLE) };
-+    kept::read(text.get(..length).unwrap_or(&[]), table);
++    let text = text.get(..length).unwrap_or(&[]);
++    kept::read(text, table);
++    LAST_TAG.store(pack(kept::tag(text)), Relaxed);
 +    for (to, from) in KEPT.iter().flatten().flatten().zip(table.iter().flatten().flatten()) {
 +        to.store(*from, Relaxed);
 +    }
@@ -910,11 +956,234 @@ index 00000000..3cd532ad
 +        *to = from.load(Relaxed);
 +    }
 +    let text = unsafe { &mut *addr_of_mut!(TEXT) };
-+    let length = kept::write(unsafe { &*addr_of!(TABLE) }, text);
++    let tag = match TAG.load(Relaxed) {
++        u32::MAX => LAST_TAG.load(Relaxed),
++        tag => tag,
++    };
++    LAST_TAG.store(tag, Relaxed);
++    let length = kept::write(unsafe { &*addr_of!(TABLE) }, unpack(tag), text);
 +    let Ok(mut file) = (unsafe { File::create(PATH.as_ptr()) }) else { return false };
 +    let written = unsafe { file.write_all(text.get(..length).unwrap_or(&[])) };
 +    let closed = unsafe { file.close() };
 +    written.is_ok() && closed.is_ok()
++}
++
++// ---------------------------------------------------------------- the takes
++
++/// The take in the foreground, and the one the card's file was written with.
++static TAG: AtomicU32 = AtomicU32::new(u32::MAX);
++static LAST_TAG: AtomicU32 = AtomicU32::new(u32::MAX);
++/// The card's file was looked for: until then a take's own waits for it.
++static CARD: AtomicU32 = AtomicU32::new(0);
++/// No take was loaded since the card is in: the first is the last one used.
++static FRESH: AtomicU32 = AtomicU32::new(1);
++
++/// Who has the statics below: 0 nobody, 1 somebody, 2 nobody, and what a take
++/// says is there to be used.
++static TAKE: AtomicU32 = AtomicU32::new(0);
++/// What goes with the block Zoom keeps for the take: taken when that is taken,
++/// read and written when that is.
++struct Taken {
++    /// False: the take never had a file of ours, and does not get one.
++    here: bool,
++    /// Room and Spring: a number in `kept::NAMES`, `OWN` or `UNKNOWN`.
++    choices: [u8; 2],
++    row: Row,
++}
++const OWN: u8 = 0xff;
++const UNKNOWN: u8 = 0xfe;
++static mut TAKEN: Taken = Taken { here: false, choices: [UNKNOWN; 2], row: kept::EMPTY };
++static mut TAKE_TEXT: [u8; kept::TAKE] = [0; kept::TAKE];
++static mut TAKE_PATH: [u16; TAKE_PATH_LONG] = [0; TAKE_PATH_LONG];
++const TAKE_PATH_LONG: usize = 128;
++
++fn pack(tag: kept::Tag) -> u32 {
++    u32::from(tag[0]) | u32::from(tag[1]) << 16
++}
++
++fn unpack(tag: u32) -> kept::Tag {
++    [tag as u16, (tag >> 16) as u16]
++}
++
++/// The statics are ours; false = they have been busy for too long.
++unsafe fn hold_take() -> bool {
++    for _ in 0..100 {
++        if TAKE.swap(1, AcqRel) != 1 {
++            return true;
++        }
++        unsafe { task_delay(1) };
++    }
++    false
++}
++
++/// `folder` with the name of our file into `TAKE_PATH`; the folder's tag.
++unsafe fn take_path(folder: *const u16) -> Option<kept::Tag> {
++    let path = unsafe { &mut *addr_of_mut!(TAKE_PATH) };
++    let mut length = 0;
++    loop {
++        let unit = unsafe { folder.add(length).read() };
++        if unit == 0 {
++            break;
++        }
++        *path.get_mut(length)? = unit;
++        length += 1;
++    }
++    let tag = kept::tag_of(path.get(..length)?);
++    // From the root's file: "\EFFETTI.TXT" and its end.
++    let name = PATH.get(2..)?;
++    for (to, from) in path.get_mut(length..length + name.len())?.iter_mut().zip(name) {
++        *to = *from;
++    }
++    (length > 3).then_some(tag)
++}
++
++/// What a slot is now, as `Taken::choices`.
++fn chosen(slot: u32) -> u8 {
++    let Some(bank) = variants::bank(slot) else { return UNKNOWN };
++    let Some(ours) = bank.ours() else { return OWN };
++    (0..EFFECTS)
++        .find(|n| variants::ours(*n).is_some_and(|other| core::ptr::eq(ours, other)))
++        .map_or(UNKNOWN, |n| n as u8)
++}
++
++fn name_of(choice: u8) -> &'static [u8] {
++    if choice == OWN { kept::STOCK } else { NAMES.get(usize::from(choice)).copied().unwrap_or(b"-") }
++}
++
++fn choice_named(name: Option<&[u8]>) -> u8 {
++    match name {
++        Some(name) if name == kept::STOCK => OWN,
++        Some(name) => NAMES.iter().position(|n| *n == name).map_or(UNKNOWN, |n| n as u8),
++        None => UNKNOWN,
++    }
++}
++
++/// The bank's number for a choice, if it is one of the bank's.
++fn id_of(bank: &variants::Bank, choice: u8) -> Option<u32> {
++    if choice == OWN {
++        return Some(bank.stock);
++    }
++    let ours = variants::ours(usize::from(choice))?;
++    bank.effects.iter().find(|e| core::ptr::eq(*e, ours)).map(|e| e.id)
++}
++
++/// Zoom takes the mixer as it is, for the take: so do we.
++#[function_entry_hook(project_settings_capture)]
++pub unsafe fn effects_take_capture() {
++    unsafe {
++        variants::prepare_all();
++        // Still waiting for the card's file: it was already in the mixer.
++        use_take();
++        if hold_take() {
++            let taken = &mut *addr_of_mut!(TAKEN);
++            taken.here = true;
++            taken.choices = [chosen(1), chosen(2)];
++            for (number, to) in taken.row.iter_mut().enumerate() {
++                *to = values(number);
++            }
++            TAKE.store(0, Release);
++        }
++    }
++    hook_continue()
++}
++
++/// Zoom's file of the take was written: ours goes beside it.
++#[function_entry_hook(project_settings_store)]
++pub unsafe fn effects_take_store(folder: *const u16) -> u32 {
++    let action = hook_continue(folder);
++    unsafe {
++        use_take();
++        if hold_take() {
++            let taken = &*addr_of!(TAKEN);
++            if let (Some(tag), true) = (take_path(folder), taken.here) {
++                follow(pack(tag));
++                let text = &mut *addr_of_mut!(TAKE_TEXT);
++                let length = kept::write_take(taken.choices.map(name_of), &taken.row, text);
++                if let Ok(mut file) = File::create(addr_of!(TAKE_PATH).cast()) {
++                    let _ = file.write_all(text.get(..length).unwrap_or(&[]));
++                    let _ = file.close();
++                }
++            }
++            TAKE.store(0, Release);
++        }
++    }
++    action
++}
++
++/// Zoom's settings of the take are in, not yet applied: ours too.
++#[function_entry_hook(project_settings_load)]
++pub unsafe fn effects_take_load(folder: *const u16) -> u32 {
++    let action = hook_continue(folder);
++    unsafe {
++        if hold_take() {
++            let taken = &mut *addr_of_mut!(TAKEN);
++            taken.here = false;
++            if let Some(tag) = take_path(folder) {
++                follow(pack(tag));
++                if let Ok(mut file) = File::open_read(addr_of!(TAKE_PATH).cast()) {
++                    let text = &mut *addr_of_mut!(TAKE_TEXT);
++                    let read = file.read(text);
++                    let _ = file.close();
++                    if let Ok(length) = read {
++                        let text = text.get(..length).unwrap_or(&[]);
++                        taken.choices = kept::choices(text).map(choice_named);
++                        kept::read(text, core::slice::from_mut(&mut taken.row));
++                        taken.here = true;
++                    }
++                }
++            }
++            TAKE.store(if taken.here { 2 } else { 0 }, Release);
++            if CARD.load(Acquire) != 0 {
++                use_take();
++            }
++        }
++    }
++    action
++}
++
++/// The take in the foreground is this one: the card's file has to know.
++fn follow(tag: u32) {
++    if TAG.swap(tag, AcqRel) != tag && LAST_TAG.load(Relaxed) != tag {
++        UNSAVED.store(1, Release);
++    }
++}
++
++/// What the take said goes in. The last one used, at power-on, has nothing to
++/// say about the values: the card's file is newer; and what Room and Spring
++/// are was chosen in the menu, unless the button goes through all.
++unsafe fn use_take() {
++    if TAKE.compare_exchange(2, 1, AcqRel, Acquire).is_err() {
++        // One without our file: things stay as they are.
++        if TAKE.load(Acquire) == 0 {
++            FRESH.store(0, Relaxed);
++        }
++        return;
++    }
++    unsafe {
++        variants::prepare_all();
++        let last = FRESH.swap(0, AcqRel) != 0 && LAST_TAG.load(Relaxed) == TAG.load(Relaxed);
++        let taken = &*addr_of!(TAKEN);
++        for (slot, choice) in (1..=2).zip(taken.choices) {
++            let Some(bank) = variants::bank(slot) else { continue };
++            if let (true, Some(id)) = (!last || bank.every(), id_of(bank, choice)) {
++                bank.current.store(id, Release);
++            }
++        }
++        if !last {
++            put_back_values(&taken.row);
++        }
++    }
++    TAKE.store(0, Release);
++    WORK.fetch_or(WORK_AGAIN, AcqRel);
++}
++
++fn choice_in(slot: u32) -> u32 {
++    slot << 8 | variants::bank(slot).map_or(0xff, |bank| bank.current())
++}
++
++/// The effect of `slot` was started, whoever's it is.
++pub fn started(slot: u32) {
++    RUNNING.store(choice_in(slot), Release);
 +}
 +
 +// ---------------------------------------------------------------- the task
@@ -960,6 +1229,10 @@ index 00000000..3cd532ad
 +    }
 +}
 +
++fn on_beat(period: u32) -> bool {
++    now().wrapping_sub(BEAT.load(Relaxed)) % period < (period / 2).min(BEAT_MS)
++}
++
 +impl Task {
 +    fn choices() -> [u32; 2] {
 +        [1, 2].map(|slot| variants::bank(slot).map_or(0, |bank| bank.current() | u32::from(bank.every()) << 8))
@@ -969,7 +1242,14 @@ index 00000000..3cd532ad
 +        let slot = unsafe { mixer_get_efx_type(0) };
 +        let ours = if replacement_for(slot).is_some() { slot } else { 0 };
 +        let (before, lit) = self.lamp;
-+        let light = now() / BLINK_MS % 2 == 0;
++        let editing = DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Acquire) != 0;
++        let time = timed(slot).map(|(effect, index)| (effect.set(index) as u32).max(40));
++        // On, with a short gap on the beat: never so often that it flickers.
++        let mut pace = time.unwrap_or(NO_TIME_MS);
++        while pace < 300 {
++            pace *= 2;
++        }
++        let light = !on_beat(pace);
 +        if before != 0 && before != slot {
 +            // Put out by the stock code, unless this task was in the middle.
 +            unsafe { l6max_effect_lamp_set(before, 0) };
@@ -986,12 +1266,7 @@ index 00000000..3cd532ad
 +            self.lamp = (0, true);
 +        }
 +
-+        let editing = DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Acquire) != 0;
-+        let time = if editing || OTHER_PAGE_OPEN.load(Acquire) != 0 { None } else { timed(slot) };
-+        let beat = time.is_some_and(|(effect, index)| {
-+            let period = (effect.set(index) as u32).max(40);
-+            now().wrapping_sub(BEAT.load(Relaxed)) % period < (period / 2).min(100)
-+        });
++        let beat = !editing && OTHER_PAGE_OPEN.load(Acquire) == 0 && time.is_some_and(on_beat);
 +        if beat != self.beat || editing && !self.editing {
 +            // The editor's own is steady: it stays on.
 +            unsafe { l6max_panel_led_value_store(TAP_LAMP, 0, if beat || editing { 0x10 } else { 0 }) };
@@ -1038,16 +1313,27 @@ index 00000000..3cd532ad
 +        let card = unsafe { fs_ready() } != 0;
 +        let still = unsafe { rec_mode.read() } == 0;
 +        if !card {
++            if self.card {
++                CARD.store(0, Release);
++                FRESH.store(1, Relaxed);
++                TAG.store(u32::MAX, Relaxed);
++            }
 +            self.card = false;
 +        } else if !self.card && still {
 +            self.card = true;
 +            // A card with values of its own keeps them, in place of ours.
 +            if unsafe { load() } {
 +                put_back_row(0);
-+                UNSAVED.store(0, Relaxed);
++                let tag = TAG.load(Relaxed);
++                UNSAVED.store(u32::from(tag != u32::MAX && tag != LAST_TAG.load(Relaxed)), Relaxed);
 +                self.moved_at = None;
 +            } else {
++                LAST_TAG.store(u32::MAX, Relaxed);
 +                keep_now(0);
++            }
++            CARD.store(1, Release);
++            if TAG.load(Relaxed) != u32::MAX {
++                unsafe { use_take() };
 +            }
 +        }
 +        if now().wrapping_sub(self.looked_at) >= 500 {
@@ -1102,7 +1388,13 @@ index 00000000..3cd532ad
 +    if let Some(ms) = taps.tap(at) {
 +        give(effect, index, kept::whole(parameter, kept::value_of(parameter, ms.min(16_000) as u16)));
 +    }
-+    effect.controls.show(index, effect.set(index));
++    // The time in ms and the beats a minute; the encoder only says ms.
++    let [title, value] = kept::tempo(kept::whole(parameter, effect.set(index)));
++    let _ = crate::knob_dialog::prepare_external_text();
++    let _ = crate::knob_dialog::show_external_text(
++        title.0.get(..title.1).unwrap_or(&[]),
++        value.0.get(..value.1).unwrap_or(&[]),
++    );
 +}
 +
 +/// The panel's own events, before the stock code: TAP let go, and ours.
@@ -1142,6 +1434,10 @@ index 00000000..3cd532ad
 +                mixer_effect_select(1, to);
 +            }
 +        }
++    }
++    let slot = unsafe { mixer_get_efx_type(0) };
++    if work & WORK_AGAIN != 0 && variants::bank(slot).is_some() && RUNNING.load(Acquire) != choice_in(slot) {
++        unsafe { variant_changed(slot) };
 +    }
 +    hook_done()
 +}
@@ -1216,14 +1512,14 @@ index 00000000..3cd532ad
 +const _: () = assert!(NAMES.len() == EFFECTS);
 diff --git a/patches/efx-loader/l6max/src/kept.rs b/patches/efx-loader/l6max/src/kept.rs
 new file mode 100644
-index 00000000..0a4a315a
+index 00000000..769190d5
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/kept.rs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,248 @@
 +//! L6max Extended 1.6: the values of our effects as whole numbers (what the
 +//! display shows: ms, %, tenths of Hz), and the file on the card that keeps
-+//! them: now and for each scene. Nothing of the firmware is here: the host
-+//! tests use it as it is.
++//! them: now and for each scene; a take's own file (1.35). Nothing of the
++//! firmware is here: the host tests use it as it is.
 +use super::controls::{Kind, Parameter};
 +
 +/// The first row is now, then scenes A-D.
@@ -1241,7 +1537,18 @@ index 00000000..0a4a315a
 +const LONGEST_NAME: usize = 10;
 +/// "A CORO DELAY=" + eight numbers of five digits with a space + CR LF.
 +const LINE: usize = 2 + LONGEST_NAME + 1 + VALUES * 6 + 2;
-+pub const FILE: usize = HEADER.len() + ROWS * EFFECTS * LINE;
++pub const FILE: usize = HEADER.len() + ROWS * EFFECTS * LINE + TAG_LINE;
++/// "T 15999 15999" + CR LF: the take the first row belongs to.
++const TAG_LINE: usize = 2 + 2 * 6 + 2;
++/// Halves that name a take: a fingerprint of its folder.
++pub type Tag = [u16; 2];
++
++const TAKE_HEADER: &[u8] = b"# L6max Extended - effetti di questa registrazione. ZOOM = quello originale; valori come in A:\\EFFETTI.TXT\r\n";
++/// What Room and Spring are, in a take's file.
++const CHOICES: [&[u8]; 2] = [b"ROOM=", b"SPRING="];
++/// The slot's own effect there.
++pub const STOCK: &[u8] = b"ZOOM";
++pub const TAKE: usize = TAKE_HEADER.len() + 2 * (7 + LONGEST_NAME + 2) + EFFECTS * LINE;
 +
 +/// How many of ours make one of the parameter's.
 +fn grain(kind: &Kind) -> f32 {
@@ -1297,32 +1604,105 @@ index 00000000..0a4a315a
 +    }
 +}
 +
-+/// The file's text into `to`; its length.
-+pub fn write(rows: &[Row; ROWS], to: &mut [u8; FILE]) -> usize {
-+    let mut out = Writer { to: to.iter_mut(), len: 0 };
-+    out.put(HEADER);
-+    for (letter, row) in b"NABCD".iter().zip(rows) {
++impl Writer<'_> {
++    fn row(&mut self, letter: u8, row: &Row) {
 +        for (name, values) in NAMES.iter().zip(row) {
 +            if values.iter().all(|v| *v == NONE) {
 +                continue;
 +            }
-+            out.put(&[*letter, b' ']);
-+            out.put(name);
-+            out.put(b"=");
++            self.put(&[letter, b' ']);
++            self.put(name);
++            self.put(b"=");
 +            for (n, value) in values.iter().enumerate() {
 +                if n != 0 {
-+                    out.put(b" ");
++                    self.put(b" ");
 +                }
-+                if *value == NONE { out.put(b"-") } else { out.number(*value) }
++                if *value == NONE { self.put(b"-") } else { self.number(*value) }
 +            }
-+            out.put(b"\r\n");
++            self.put(b"\r\n");
 +        }
++    }
++}
++
++/// The file's text into `to`; its length.
++pub fn write(rows: &[Row; ROWS], tag: Tag, to: &mut [u8; FILE]) -> usize {
++    let mut out = Writer { to: to.iter_mut(), len: 0 };
++    out.put(HEADER);
++    if tag != [NONE; 2] {
++        out.put(b"T ");
++        out.number(tag[0]);
++        out.put(b" ");
++        out.number(tag[1]);
++        out.put(b"\r\n");
++    }
++    for (letter, row) in b"NABCD".iter().zip(rows) {
++        out.row(*letter, row);
 +    }
 +    out.len
 +}
 +
++/// A take's file: what Room and Spring are, and the values.
++pub fn write_take(choices: [&[u8]; 2], row: &Row, to: &mut [u8; TAKE]) -> usize {
++    let mut out = Writer { to: to.iter_mut(), len: 0 };
++    out.put(TAKE_HEADER);
++    for (key, name) in CHOICES.iter().zip(choices) {
++        out.put(key);
++        out.put(name);
++        out.put(b"\r\n");
++    }
++    out.row(b'N', row);
++    out.len
++}
++
++/// What a take's file says Room and Spring are.
++pub fn choices(text: &[u8]) -> [Option<&[u8]>; 2] {
++    CHOICES.map(|key| {
++        let line = text.split(|b| *b == b'\n').find_map(|line| line.strip_prefix(key))?;
++        Some(line.strip_suffix(b"\r").unwrap_or(line))
++    })
++}
++
++/// The take the file's first row belongs to.
++pub fn tag(text: &[u8]) -> Tag {
++    let line = text.split(|b| *b == b'\n').find_map(|line| line.strip_prefix(b"T ")).unwrap_or(&[]);
++    let mut words = line.split(|b| matches!(*b, b' ' | b'\r')).map(number);
++    [words.next().unwrap_or(NONE), words.next().unwrap_or(NONE)]
++}
++
++/// The fingerprint of a take's folder.
++pub fn tag_of(folder: &[u16]) -> Tag {
++    let mut sum = 0x811c_9dc5u32;
++    for unit in folder {
++        sum = (sum ^ u32::from(*unit)).wrapping_mul(0x0100_0193);
++    }
++    [(sum % 16_000) as u16, (sum / 16_000 % 16_000) as u16]
++}
++
++/// The display after a tap: "TEMPO 500 MS" and "120 BPM", with one decimal
++/// when it is not whole. Each text and its length.
++pub fn tempo(ms: u16) -> [([u8; 16], usize); 2] {
++    let mut texts = [([0; 16], 0); 2];
++    let [title, value] = &mut texts;
++    let mut out = Writer { to: title.0.iter_mut(), len: 0 };
++    out.put(b"TEMPO ");
++    out.number(ms);
++    out.put(b" MS");
++    title.1 = out.len;
++    let ms = u32::from(ms.max(1));
++    let tenths = ((600_000 + ms / 2) / ms).min(0xffff) as u16;
++    let mut out = Writer { to: value.0.iter_mut(), len: 0 };
++    out.number(tenths / 10);
++    if tenths % 10 != 0 {
++        out.put(b".");
++        out.number(tenths % 10);
++    }
++    out.put(b" BPM");
++    value.1 = out.len;
++    texts
++}
++
 +/// What a file says; lines it does not know are left out.
-+pub fn read(text: &[u8], rows: &mut [Row; ROWS]) {
++pub fn read(text: &[u8], rows: &mut [Row]) {
 +    for row in rows.iter_mut() {
 +        *row = EMPTY;
 +    }
@@ -1340,6 +1720,9 @@ index 00000000..0a4a315a
 +}
 +
 +fn number(word: &[u8]) -> u16 {
++    if word.is_empty() {
++        return NONE;
++    }
 +    let mut value = 0u32;
 +    for b in word {
 +        if !b.is_ascii_digit() {
@@ -1430,7 +1813,7 @@ index c87bf0ff..cd95194f 100644
  #[inline(always)]
  pub fn clamp(val: f32, min: f32, max: f32) -> f32 {
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..e2e5f89d 100644
+index fd9cf285..28e56887 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,12 @@ use crate::effect_replacement_config;
@@ -1796,7 +2179,15 @@ index fd9cf285..e2e5f89d 100644
      if initialize_effect(slot) {
          let id = replacement_for(slot).unwrap_or("");
          DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
-@@ -288,7 +575,14 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+@@ -241,6 +528,7 @@ fn finish_effect_selection(slot: u32) {
+         DUAL_EFFECT_SELECTION_PENDING.store(0, Ordering::Release);
+         DUAL_EFFECT_CALLBACK_GATE.store(CALLBACK_CLOSED, Ordering::Release);
+     }
++    keeper::started(slot);
+ }
+ 
+ fn callback_enter() -> bool {
+@@ -288,7 +576,14 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
  
  #[function_entry_hook(dsp_effect_workspace_clear)]
  pub unsafe fn effect_replacements_workspace_clear() {
@@ -1811,7 +2202,7 @@ index fd9cf285..e2e5f89d 100644
      close_and_drain();
      unsafe { deactivate_editor_for_effect_change() };
      DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
-@@ -309,7 +603,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -309,7 +604,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
      if bus != 0 {
          return hook_continue(bus, effect_type);
      }
@@ -1821,7 +2212,7 @@ index fd9cf285..e2e5f89d 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -320,6 +616,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -320,6 +617,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
  
  #[function_entry_hook(mixer_apply_effect_type)]
  pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
@@ -1830,7 +2221,7 @@ index fd9cf285..e2e5f89d 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +626,126 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +627,126 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -1957,7 +2348,7 @@ index fd9cf285..e2e5f89d 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +754,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +755,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -1976,7 +2367,7 @@ index fd9cf285..e2e5f89d 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +794,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +795,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -1987,7 +2378,7 @@ index fd9cf285..e2e5f89d 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -377,9 +809,34 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -377,9 +810,34 @@ pub unsafe fn effect_replacements_encoder_event(
      hook_done()
  }
  
@@ -2023,7 +2414,7 @@ index fd9cf285..e2e5f89d 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -387,22 +844,8 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -387,22 +845,8 @@ pub unsafe fn effect_replacements_tap_event() {
          1 if replacement_for(slot).is_some()
              && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot =>
          {
@@ -2048,7 +2439,7 @@ index fd9cf285..e2e5f89d 100644
              }
              hook_done()
          }
-@@ -428,6 +871,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +872,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -2059,7 +2450,7 @@ index fd9cf285..e2e5f89d 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -437,6 +884,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -437,6 +885,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
  
  #[function_entry_hook(l6max_encoder_ring_pattern_apply)]
  pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u32) {
@@ -2067,7 +2458,7 @@ index fd9cf285..e2e5f89d 100644
      if ring < 8 && DRAWING_PARAMETER_RINGS.load(Ordering::Acquire) == 0 {
          STOCK_RING_PATTERNS[ring as usize].store(pattern, Ordering::Relaxed);
          STOCK_RING_VALUES[ring as usize].store(value, Ordering::Relaxed);
-@@ -444,6 +892,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +893,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -2075,7 +2466,7 @@ index fd9cf285..e2e5f89d 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +907,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +908,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -2108,7 +2499,7 @@ index fd9cf285..e2e5f89d 100644
      }
      continuation
  }
-@@ -487,8 +942,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +943,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -2134,7 +2525,7 @@ index fd9cf285..e2e5f89d 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +987,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +988,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -2186,7 +2577,7 @@ index fd9cf285..e2e5f89d 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +1099,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1100,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;

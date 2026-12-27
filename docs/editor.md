@@ -3,7 +3,7 @@
 **Italiano** · [English](en/editor.md)
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per la 1.6 (il mixer mostra 1.34) e va anche con le precedenti; con la 1.3 le
+permesso SysEx), anche su Android. È fatto per la 1.6 (il mixer mostra 1.35) e va anche con le precedenti; con la 1.3 le
 pagine OCTO e GRANA restano spente.
 
 La versione inglese, `editor/l6max-editor-en.html`, si genera da quella italiana con `python3 scripts/editor-inglese.py`.

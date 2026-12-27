@@ -22,7 +22,7 @@ in brackets. The most common ones are in the [glossary](#glossary) at the end.
 3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
    `SOUND_PAD/COMUNE`.
 4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
-   a minute. When it is done the mixer shows **1.34**.
+   a minute. When it is done the mixer shows **1.35**.
 
 To go back, do the same with Zoom's own 1.10 `L6max.bin`.
 
@@ -59,7 +59,8 @@ One effect runs at a time. Hall, Delay, Echo and AI NR are the stock ones. You c
 - **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY, Spring originale (the stock Spring) or **Tutti** (all).
 
 With **Tutti** the effect button goes through each of them, the stock one included, with the name on the display. The lamp of Room
-or Spring **blinks** when one of ours is playing and is steady with Zoom's.
+or Spring is steady with Zoom's effect; with one of ours it **goes out for a moment on every beat**, together with TAP's flash (every
+two seconds with CORALE and ORBITAL, which have no time).
 
 | Effect | What it is |
 | --- | --- |
@@ -71,7 +72,8 @@ or Spring **blinks** when one of ours is playing and is steady with Zoom's.
 
 **TAP** with TIMELAG, SCIA and CORO DELAY:
 
-- **short taps** set the time, as with Zoom's Delay and Echo; the button blinks at that time;
+- **short taps** set the time, as with Zoom's Delay and Echo; the button blinks at that time and the display shows ms and
+  **BPM**. Turning the encoder shows ms only;
 - **held for half a second**, it gives the encoders to the effect; again, and they go back to the mixer.
 
 The controls:
@@ -102,6 +104,11 @@ ORBITAL: MIX is fixed at 100% (the dry sound stays on the channel), Q at 650.
 
 The values stay after power-off, and every scene keeps its own (HOLD excluded). They are in `EFFETTI.TXT`, in the root of the
 microSD card: without a card they last while the mixer is on. The [editor](editor.md) sets them too.
+
+**Every recording remembers its effect.** Zoom saves the mixer in the recording's folder and puts it back when you select it, or at
+power-on if it is the one in the foreground; but for Room and Spring it only writes the place. Beside its file there is now our own
+`EFFETTI.TXT`, with the effect and its values: a recording made with SCIA comes back with SCIA. Old ones get it the first time you
+leave them for another; until then they open Room or Spring with whatever effect is there at that moment.
 
 **If the processor cannot run** the effect and a synth together, the effect stops (IN PAUSA, paused) and comes back by itself a
 couple of seconds after there is room again (RIPARTE, starting again). **Menu → GRANA (or OCTO) → Processore** shows the load.

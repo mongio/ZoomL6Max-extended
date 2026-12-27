@@ -10,7 +10,7 @@ firmware is not in this repository: you build yours from your own `L6max.bin` 1.
 
 The mixer's display and menus are in Italian; the guide gives the meaning of every name.
 
-## What it adds (version 1.6, the mixer shows 1.34)
+## What it adds (version 1.6, the mixer shows 1.35)
 
 | Part | What it does |
 | --- | --- |
@@ -30,12 +30,13 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 ### New in 1.6
 
 - The effect button can go through all the effects of Room and Spring, the stock ones included (*Tutti* in the menu).
-- The lamp of Room or Spring blinks when one of our effects is playing.
-- TAP sets the time of TIMELAG, SCIA and CORO DELAY; held for half a second, it gives the encoders to the effect.
+- With one of our effects the lamp of Room or Spring goes out for a moment on every beat.
+- Every recording remembers which of our effects it had, with its values.
+- TAP sets the time of TIMELAG, SCIA and CORO DELAY and shows the BPM; held for half a second, it gives the encoders to the effect.
 - The values of our effects stay after power-off and are saved with the scenes.
 - The editor sets our effects and converts MP3, M4A, FLAC and OGG into WAV.
 - Fixed: TIMELAG stayed silent when you came back to it with HOLD on.
-- Not tried on the real mixer yet.
+- Tried on the real mixer: TAP, *Tutti*, values after power-off. The rest in the emulator only.
 
 ### New in 1.5
 
