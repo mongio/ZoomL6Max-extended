@@ -73,6 +73,9 @@ Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dop
 ## Effetti
 - **Voce "Tutti" in Effetto Room e in Effetto Spring** (approvata da Mario, 27/12, non ora): il pulsante passa per ogni effetto di quel
   posto, originale compreso, con il nome sul display. Scegliendone uno resta com'è oggi. Le scene richiamano l'effetto preciso.
+- **Spia che lampeggia con un effetto non Zoom** (Mario, 27/12): la spia del posto (Room o Spring) lampeggia piano quando suona uno dei
+  nostri e resta fissa con l'originale, come sulla L6. Serve perché il display mostra il nome solo per un attimo. Le sei spie si
+  comandano una per una (0x8000c4b0).
 - **HOLD di TIMELAG** (difetto, fino alla 1.5): cambiando effetto con HOLD bloccato e tornando, il nastro è vuoto e TIMELAG resta
   muto. Da correggere: HOLD riparte sempre spento, come nella [L6 Extended](https://github.com/mongio/Zoom-L6-Hydra) 0.3.
 - Dalla L6 Extended (approvati da Mario, 27/12): parametri degli effetti nelle scene; scelta e parametri degli effetti dall'editor; conversione
