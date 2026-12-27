@@ -71,6 +71,12 @@ Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dop
 - Revisione dei modi dei pad: chiusa (22/12), con Pausa bastano.
 
 ## Effetti
+- **Voce "Tutti" in Effetto Room e in Effetto Spring** (approvata da Mario, 27/12, non ora): il pulsante passa per ogni effetto di quel
+  posto, originale compreso, con il nome sul display. Scegliendone uno resta com'è oggi. Le scene richiamano l'effetto preciso.
+- **HOLD di TIMELAG** (difetto, fino alla 1.5): cambiando effetto con HOLD bloccato e tornando, il nastro è vuoto e TIMELAG resta
+  muto. Da correggere: HOLD riparte sempre spento, come nella [L6 Extended](https://github.com/mongio/Zoom-L6-Hydra) 0.3.
+- Dalla L6 Extended, da decidere: parametri degli effetti nelle scene; scelta e parametri degli effetti dall'editor; conversione
+  di MP3, M4A, FLAC e OGG in WAV nell'editor; prima scena tenuta premuta dopo l'accensione che conserva i pad che ha già.
 - SCIA (da sola): l'encoder 6 resta DIMENSIONE (deciso il 22/12).
 - ORBITAL: Q resta fisso a 650 (deciso il 22/12).
 - Banco Spring: fatto nella 0.5 (SCIA / ORBITAL / Spring originale, per scena); ORBITAL + SCIA (0.6-0.8) tolto nella 0.9: bloccava il mixer.
