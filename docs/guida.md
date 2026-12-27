@@ -2,7 +2,7 @@
 
 **Italiano** · [English](en/guide.md)
 
-Tutto quello che L6max Extended 1.5 aggiunge al mixer, in ordine d'uso. Per i dettagli ci sono le guide di
+Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i dettagli ci sono le guide di
 [OCTO](octo.md), [GRANA](grana.md) e dell'[editor](editor.md).
 
 1. [Installare](#installare) · 2. [Primi cinque minuti](#primi-cinque-minuti) · 3. [Di chi sono gli encoder](#di-chi-sono-gli-encoder)
@@ -19,14 +19,14 @@ Tutto quello che L6max Extended 1.5 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.33**.
+   un minuto. Alla fine il mixer mostra **1.34**.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
 ## Primi cinque minuti
 
-1. **Un effetto.** Premi EFX, scegli Spring: il display scrive SCIA. Alza la mandata EFX di un canale. Premi **TAP** e gira
-   l'encoder 8 (ECO > RIV): da solo delay a solo riverbero.
+1. **Un effetto.** Premi EFX, scegli Spring: il display scrive SCIA. Alza la mandata EFX di un canale. Batti il tempo su **TAP**,
+   poi tienilo premuto mezzo secondo e gira l'encoder 8 (ECO > RIV): da solo delay a solo riverbero.
 2. **Un synth.** Abbassa il livello del canale 8. **Menu → GRANA → Acceso** (o OCTO), poi alza piano. Premi AUX 1, scegli un
    preset con l'encoder 1 e caricalo girando il 2 a destra.
 3. **I pad.** Copia i tuoi WAV in `SOUND_PAD/COMUNE`, assegnali da **Menu → Sound Pad → Sound Assign**, poi tieni premuto
@@ -39,20 +39,24 @@ Gli otto encoder servono il mixer, l'effetto o il synth. Il display lo scrive qu
 | Vuoi regolare | Fai così | Il display scrive |
 | --- | --- | --- |
 | il mixer | premi LEVEL, PAN o un pulsante dell'EQ | |
-| l'effetto | da una di quelle pagine premi **TAP** | EDIT / SCIA |
+| l'effetto | da una di quelle pagine tieni premuto **TAP** mezzo secondo | EDIT / SCIA |
 | OCTO o GRANA accesi | premi SUB MIX, EFX, AUX 2 o AUX 1 | EDIT GRANA |
 | le mandate SUB MIX, EFX e AUX con un synth acceso | su quella pagina premi **TAP** | ENCODER / MIXER |
 
 - Dall'effetto al synth basta premere uno dei suoi quattro pulsanti.
 - Con GRANA, premendo di nuovo lo stesso pulsante si passa alla sua pagina successiva.
-- Per uscire dall'effetto premi di nuovo TAP. L'effetto continua a suonare.
+- Per uscire dall'effetto si fa lo stesso gesto. L'effetto continua a suonare.
+- Con CORALE e ORBITAL, che non hanno un tempo da battere, basta un tocco di TAP.
 
 ## Effetti
 
 Gira un effetto alla volta. Hall, Delay, Echo e AI NR sono quelli di serie. Negli altri due posti scegli tu:
 
-- **Menu → Mixer → Effetto Room**: TIMELAG, CORALE o Room originale;
-- **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY o Spring originale.
+- **Menu → Mixer → Effetto Room**: TIMELAG, CORALE, Room originale o **Tutti**;
+- **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY, Spring originale o **Tutti**.
+
+Con **Tutti** il pulsante dell'effetto passa per ognuno, originale compreso, con il nome sul display. La spia di Room o di Spring
+**lampeggia** quando suona uno dei nostri ed è fissa con quello di Zoom.
 
 | Effetto | Cos'è |
 | --- | --- |
@@ -62,7 +66,12 @@ Gira un effetto alla volta. Hall, Delay, Echo e AI NR sono quelli di serie. Negl
 | **ORBITAL** | bande che girano nello stereo, Doppler, rotary, phaser e flanger |
 | **CORO DELAY** | chorus davanti a un delay digitale |
 
-I comandi, dopo TAP:
+**TAP** con TIMELAG, SCIA e CORO DELAY:
+
+- **tocchi brevi**: battono il tempo, come con Delay ed Echo di Zoom; il tasto lampeggia a quel tempo;
+- **tenuto mezzo secondo**: gli encoder diventano quelli dell'effetto; di nuovo, e tornano al mixer.
+
+I comandi:
 
 | Encoder | TIMELAG | SCIA | ORBITAL |
 | --- | --- | --- | --- |
@@ -73,7 +82,7 @@ I comandi, dopo TAP:
 | 5 | SATURAZIONE | SMORZAMENTO | MOTION |
 | 6 | STEREO: DRITTO / PING-PONG | DIMENSIONE 50–150 % | DEPTH |
 | 7 | LARGHEZZA 0–50 % | MODULAZIONE | SWEEP |
-| 8 | HOLD | ECO > RIV (0 = solo delay, 100 = solo riverbero) | PEAK EQ |
+| 8 | HOLD (si spegne cambiando effetto) | ECO > RIV (0 = solo delay, 100 = solo riverbero) | PEAK EQ |
 
 ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
 
@@ -88,7 +97,8 @@ ORBITAL: MIX fisso al 100% (il diretto resta sul canale), Q fisso a 650.
 | 7 | TAGLIO BASSI | STEREO: DRITTO / PING-PONG |
 | 8 | MODULAZIONE del riverbero | CORO DIRETTO: il coro anche fuori dagli echi |
 
-I valori restano finché il mixer è acceso; alla riaccensione si riparte da quelli iniziali.
+I valori restano anche spegnendo il mixer, e ogni scena tiene i suoi (HOLD escluso). Stanno in `EFFETTI.TXT`, nella radice della
+microSD: senza scheda durano finché il mixer è acceso. Si regolano anche dall'[editor](editor.md).
 
 **Se il processore non basta** per l'effetto e un synth insieme, l'effetto si ferma (IN PAUSA) e torna da solo dopo un paio di
 secondi quando c'è posto (RIPARTE). Il carico si legge in **Menu → GRANA (o OCTO) → Processore**.
@@ -100,7 +110,8 @@ nuovi, e `PAD1`–`PAD4`, quelle di serie. Il mixer ne fa un elenco solo, in ord
 
 - Le altre cartelle e le sottocartelle non si vedono: per raggruppare usa l'inizio del nome (`DRONE 01`, `VOCE 01`).
 - Dai a ogni file un nome diverso. Spostarlo da una cartella all'altra va bene, rinominarlo no: scene e preset lo perdono.
-- I pad vogliono WAV alla frequenza del mixer; GRANA li legge a qualsiasi frequenza.
+- I pad vogliono WAV alla frequenza del mixer; GRANA li legge a qualsiasi frequenza. L'[editor](editor.md) converte MP3, M4A,
+  FLAC, OGG e WAV.
 
 In **Menu → Sound Pad**:
 
@@ -119,11 +130,11 @@ riavvolge.
 ## Scene
 
 - **Tieni premuto SCENE A–D** per salvare, **premi** per richiamare.
-- Con la scena si salvano il mixer, l'effetto scelto per Room e Spring, i due LFO e i quattro pad (campione, volume, modo, fade,
+- Con la scena si salvano il mixer, l'effetto scelto per Room e Spring, i valori dei nostri effetti, i due LFO e i quattro pad (campione, volume, modo, fade,
   mandata EFX, uno alla volta).
 - I pad si salvano solo tenendo premuta **la scena in cui sei**. Se da A tieni premuto B, B riceve mixer, effetto e LFO ma
-  tiene i suoi pad.
-- I parametri degli effetti e i preset di OCTO e GRANA non fanno parte della scena.
+  tiene i suoi pad. Vale anche per la prima scena dopo l'accensione, se ha già dei pad suoi.
+- I preset di OCTO e GRANA non fanno parte della scena.
 - La tabella dei pad è in `SOUND_PAD/SCENEPAD.TXT` e si può [modificare dal computer](../patches/pad-per-scena/README.md#la-tabella-sulla-scheda).
 
 ## OCTO e GRANA

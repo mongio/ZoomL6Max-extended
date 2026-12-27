@@ -30,6 +30,7 @@ pub static VARIANTS: Variants = Variants {
     controls: || Some(&CONTROLS),
     name: || b"TIMELAG",
     block: || Some(blocks!(timelag::TimeLag)),
+    bank: None,
 };
 
 unsafe fn nothing() {}

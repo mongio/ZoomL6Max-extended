@@ -33,7 +33,8 @@ Un pad a cui la scena non cambia né campione né modo continua a suonare (il vo
 sei in A e tieni premuto B, B riceve mixer, effetto e LFO di A, ma i suoi pad (file, volume, modo,
 fade, mandata, uno alla volta) restano com'erano e il mixer li carica subito, perché da lì sei in B.
 Se B non aveva pad salvati, restano quelli che hai: assegna i suoi e tieni premuto B di nuovo.
-Subito dopo l'accensione nessuna scena è attiva: la prima che tieni premuta prende i pad del momento.
+Subito dopo l'accensione nessuna scena è attiva: la prima che tieni premuta conserva i pad che ha già (1.6); se non ne ha, prende
+quelli del momento.
 
 ## Un solo elenco di campioni (0.9)
 

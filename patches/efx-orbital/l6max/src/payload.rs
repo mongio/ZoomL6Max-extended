@@ -27,6 +27,7 @@ pub static VARIANTS: Variants = Variants {
     controls: || Some(&CONTROLS),
     name: || b"ORBITAL",
     block: || Some(blocks!(orbital::Orbital)),
+    bank: None,
 };
 
 unsafe fn nothing() {}

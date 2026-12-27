@@ -604,6 +604,16 @@ pub(crate) unsafe fn switch(scene: usize, change: u32) {
     }
 }
 
+/// Has the scene pads of its own?
+pub(crate) unsafe fn has_pads(scene: usize) -> bool {
+    let table = table();
+    unsafe { load(table) };
+    table
+        .slots
+        .get(scene)
+        .is_some_and(|pads| pads.iter().any(|slot| slot.name[0] != UNTOUCHED || slot.level != KEEP))
+}
+
 /// After a scene save: remember the pads of that scene and write the file.
 pub(crate) unsafe fn remember(scene: usize) {
     let table = table();

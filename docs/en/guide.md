@@ -2,7 +2,7 @@
 
 [Italiano](../guida.md) · **English**
 
-Everything L6max Extended 1.5 adds to the mixer, in the order you will need it. The guides to [OCTO](octo.md),
+Everything L6max Extended 1.6 adds to the mixer, in the order you will need it. The guides to [OCTO](octo.md),
 [GRANA](grana.md) and the [editor](editor.md) have the details.
 
 **The mixer's display and menus are in Italian.** This guide gives the names exactly as you read them there, with the meaning
@@ -22,14 +22,14 @@ in brackets. The most common ones are in the [glossary](#glossary) at the end.
 3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
    `SOUND_PAD/COMUNE`.
 4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
-   a minute. When it is done the mixer shows **1.33**.
+   a minute. When it is done the mixer shows **1.34**.
 
 To go back, do the same with Zoom's own 1.10 `L6max.bin`.
 
 ## The first five minutes
 
-1. **An effect.** Press EFX and choose Spring: the display shows SCIA. Raise the EFX send of a channel. Press **TAP** and turn
-   encoder 8 (ECO > RIV, echo to reverb): it goes from delay only to reverb only.
+1. **An effect.** Press EFX and choose Spring: the display shows SCIA. Raise the EFX send of a channel. Tap the time on **TAP**,
+   then hold it for half a second and turn encoder 8 (ECO > RIV, echo to reverb): it goes from delay only to reverb only.
 2. **A synth.** Turn channel 8 down. **Menu → GRANA → Acceso** (on), or OCTO, then turn it up slowly. Press AUX 1, choose a
    preset with encoder 1 and load it by turning encoder 2 to the right.
 3. **The pads.** Copy your WAV files into `SOUND_PAD/COMUNE`, assign them in **Menu → Sound Pad → Sound Assign**, then hold
@@ -42,20 +42,24 @@ The eight encoders serve the mixer, the effect or the synth. The display tells y
 | To adjust | Do this | The display shows |
 | --- | --- | --- |
 | the mixer | press LEVEL, PAN or an EQ button | |
-| the effect | from one of those pages press **TAP** | EDIT / SCIA |
+| the effect | from one of those pages hold **TAP** for half a second | EDIT / SCIA |
 | OCTO or GRANA, when on | press SUB MIX, EFX, AUX 2 or AUX 1 | EDIT GRANA |
 | the SUB MIX, EFX and AUX sends while a synth is on | press **TAP** on that page | ENCODER / MIXER |
 
 - From the effect to the synth, just press one of the synth's four buttons.
 - With GRANA, pressing the same button again moves to its next page.
-- Press TAP again to leave the effect. It keeps sounding.
+- The same gesture leaves the effect. It keeps sounding.
+- CORALE and ORBITAL have no time to tap: there a short press of TAP is enough.
 
 ## Effects
 
 One effect runs at a time. Hall, Delay, Echo and AI NR are the stock ones. You choose what goes in the other two places:
 
-- **Menu → Mixer → Effetto Room**: TIMELAG, CORALE or Room originale (the stock Room);
-- **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY or Spring originale (the stock Spring).
+- **Menu → Mixer → Effetto Room**: TIMELAG, CORALE, Room originale (the stock Room) or **Tutti** (all);
+- **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY, Spring originale (the stock Spring) or **Tutti** (all).
+
+With **Tutti** the effect button goes through each of them, the stock one included, with the name on the display. The lamp of Room
+or Spring **blinks** when one of ours is playing and is steady with Zoom's.
 
 | Effect | What it is |
 | --- | --- |
@@ -65,7 +69,12 @@ One effect runs at a time. Hall, Delay, Echo and AI NR are the stock ones. You c
 | **ORBITAL** | bands moving around the stereo field, Doppler, rotary, phaser and flanger |
 | **CORO DELAY** | chorus in front of a digital delay |
 
-The controls, after TAP:
+**TAP** with TIMELAG, SCIA and CORO DELAY:
+
+- **short taps** set the time, as with Zoom's Delay and Echo; the button blinks at that time;
+- **held for half a second**, it gives the encoders to the effect; again, and they go back to the mixer.
+
+The controls:
 
 | Encoder | TIMELAG | SCIA | ORBITAL |
 | --- | --- | --- | --- |
@@ -76,7 +85,7 @@ The controls, after TAP:
 | 5 | SATURAZIONE (saturation) | SMORZAMENTO (damping) | MOTION |
 | 6 | STEREO: DRITTO (straight) / PING-PONG | DIMENSIONE (size) 50–150 % | DEPTH |
 | 7 | LARGHEZZA (width) 0–50 % | MODULAZIONE (modulation) | SWEEP |
-| 8 | HOLD | ECO > RIV (0 = delay only, 100 = reverb only) | PEAK EQ |
+| 8 | HOLD (goes off when you change effect) | ECO > RIV (0 = delay only, 100 = reverb only) | PEAK EQ |
 
 ORBITAL: MIX is fixed at 100% (the dry sound stays on the channel), Q at 650.
 
@@ -91,7 +100,8 @@ ORBITAL: MIX is fixed at 100% (the dry sound stays on the channel), Q at 650.
 | 7 | TAGLIO BASSI (low cut) | STEREO: DRITTO (straight) / PING-PONG |
 | 8 | MODULAZIONE (reverb modulation) | CORO DIRETTO (chorus outside the echoes too) |
 
-The values stay while the mixer is on; after a restart they go back to the initial ones.
+The values stay after power-off, and every scene keeps its own (HOLD excluded). They are in `EFFETTI.TXT`, in the root of the
+microSD card: without a card they last while the mixer is on. The [editor](editor.md) sets them too.
 
 **If the processor cannot run** the effect and a synth together, the effect stops (IN PAUSA, paused) and comes back by itself a
 couple of seconds after there is room again (RIPARTE, starting again). **Menu → GRANA (or OCTO) → Processore** shows the load.
@@ -103,7 +113,8 @@ for new samples, and the stock `PAD1`–`PAD4`. The mixer makes one alphabetical
 
 - Other folders and subfolders are not seen: to group sounds use the start of the name (`DRONE 01`, `VOICE 01`).
 - Give every file a different name. Moving one between those folders is fine, renaming it is not: scenes and presets lose it.
-- The pads need WAV files at the mixer's sample rate; GRANA reads any rate.
+- The pads need WAV files at the mixer's sample rate; GRANA reads any rate. The [editor](editor.md) converts MP3, M4A, FLAC, OGG and
+  WAV.
 
 In **Menu → Sound Pad**:
 
@@ -122,11 +133,11 @@ rewind.
 ## Scenes
 
 - **Hold SCENE A–D** to save, **press** to recall.
-- A scene keeps the mixer, the effects chosen for Room and Spring, both LFOs and the four pads (sample, volume, mode, fades, EFX
+- A scene keeps the mixer, the effects chosen for Room and Spring, the values of our effects, both LFOs and the four pads (sample, volume, mode, fades, EFX
   send, one at a time).
 - The pads are only saved when you hold **the scene you are in**. If you are in A and hold B, B gets the mixer, effect and LFOs
-  but keeps its own pads.
-- Effect parameters and OCTO or GRANA presets are not part of a scene.
+  but keeps its own pads. The same goes for the first scene after power-on, if it already has pads of its own.
+- OCTO and GRANA presets are not part of a scene.
 - The pad table is `SOUND_PAD/SCENEPAD.TXT` on the card, and can be edited on a computer: `A1=COMUNE/RAIN.WAV` is scene A, pad 1.
 
 ## OCTO and GRANA

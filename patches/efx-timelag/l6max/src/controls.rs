@@ -1,6 +1,6 @@
 //! TIMELAG's knob parameters, edited through efx-loader's shared controls.
 //! Encoders 1-8 of the mixer, from left to right.
-use core::sync::atomic::AtomicU32;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::timelag::{MAX_TIME_MS, MIN_TIME_MS, Parameters, TimeLag};
 use crate::efx_loader::controls::{Effect, Kind, Parameter, none, scaled};
@@ -29,6 +29,8 @@ const PARAMETERS: [Parameter; 8] = [
     number(b"TL LARGHEZZA", 0.01, 0.0, 0.5, 100.0, b" %"),
     Parameter { title: b"TL HOLD", kind: Kind::Toggle { on: b"BLOCCATO", off: b"LIBERO" } },
 ];
+/// HOLD, which is never kept.
+pub const HOLD: usize = 7;
 const PARAMETER_COUNT: usize = PARAMETERS.len();
 static SAVED: [AtomicU32; PARAMETER_COUNT] = [const { AtomicU32::new(u32::MAX) }; PARAMETER_COUNT];
 
@@ -64,8 +66,7 @@ fn assign(p: &mut Parameters, index: usize, v: f32) {
     }
 }
 
-unsafe fn value(state: *mut u8, index: usize) -> f32 {
-    let p = unsafe { processor(state) }.current;
+fn read(p: &Parameters, index: usize) -> f32 {
     match index {
         0 => p.time_ms,
         1 => p.feedback,
@@ -79,6 +80,15 @@ unsafe fn value(state: *mut u8, index: usize) -> f32 {
     }
 }
 
+unsafe fn value(state: *mut u8, index: usize) -> f32 {
+    read(unsafe { &processor(state).current }, index)
+}
+
+/// What a parameter is until it is turned.
+pub fn initial(index: usize) -> f32 {
+    read(&Parameters::default(), index)
+}
+
 unsafe fn apply(state: *mut u8, index: usize, v: f32) {
     let processor = unsafe { processor(state) };
     let mut p = processor.current;
@@ -88,6 +98,8 @@ unsafe fn apply(state: *mut u8, index: usize, v: f32) {
 
 pub unsafe fn initialize(state: *mut u8) {
     let mut p = Parameters::default();
+    // The tape starts empty: held, it would be silence for ever.
+    SAVED[HOLD].store(u32::MAX, Ordering::Release);
     for index in 0..PARAMETER_COUNT {
         if let Some(v) = CONTROLS.saved(index) {
             assign(&mut p, index, v);

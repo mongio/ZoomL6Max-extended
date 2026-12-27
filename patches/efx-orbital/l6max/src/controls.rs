@@ -62,6 +62,12 @@ unsafe fn value(state: *mut u8, index: usize) -> f32 {
     }
 }
 
+/// What a parameter is until it is turned, as `Orbital::init` sets it.
+pub fn initial(index: usize) -> f32 {
+    const VALUES: [f32; PARAMETER_COUNT] = [1.0, 0.4, 0.9, 0.85, 0.7, 0.45, 0.8, 0.85];
+    VALUES.get(index).copied().unwrap_or(0.0)
+}
+
 fn assign(o: &mut Orbital, index: usize, v: f32) {
     match index {
         0 => o.set_mode(if v > 0.0 { (v + 0.5) as u32 } else { 0 }),

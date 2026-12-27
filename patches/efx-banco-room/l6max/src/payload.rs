@@ -2,6 +2,7 @@
 //!
 //! - TIMELAG (Time Lag Accumulator), CORALE (coro leggero → riverbero) e la
 //!   Room originale Zoom, scelti da Menu → Mixer → "Effetto Room".
+//! - "Tutti" (1.6): il pulsante dell'effetto passa per ognuno, in quest'ordine.
 //! - La scelta è salvata nelle preferenze e, tenendo premuto SCENE, anche
 //!   nella scena, come nel banco Spring (efx-banco).
 //! - Le scene salvate prima di questa versione non cambiano l'effetto.
@@ -11,8 +12,7 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::efx_loader::controls::Effect;
-use crate::efx_loader::variants::{Block, Variants, blocks};
-use crate::rust::config::Config;
+use crate::efx_loader::variants::{Bank, Block, Ours, Variants, blocks};
 use crate::rust::prelude::*;
 
 // One math module for every effect, from efx-loader (the DSP files use it).
@@ -36,8 +36,6 @@ mod corale_controls;
 pub const TIMELAG: u32 = 0;
 pub const CORALE: u32 = 1;
 pub const STOCK: u32 = 2;
-const NONE: u32 = 255;
-const SCENES: usize = 4;
 
 config_keys! {
     namespace "efx-banco-room";
@@ -53,6 +51,7 @@ menu_items! {
     SUBMENU => "TIMELAG" => action(choose_timelag);
     SUBMENU => "CORALE" => action(choose_corale);
     SUBMENU => "Room originale" => action(choose_stock);
+    SUBMENU => "Tutti" => action(choose_all);
 }
 
 const NOTICE_DONE: u32 = 0x0f;
@@ -79,43 +78,45 @@ static STANZA_RUNNING: AtomicU32 = AtomicU32::new(TIMELAG);
 #[unsafe(no_mangle)]
 static STANZA_LOADED: AtomicU32 = AtomicU32::new(0);
 
-/// Scene diagnostics: recalls seen, last stored value read, saves done.
-#[unsafe(no_mangle)]
-static STANZA_SCENE_RECALLS: AtomicU32 = AtomicU32::new(0);
-#[unsafe(no_mangle)]
-static STANZA_SCENE_WANTED: AtomicU32 = AtomicU32::new(0);
-#[unsafe(no_mangle)]
-static STANZA_SCENE_SAVES: AtomicU32 = AtomicU32::new(0);
+static BANK: Bank = Bank {
+    slot: 1,
+    stock: STOCK,
+    order: &[TIMELAG, CORALE, STOCK],
+    known,
+    effects: &[
+        Ours {
+            id: TIMELAG,
+            controls: &timelag_controls::CONTROLS,
+            initial: timelag_controls::initial,
+            time: Some(0),
+            held: Some(timelag_controls::HOLD),
+        },
+        Ours {
+            id: CORALE,
+            controls: &corale_controls::CONTROLS,
+            initial: corale_controls::initial,
+            time: None,
+            held: None,
+        },
+    ],
+    current: &STANZA_CURRENT,
+    loaded: &STANZA_LOADED,
+    every: AtomicU32::new(0),
+    stored: AtomicU32::new(u32::MAX),
+    selection: SELECTION,
+    scenes: [SCENE_A, SCENE_B, SCENE_C, SCENE_D],
+};
 
-pub static VARIANTS: Variants = Variants { prepare, stock, controls, name, block };
+pub static VARIANTS: Variants =
+    Variants { prepare, stock: || BANK.is_stock(), controls, name, block, bank: Some(&BANK) };
 
 unsafe fn prepare() {
-    if STANZA_LOADED.load(Ordering::Acquire) == 1 {
-        return;
-    }
-    match unsafe { Config::connect() } {
-        Ok(config) => {
-            let chosen = SELECTION.read(&config).unwrap_or(TIMELAG);
-            STANZA_CURRENT.store(known(chosen).unwrap_or(TIMELAG), Ordering::Release);
-            STANZA_LOADED.store(1, Ordering::Release);
-        }
-        Err(e) => {
-            let code = match e {
-                crate::rust::config::ConfigError::Unavailable => 0x10,
-                crate::rust::config::ConfigError::InvalidValue => 0x20,
-                crate::rust::config::ConfigError::Rejected => 0x30,
-            };
-            STANZA_LOADED.store(code, Ordering::Release);
-        }
-    }
+    unsafe { BANK.prepare() }
 }
 
 /// A saved choice as a variant of today; None when nothing was saved.
 fn known(saved: u32) -> Option<u32> {
-    match saved {
-        TIMELAG | CORALE | STOCK => Some(saved),
-        _ => None,
-    }
+    matches!(saved, TIMELAG | CORALE | STOCK).then_some(saved)
 }
 
 fn name() -> &'static [u8] {
@@ -131,10 +132,6 @@ fn block() -> Option<Block> {
         CORALE => blocks!(corale::Corale),
         _ => blocks!(timelag::TimeLag),
     })
-}
-
-fn stock() -> bool {
-    STANZA_CURRENT.load(Ordering::Acquire) == STOCK
 }
 
 fn controls() -> Option<&'static Effect> {
@@ -167,105 +164,32 @@ pub unsafe fn process_sample(_: *mut u8, _: f32, _: f32) -> (f32, f32) {
     (0.0, 0.0)
 }
 
-fn scene_key(scene: usize) -> crate::rust::config::Preference<u32> {
-    match scene {
-        0 => SCENE_A,
-        1 => SCENE_B,
-        2 => SCENE_C,
-        _ => SCENE_D,
-    }
-}
-
-/// Task context: make `chosen` the Room effect, save it if asked, and
-/// reselect the slot when it is on.
-unsafe fn choose(chosen: u32, save: bool) -> bool {
-    unsafe { prepare() };
-    let previous = STANZA_CURRENT.swap(chosen, Ordering::AcqRel);
-    STANZA_LOADED.store(1, Ordering::Release);
-    let saved = !save
-        || unsafe { Config::connect() }
-            .and_then(|config| {
-                SELECTION.stage(&config, chosen)?;
-                config.request_save()
-            })
-            .is_ok();
-    if previous != chosen {
-        unsafe { crate::efx_loader::variant_changed(1) };
-    }
-    saved
-}
-
 /// The mark goes on the effect in force.
 unsafe extern "C" fn open_menu() -> u32 {
-    unsafe { prepare() };
-    unsafe { menu_open_marked(STANZA_CURRENT.load(Ordering::Acquire)) }
+    unsafe {
+        BANK.prepare();
+        menu_open_marked(BANK.row())
+    }
 }
 
-unsafe fn menu_choice(chosen: u32) -> u32 {
-    let ok = unsafe { choose(chosen, true) };
+unsafe fn menu_choice(row: usize) -> u32 {
+    let ok = unsafe { BANK.menu(row) };
     unsafe { gui_notification_show(if ok { NOTICE_DONE } else { NOTICE_ERROR }) };
     0
 }
 
 unsafe extern "C" fn choose_timelag() -> u32 {
-    unsafe { menu_choice(TIMELAG) }
+    unsafe { menu_choice(0) }
 }
 
 unsafe extern "C" fn choose_corale() -> u32 {
-    unsafe { menu_choice(CORALE) }
+    unsafe { menu_choice(1) }
 }
 
 unsafe extern "C" fn choose_stock() -> u32 {
-    unsafe { menu_choice(STOCK) }
+    unsafe { menu_choice(2) }
 }
 
-// ---------------------------------------------------------------- scenes
-
-#[function_entry_hook(scene_recall)]
-pub unsafe fn stanza_scene_recall(index: u32) -> i32 {
-    // The scene's effect goes in before the stock recall selects the slot.
-    let mut wanted = NONE;
-    if (index as usize) < SCENES {
-        unsafe { prepare() };
-        if let Ok(config) = unsafe { Config::connect() } {
-            wanted = scene_key(index as usize).read(&config).unwrap_or(NONE);
-        }
-    }
-    STANZA_SCENE_RECALLS.fetch_add(1, Ordering::Relaxed);
-    STANZA_SCENE_WANTED.store(wanted, Ordering::Relaxed);
-    let stored = known(wanted);
-    let wanted = stored.unwrap_or(TIMELAG);
-    let changed = stored.is_some() && wanted != STANZA_CURRENT.load(Ordering::Acquire);
-    if changed {
-        STANZA_CURRENT.store(wanted, Ordering::Release);
-    }
-    let action = hook_continue(index);
-    if changed {
-        // Also when the slot stays on Room, which the stock recall
-        // does not reselect; and remembered for the next power-on.
-        unsafe { crate::efx_loader::variant_changed(1) };
-        if let Ok(config) = unsafe { Config::connect() } {
-            let _ = SELECTION.stage(&config, wanted).and_then(|_| config.request_save());
-        }
-    }
-    action
-}
-
-#[function_entry_hook(scene_save)]
-pub unsafe fn stanza_scene_save(index: u32) {
-    let action = hook_continue(index);
-    if (index as usize) < SCENES {
-        unsafe { prepare() };
-        let chosen = STANZA_CURRENT.load(Ordering::Acquire);
-        if let Ok(config) = unsafe { Config::connect() } {
-            if scene_key(index as usize)
-                .stage(&config, chosen)
-                .and_then(|_| config.request_save())
-                .is_ok()
-            {
-                STANZA_SCENE_SAVES.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-    }
-    action
+unsafe extern "C" fn choose_all() -> u32 {
+    unsafe { menu_choice(3) }
 }

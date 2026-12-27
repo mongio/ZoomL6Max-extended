@@ -3,7 +3,7 @@
 **Italiano** · [English](en/editor.md)
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per le versioni 1.4 e 1.5 (il mixer mostra 1.32 o 1.33) e va anche con la 1.3: lì le
+permesso SysEx), anche su Android. È fatto per la 1.6 (il mixer mostra 1.34) e va anche con le precedenti; con la 1.3 le
 pagine OCTO e GRANA restano spente.
 
 La versione inglese, `editor/l6max-editor-en.html`, si genera da quella italiana con `python3 scripts/editor-inglese.py`.
@@ -33,10 +33,12 @@ Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer
   effetto, CH5/CH6 MONO, USB, compressore. Dalla 1.29 i valori si leggono dal mixer appena ti colleghi e seguono quello che
   fai lì, scene comprese.
 - **Pad**: file dalla SD per ogni pad, modo (one-shot/loop/hold), livello, nota MIDI, sync al clock, play/stop.
+- **Prepara i campioni**, nella stessa scheda: converte MP3, M4A, FLAC, OGG e WAV in WAV a 24 bit alla frequenza del mixer. Fa tutto
+  il browser. I file vanno tra i download, o direttamente nella cartella che scegli (con la microSD nel computer, `SOUND_PAD/COMUNE`).
 - **Pad per scena**: serve solo con il firmware di serie. Con Extended li fa il mixer da solo.
   Vedi [pad-per-scena.md](pad-per-scena.md).
-- **Effetti**: i due parametri di serie di ogni effetto (come l'editor Zoom) e la tabella degli encoder dei nostri, che si
-  regolano dal mixer: scegli l'effetto e premi TAP.
+- **Effetti**: l'effetto in uso, la voce *Tutti* per Room e Spring, tutti i valori dei nostri effetti (dal firmware 1.34) e i due
+  parametri di ogni effetto di serie.
 - **OCTO** e **GRANA**: vedi sotto.
 - **Impostazioni**: batteria, spegnimento automatico, modo registratore, MIDI, punti monitor/sub-out, mix-minus, modo audio
   USB, AUX pre/post, data e ora. La frequenza di campionamento si legge soltanto.

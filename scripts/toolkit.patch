@@ -345,6 +345,20 @@ index 02fba91c..949701b2 100644
 +    /// AUX send mute toggle (AUX n + mute): bus 0/1, panel channel.
 +    pub unsafe fn mixer_aux_mute_toggle(bus: u32, channel: u32) at 0x8005_3640;
 +}
+diff --git a/patches/api/firmware/l6max/panel.rs b/patches/api/firmware/l6max/panel.rs
+index 6a3c179e..08f9115e 100644
+--- a/patches/api/firmware/l6max/panel.rs
++++ b/patches/api/firmware/l6max/panel.rs
+@@ -8,6 +8,9 @@ firmware_functions! {
+     /// Stores a brightness code for one panel-matrix output slot.
+     pub unsafe fn l6max_panel_led_value_store(slot: u32, mode: u32, brightness: u32) at 0x8003_3348;
+ 
++    /// Lamp of an effect type (0-5): `mode` 0 off, 1 steady, 2-6 the stock's others.
++    pub unsafe fn l6max_effect_lamp_set(effect_type: u32, mode: u32) at 0x8000_c4b0;
++
+     /// Route-0 main-button event handler. `event` points to the five-word UI
+     /// event and `context` is the current window/controller context.
+     pub unsafe fn panel_handle_main_button_event(event: *const u32, context: *mut u32) at 0x8003_6a40;
 diff --git a/patches/api/firmware/l6max/rec.rs b/patches/api/firmware/l6max/rec.rs
 index 447bc5a5..d4fd721e 100644
 --- a/patches/api/firmware/l6max/rec.rs
@@ -567,7 +581,7 @@ index 244846b4..c5004bb7 100644
          {
              return None;
 diff --git a/patches/efx-loader/l6max/src/controls.rs b/patches/efx-loader/l6max/src/controls.rs
-index f40eaaf0..f08eadad 100644
+index f40eaaf0..8d8bea12 100644
 --- a/patches/efx-loader/l6max/src/controls.rs
 +++ b/patches/efx-loader/l6max/src/controls.rs
 @@ -32,6 +32,9 @@ pub enum Kind {
@@ -595,7 +609,31 @@ index f40eaaf0..f08eadad 100644
      /// The ring position one edit of `delta` would reach, without applying it.
      pub unsafe fn preview_ring_position(
          &self,
-@@ -119,6 +130,10 @@ impl Effect {
+@@ -108,19 +119,31 @@ impl Effect {
+         unsafe { (self.apply)(state, index, value) };
+         let applied = unsafe { (self.value)(state, index) };
+         self.saved[index].store(applied.to_bits(), Ordering::Release);
+-        let parameter = &self.parameters[index];
++        let shown = unsafe { (self.shown)(state, index, applied) };
++        self.show_as(index, applied, shown);
++        unsafe { self.ring_position(state, index) }
++    }
++
++    /// Name and value on the display.
++    pub fn show(&self, index: usize, value: f32) {
++        self.show_as(index, value, None);
++    }
++
++    fn show_as(&self, index: usize, applied: f32, shown: Option<f32>) {
++        let Some(parameter) = self.parameters.get(index) else { return };
+         match parameter.kind {
+             Kind::Number { scale, unit, .. } => {
+-                let shown = unsafe { (self.shown)(state, index, applied) }
+-                    .unwrap_or(applied * scale);
+-                let (text, len) = format_unit(shown, unit);
++                let (text, len) = format_unit(shown.unwrap_or(applied * scale), unit);
+                 show_external_text(parameter.title, &text[..len]);
+             }
              Kind::Toggle { on, off } => {
                  show_external_text(parameter.title, if applied != 0.0 { on } else { off })
              }
@@ -604,9 +642,11 @@ index f40eaaf0..f08eadad 100644
 +                show_external_text(parameter.title, names[at]);
 +            }
          }
-         unsafe { self.ring_position(state, index) }
+-        unsafe { self.ring_position(state, index) }
      }
-@@ -141,6 +156,11 @@ impl Effect {
+ 
+     pub fn show_editor_state(&self, enabled: bool) {
+@@ -141,6 +164,11 @@ impl Effect {
                      0.0
                  }
              }
@@ -618,7 +658,7 @@ index f40eaaf0..f08eadad 100644
          }
      }
  
-@@ -158,6 +178,10 @@ impl Effect {
+@@ -158,6 +186,10 @@ impl Effect {
                  Some(ring_q16(shown, ring_min, ring_max))
              }
              Kind::Toggle { .. } => Some(if value != 0.0 { 44 << 16 } else { 0 }),
@@ -629,7 +669,7 @@ index f40eaaf0..f08eadad 100644
          }
      }
  }
-@@ -167,6 +191,11 @@ fn show_external_text(title: &[u8], value: &[u8]) {
+@@ -167,6 +199,11 @@ fn show_external_text(title: &[u8], value: &[u8]) {
      let _ = crate::knob_dialog::show_external_text(title, value);
  }
  
@@ -641,6 +681,706 @@ index f40eaaf0..f08eadad 100644
  fn ring_q16(value: f32, min: f32, max: f32) -> u32 {
      (clamp((value - min) / (max - min), 0.0, 1.0) * RING_FULL + 0.5) as u32
  }
+diff --git a/patches/efx-loader/l6max/src/keeper.rs b/patches/efx-loader/l6max/src/keeper.rs
+new file mode 100644
+index 00000000..3cd532ad
+--- /dev/null
++++ b/patches/efx-loader/l6max/src/keeper.rs
+@@ -0,0 +1,527 @@
++//! L6max Extended 1.6: what goes on around the effects of ours, outside the audio.
++//!
++//! - Their values stay after power-off and go with the scenes, in
++//!   `A:\EFFETTI.TXT` (`kept.rs`). Holding SCENE keeps all of them; recalling it
++//!   puts them back before the stock code chooses the effect.
++//! - The lamp of Room or Spring blinks while one of ours is there.
++//! - TAP on an effect with a delay time: short sets the time, held opens and
++//!   closes the encoders. Its lamp blinks with the time, as with Zoom's.
++//! - The web editor reads and sets all of it (message 0x106).
++//!
++//! A small task looks after the lamps, the held button and the card. What
++//! touches the panel or the choice of the effect goes to the panel's own task,
++//! as an event of ours.
++//!
++//! Author: Mario (mongio), GPL-3.0-or-later.
++use super::kept::{self, EFFECTS, NAMES, NONE, ROWS, Row, Taps, VALUES};
++use super::variants::{self, Ours};
++use super::*;
++use crate::firmware::rec_mode;
++use core::ptr::{addr_of, addr_of_mut};
++use core::sync::atomic::{AtomicU16, Ordering::*};
++
++const STEP_MS: u32 = 20;
++/// TAP held this long opens or closes the encoders.
++const HELD_MS: u32 = 500;
++const BLINK_MS: u32 = 500;
++const TAP_LAMP: u32 = 33;
++/// The panel's key number of TAP; the second word of its event is 1 when let go.
++const KEY_TAP: u32 = 0x23;
++/// Our event on the panel's queue ("EFX").
++const EVENT_OURS: u32 = 0x4c45_4658;
++
++static KEPT: [[[AtomicU16; VALUES]; EFFECTS]; ROWS] =
++    [const { [const { [const { AtomicU16::new(NONE) }; VALUES] }; EFFECTS] }; ROWS];
++/// The values were changed from outside: the audio takes them at the next block.
++static RELOAD: AtomicU32 = AtomicU32::new(0);
++/// The rings of the editor have to be drawn again.
++static RINGS: AtomicU32 = AtomicU32::new(0);
++/// A scene was saved: the file is written as soon as it can be.
++static UNSAVED: AtomicU32 = AtomicU32::new(0);
++
++// For the panel's task (bits).
++static WORK: AtomicU32 = AtomicU32::new(0);
++const WORK_ENCODERS: u32 = 1;
++const WORK_RINGS: u32 = 2;
++const WORK_CHOOSE: u32 = 4;
++/// Effect type and variant wanted by the editor.
++static WANTED: AtomicU32 = AtomicU32::new(0);
++
++static TASK: AtomicU32 = AtomicU32::new(0);
++
++// TAP: 0 let go, 1 pressed, 2 held long enough.
++static PRESS: AtomicU32 = AtomicU32::new(0);
++static PRESSED_AT: AtomicU32 = AtomicU32::new(0);
++/// When its lamp's time starts from.
++static BEAT: AtomicU32 = AtomicU32::new(0);
++/// The panel's task only.
++static mut TAPS: Taps = Taps::NEW;
++
++fn now() -> u32 {
++    unsafe { xTickCount.read() }
++}
++
++/// From the hooks that run under the scheduler.
++pub fn ensure_task() {
++    if TASK.load(Relaxed) != 0 || unsafe { xSchedulerRunning.read() } == 0 {
++        return;
++    }
++    if TASK.compare_exchange(0, 1, AcqRel, Acquire).is_ok()
++        && unsafe { spawn_task(task, c"Effetti", 1024, core::ptr::null_mut(), 1) }.is_err()
++    {
++        TASK.store(0, Release);
++    }
++}
++
++// ---------------------------------------------------------------- values
++
++fn parameter(effect: &Ours, index: usize) -> Option<&'static controls::Parameter> {
++    effect.controls.parameters.get(index)
++}
++
++/// The values as they are set now, HOLD left out.
++fn values(number: usize) -> [u16; VALUES] {
++    let mut out = [NONE; VALUES];
++    if let Some(effect) = variants::ours(number) {
++        for (index, to) in out.iter_mut().enumerate() {
++            if let (Some(p), true) = (parameter(effect, index), effect.held != Some(index)) {
++                *to = kept::whole(p, effect.set(index));
++            }
++        }
++    }
++    out
++}
++
++fn give(effect: &Ours, index: usize, whole: u16) {
++    if let (Some(p), Some(saved)) = (parameter(effect, index), effect.controls.saved.get(index)) {
++        saved.store(kept::value_of(p, whole).to_bits(), Release);
++        RELOAD.store(1, Release);
++    }
++}
++
++fn keep_now(row: usize) -> bool {
++    let mut changed = false;
++    for number in 0..EFFECTS {
++        let Some(cells) = KEPT.get(row).and_then(|row| row.get(number)) else { continue };
++        for (cell, value) in cells.iter().zip(values(number)) {
++            changed |= cell.swap(value, Relaxed) != value;
++        }
++    }
++    changed
++}
++
++fn put_back_row(row: usize) {
++    for number in 0..EFFECTS {
++        let (Some(cells), Some(effect)) = (KEPT.get(row).and_then(|row| row.get(number)), variants::ours(number)) else {
++            continue;
++        };
++        for (index, (cell, now)) in cells.iter().zip(values(number)).enumerate() {
++            let value = cell.load(Relaxed);
++            if value != NONE && now != NONE && value != now {
++                give(effect, index, value);
++            }
++        }
++    }
++}
++
++/// Audio, before the block: values set from outside.
++pub unsafe fn take_values(slot: u32) {
++    if RELOAD.load(Relaxed) == 0 || RELOAD.swap(0, AcqRel) == 0 {
++        return;
++    }
++    let Some(controls) = slot_controls(slot) else { return };
++    let state = EFFECT_STATE as *mut u8;
++    for index in 0..controls.parameters.len() {
++        if let Some(value) = controls.saved(index) {
++            unsafe {
++                if (controls.value)(state, index) != value {
++                    (controls.apply)(state, index, value);
++                }
++            }
++        }
++    }
++    refresh_parameter_positions(slot);
++    RINGS.store(1, Release);
++}
++
++// ---------------------------------------------------------------- scenes
++
++#[function_entry_hook(scene_recall)]
++pub unsafe fn effects_scene_recall(index: u32) -> i32 {
++    // The scene's effects and values go in before the stock recall selects.
++    let mut changed = [false; 2];
++    if (index as usize) < ROWS - 1 {
++        for (slot, changed) in (1..=2).zip(&mut changed) {
++            if let Some(bank) = variants::bank(slot) {
++                *changed = unsafe { bank.recall(index) };
++            }
++        }
++        put_back_row(index as usize + 1);
++    }
++    let action = hook_continue(index);
++    for (slot, changed) in (1..=2).zip(changed) {
++        if changed {
++            // Also when the slot stays, which the stock recall does not reselect.
++            unsafe { variant_changed(slot) };
++        }
++    }
++    action
++}
++
++#[function_entry_hook(scene_save)]
++pub unsafe fn effects_scene_save(index: u32) {
++    let action = hook_continue(index);
++    if (index as usize) < ROWS - 1 {
++        for slot in 1..=2 {
++            if let Some(bank) = variants::bank(slot) {
++                unsafe { bank.save(index) };
++            }
++        }
++        keep_now(index as usize + 1);
++        UNSAVED.store(1, Release);
++    }
++    action
++}
++
++// ---------------------------------------------------------------- the card
++
++static PATH: [u16; 15] = {
++    let text = b"A:\\EFFETTI.TXT";
++    let mut out = [0u16; 15];
++    let mut i = 0;
++    while i < text.len() {
++        out[i] = text[i] as u16;
++        i += 1;
++    }
++    out
++};
++
++/// The task's only.
++static mut TEXT: [u8; kept::FILE] = [0; kept::FILE];
++static mut TABLE: [Row; ROWS] = [kept::EMPTY; ROWS];
++
++/// The card's file in place of what is here; false = there is none.
++unsafe fn load() -> bool {
++    let Ok(mut file) = (unsafe { File::open_read(PATH.as_ptr()) }) else { return false };
++    let text = unsafe { &mut *addr_of_mut!(TEXT) };
++    let read = unsafe { file.read(text) };
++    let _ = unsafe { file.close() };
++    let Ok(length) = read else { return false };
++    let table = unsafe { &mut *addr_of_mut!(TABLE) };
++    kept::read(text.get(..length).unwrap_or(&[]), table);
++    for (to, from) in KEPT.iter().flatten().flatten().zip(table.iter().flatten().flatten()) {
++        to.store(*from, Relaxed);
++    }
++    true
++}
++
++unsafe fn store() -> bool {
++    let table = unsafe { &mut *addr_of_mut!(TABLE) };
++    for (to, from) in table.iter_mut().flatten().flatten().zip(KEPT.iter().flatten().flatten()) {
++        *to = from.load(Relaxed);
++    }
++    let text = unsafe { &mut *addr_of_mut!(TEXT) };
++    let length = kept::write(unsafe { &*addr_of!(TABLE) }, text);
++    let Ok(mut file) = (unsafe { File::create(PATH.as_ptr()) }) else { return false };
++    let written = unsafe { file.write_all(text.get(..length).unwrap_or(&[])) };
++    let closed = unsafe { file.close() };
++    written.is_ok() && closed.is_ok()
++}
++
++// ---------------------------------------------------------------- the task
++
++struct Task {
++    card: bool,
++    looked_at: u32,
++    /// The values moved: written when they have been still for a while.
++    moved_at: Option<u32>,
++    chosen_at: Option<u32>,
++    choices: [u32; 2],
++    /// Room's or Spring's lamp as it was left: slot (0 none), lit.
++    lamp: (u32, bool),
++    beat: bool,
++    editing: bool,
++    posted_at: u32,
++}
++
++unsafe extern "C" fn task(_: *mut u8) {
++    // The settings come up a little after the first tasks.
++    unsafe { task_delay(1000) };
++    let mut it = Task {
++        card: false,
++        looked_at: 0,
++        moved_at: None,
++        chosen_at: None,
++        choices: [0; 2],
++        lamp: (0, true),
++        beat: false,
++        editing: false,
++        posted_at: 0,
++    };
++    variants::prepare_all();
++    it.choices = Task::choices();
++    loop {
++        unsafe {
++            task_delay(STEP_MS);
++            it.lamps();
++            it.button();
++            it.card();
++            it.post();
++        }
++    }
++}
++
++impl Task {
++    fn choices() -> [u32; 2] {
++        [1, 2].map(|slot| variants::bank(slot).map_or(0, |bank| bank.current() | u32::from(bank.every()) << 8))
++    }
++
++    unsafe fn lamps(&mut self) {
++        let slot = unsafe { mixer_get_efx_type(0) };
++        let ours = if replacement_for(slot).is_some() { slot } else { 0 };
++        let (before, lit) = self.lamp;
++        let light = now() / BLINK_MS % 2 == 0;
++        if before != 0 && before != slot {
++            // Put out by the stock code, unless this task was in the middle.
++            unsafe { l6max_effect_lamp_set(before, 0) };
++        }
++        if ours != 0 {
++            if before != ours || lit != light {
++                unsafe { l6max_effect_lamp_set(ours, u32::from(light)) };
++            }
++            self.lamp = (ours, light);
++        } else {
++            if before == slot && before != 0 {
++                unsafe { l6max_effect_lamp_set(slot, 1) };
++            }
++            self.lamp = (0, true);
++        }
++
++        let editing = DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Acquire) != 0;
++        let time = if editing || OTHER_PAGE_OPEN.load(Acquire) != 0 { None } else { timed(slot) };
++        let beat = time.is_some_and(|(effect, index)| {
++            let period = (effect.set(index) as u32).max(40);
++            now().wrapping_sub(BEAT.load(Relaxed)) % period < (period / 2).min(100)
++        });
++        if beat != self.beat || editing && !self.editing {
++            // The editor's own is steady: it stays on.
++            unsafe { l6max_panel_led_value_store(TAP_LAMP, 0, if beat || editing { 0x10 } else { 0 }) };
++        }
++        self.beat = beat;
++        self.editing = editing;
++    }
++
++    fn button(&mut self) {
++        if PRESS.load(Acquire) == 1
++            && now().wrapping_sub(PRESSED_AT.load(Relaxed)) >= HELD_MS
++            && PRESS.compare_exchange(1, 2, AcqRel, Acquire).is_ok()
++        {
++            WORK.fetch_or(WORK_ENCODERS, AcqRel);
++        }
++        if RINGS.swap(0, AcqRel) != 0 {
++            WORK.fetch_or(WORK_RINGS, AcqRel);
++        }
++    }
++
++    unsafe fn post(&mut self) {
++        // Again if it was lost on a full queue.
++        if WORK.load(Acquire) != 0 && now().wrapping_sub(self.posted_at) >= 60 {
++            self.posted_at = now();
++            unsafe { panel_ui_event_queue_send(0, 1, EVENT_OURS, 0, 0) };
++        }
++    }
++
++    unsafe fn card(&mut self) {
++        let choices = Self::choices();
++        if choices != self.choices {
++            self.choices = choices;
++            self.chosen_at = Some(now());
++        }
++        if self.chosen_at.is_some_and(|at| now().wrapping_sub(at) >= 3000) {
++            self.chosen_at = None;
++            for slot in 1..=2 {
++                if let Some(bank) = variants::bank(slot) {
++                    unsafe { bank.store() };
++                }
++            }
++        }
++
++        let card = unsafe { fs_ready() } != 0;
++        let still = unsafe { rec_mode.read() } == 0;
++        if !card {
++            self.card = false;
++        } else if !self.card && still {
++            self.card = true;
++            // A card with values of its own keeps them, in place of ours.
++            if unsafe { load() } {
++                put_back_row(0);
++                UNSAVED.store(0, Relaxed);
++                self.moved_at = None;
++            } else {
++                keep_now(0);
++            }
++        }
++        if now().wrapping_sub(self.looked_at) >= 500 {
++            self.looked_at = now();
++            if self.card && keep_now(0) {
++                self.moved_at = Some(now());
++            }
++        }
++        if !self.card || !still {
++            return;
++        }
++        let moved = self.moved_at.is_some_and(|at| now().wrapping_sub(at) >= 4000);
++        if (moved || UNSAVED.load(Acquire) != 0) && WORK.load(Acquire) == 0 {
++            self.moved_at = None;
++            UNSAVED.store(0, Release);
++            unsafe { store() };
++        }
++    }
++}
++
++// ---------------------------------------------------------------- TAP
++
++/// The effect of ours running in `slot` and its delay time, if it has one.
++fn timed(slot: u32) -> Option<(&'static Ours, usize)> {
++    let effect = variants::bank(slot)?.ours()?;
++    Some((effect, effect.time?))
++}
++
++/// The stock handler of a press: true = TAP is the time's here.
++pub fn press(slot: u32) -> bool {
++    if timed(slot).is_none() {
++        return false;
++    }
++    PRESSED_AT.store(now(), Relaxed);
++    PRESS.store(1, Release);
++    true
++}
++
++/// The panel's task: TAP was let go.
++fn release() {
++    let at = PRESSED_AT.load(Relaxed);
++    let taps = unsafe { &mut *addr_of_mut!(TAPS) };
++    match PRESS.swap(0, AcqRel) {
++        1 => {}
++        2 => return taps.forget(),
++        _ => return,
++    }
++    let slot = unsafe { mixer_get_efx_type(0) };
++    let Some((effect, index)) = timed(slot) else { return };
++    let Some(parameter) = parameter(effect, index) else { return };
++    BEAT.store(at, Relaxed);
++    if let Some(ms) = taps.tap(at) {
++        give(effect, index, kept::whole(parameter, kept::value_of(parameter, ms.min(16_000) as u16)));
++    }
++    effect.controls.show(index, effect.set(index));
++}
++
++/// The panel's own events, before the stock code: TAP let go, and ours.
++#[function_entry_hook(panel_handle_main_button_event)]
++pub unsafe fn effects_panel_event(event: *const u32, context: *mut u32) {
++    let [route, kind, key] = unsafe { [event.read(), event.add(1).read(), event.add(2).read()] };
++    if route != 0 {
++        return hook_continue(event, context);
++    }
++    if key == KEY_TAP && kind == 1 {
++        release();
++    }
++    if key != EVENT_OURS {
++        return hook_continue(event, context);
++    }
++    let work = WORK.swap(0, AcqRel);
++    let slot = unsafe { mixer_get_efx_type(0) };
++    if work & WORK_ENCODERS != 0
++        && unsafe { current_window.read() } == RECORDER_WINDOW
++        && OTHER_PAGE_OPEN.load(Acquire) == 0
++        && replacement_for(slot).is_some()
++        && DUAL_EFFECT_PROCESSOR_TYPE.load(Acquire) == slot
++    {
++        unsafe { toggle_editor(slot) };
++    }
++    if work & WORK_RINGS != 0 && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Acquire) != 0 {
++        unsafe { draw_parameter_rings(slot) };
++    }
++    if work & WORK_CHOOSE != 0 {
++        let wanted = WANTED.load(Acquire);
++        let to = wanted & 0xff;
++        unsafe {
++            if let Some(bank) = variants::bank(to) {
++                bank.choose(wanted >> 8);
++            }
++            if to != slot && to < 6 {
++                mixer_effect_select(1, to);
++            }
++        }
++    }
++    hook_done()
++}
++
++// ---------------------------------------------------------------- the button
++
++/// The effect button, before the stock code goes to the next slot: with
++/// "Tutti" the bank's own come first. True = it stays in this slot.
++pub unsafe fn next_effect() -> bool {
++    variants::prepare_all();
++    let slot = unsafe { mixer_get_efx_type(0) };
++    if let Some(bank) = variants::bank(slot) {
++        if let (true, Some(next)) = (bank.every(), bank.next()) {
++            unsafe { bank.choose(next) };
++            return true;
++        }
++    }
++    if let Some(bank) = variants::bank(if slot > 4 { 0 } else { slot + 1 }) {
++        bank.enter();
++    }
++    false
++}
++
++// ---------------------------------------------------------------- the editor
++
++/// Halves `report` fills: the effect's type, Room's and Spring's choice (with
++/// 0x100 for "Tutti"), then the eight values of each of ours.
++pub const REPORT: usize = 3 + EFFECTS * VALUES;
++
++/// Message 0x106 from the instruments, who talk with the editor. 0: `REPORT`
++/// halves at `at`; 1: [effect, parameter, value]; 2: [type, variant];
++/// 3: [slot, through all].
++pub unsafe fn message(what: u32, at: u32) {
++    ensure_task();
++    variants::prepare_all();
++    if what == 0 {
++        let to = at as *mut u16;
++        let put = |n: usize, value: u32| unsafe { to.add(n).write(value as u16) };
++        put(0, unsafe { mixer_get_efx_type(0) });
++        for (n, choice) in Task::choices().into_iter().enumerate() {
++            put(1 + n, choice);
++        }
++        for number in 0..EFFECTS {
++            let Some(effect) = variants::ours(number) else { continue };
++            for index in 0..VALUES {
++                let value = parameter(effect, index).map_or(0, |p| kept::whole(p, effect.set(index)));
++                put(3 + number * VALUES + index, u32::from(value));
++            }
++        }
++        return;
++    }
++    let word = |n: usize| unsafe { (at as *const u32).add(n).read() };
++    match what {
++        1 => {
++            if let Some(effect) = variants::ours(word(0) as usize) {
++                give(effect, word(1) as usize, word(2).min(16_000) as u16);
++            }
++        }
++        2 => {
++            WANTED.store(word(0) & 0xff | word(1) << 8, Release);
++            WORK.fetch_or(WORK_CHOOSE, AcqRel);
++        }
++        3 => {
++            if let Some(bank) = variants::bank(word(0)) {
++                bank.every.store(u32::from(word(1) != 0), Relaxed);
++            }
++        }
++        _ => {}
++    }
++}
++
++const _: () = assert!(NAMES.len() == EFFECTS);
+diff --git a/patches/efx-loader/l6max/src/kept.rs b/patches/efx-loader/l6max/src/kept.rs
+new file mode 100644
+index 00000000..0a4a315a
+--- /dev/null
++++ b/patches/efx-loader/l6max/src/kept.rs
+@@ -0,0 +1,161 @@
++//! L6max Extended 1.6: the values of our effects as whole numbers (what the
++//! display shows: ms, %, tenths of Hz), and the file on the card that keeps
++//! them: now and for each scene. Nothing of the firmware is here: the host
++//! tests use it as it is.
++use super::controls::{Kind, Parameter};
++
++/// The first row is now, then scenes A-D.
++pub const ROWS: usize = 5;
++pub const VALUES: usize = 8;
++/// Our effects: `NAMES` gives their order here, in the file and for the editor.
++pub const EFFECTS: usize = 5;
++pub const NAMES: [&[u8]; EFFECTS] = [b"TIMELAG", b"CORALE", b"SCIA", b"ORBITAL", b"CORO DELAY"];
++/// No value: nothing to put back.
++pub const NONE: u16 = 0xffff;
++pub type Row = [[u16; VALUES]; EFFECTS];
++pub const EMPTY: Row = [[NONE; VALUES]; EFFECTS];
++
++const HEADER: &[u8] = b"# L6max Extended - valori degli effetti. N = adesso, A-D = scene. Ordine degli encoder 1-8; ms, %, decimi di Hz; - = non cambiare\r\n";
++const LONGEST_NAME: usize = 10;
++/// "A CORO DELAY=" + eight numbers of five digits with a space + CR LF.
++const LINE: usize = 2 + LONGEST_NAME + 1 + VALUES * 6 + 2;
++pub const FILE: usize = HEADER.len() + ROWS * EFFECTS * LINE;
++
++/// How many of ours make one of the parameter's.
++fn grain(kind: &Kind) -> f32 {
++    match *kind {
++        Kind::Number { step, scale, .. } if step * scale < 0.999 => 10.0 * scale,
++        Kind::Number { scale, .. } => scale,
++        _ => 1.0,
++    }
++}
++
++pub fn whole(parameter: &Parameter, value: f32) -> u16 {
++    let value = value * grain(&parameter.kind) + 0.5;
++    if value > 0.0 { (value as u32).min(16_000) as u16 } else { 0 }
++}
++
++pub fn value_of(parameter: &Parameter, whole: u16) -> f32 {
++    let value = whole as f32 / grain(&parameter.kind);
++    match parameter.kind {
++        Kind::Number { min, max, .. } => {
++            if value < min { min } else if value > max { max } else { value }
++        }
++        Kind::Toggle { .. } => if whole != 0 { 1.0 } else { 0.0 },
++        Kind::Choice { names } => (whole as usize).min(names.len().max(1) - 1) as f32,
++    }
++}
++
++struct Writer<'a> {
++    to: core::slice::IterMut<'a, u8>,
++    len: usize,
++}
++
++impl Writer<'_> {
++    fn put(&mut self, bytes: &[u8]) {
++        for b in bytes {
++            if let Some(to) = self.to.next() {
++                *to = *b;
++                self.len += 1;
++            }
++        }
++    }
++
++    fn number(&mut self, value: u16) {
++        let mut below = 10_000u16;
++        let mut started = false;
++        while below > 0 {
++            let digit = value / below % 10;
++            started |= digit != 0 || below == 1;
++            if started {
++                self.put(&[b'0' + digit as u8]);
++            }
++            below /= 10;
++        }
++    }
++}
++
++/// The file's text into `to`; its length.
++pub fn write(rows: &[Row; ROWS], to: &mut [u8; FILE]) -> usize {
++    let mut out = Writer { to: to.iter_mut(), len: 0 };
++    out.put(HEADER);
++    for (letter, row) in b"NABCD".iter().zip(rows) {
++        for (name, values) in NAMES.iter().zip(row) {
++            if values.iter().all(|v| *v == NONE) {
++                continue;
++            }
++            out.put(&[*letter, b' ']);
++            out.put(name);
++            out.put(b"=");
++            for (n, value) in values.iter().enumerate() {
++                if n != 0 {
++                    out.put(b" ");
++                }
++                if *value == NONE { out.put(b"-") } else { out.number(*value) }
++            }
++            out.put(b"\r\n");
++        }
++    }
++    out.len
++}
++
++/// What a file says; lines it does not know are left out.
++pub fn read(text: &[u8], rows: &mut [Row; ROWS]) {
++    for row in rows.iter_mut() {
++        *row = EMPTY;
++    }
++    for line in text.split(|b| *b == b'\n') {
++        let [letter, b' ', rest @ ..] = line else { continue };
++        let Some(row) = b"NABCD".iter().position(|l| l == letter).and_then(|n| rows.get_mut(n)) else { continue };
++        let mut halves = rest.splitn(2, |b| *b == b'=');
++        let (Some(name), Some(numbers)) = (halves.next(), halves.next()) else { continue };
++        let Some(values) = NAMES.iter().position(|n| *n == name).and_then(|n| row.get_mut(n)) else { continue };
++        let words = numbers.split(|b| matches!(*b, b' ' | b'\r' | b'\t')).filter(|word| !word.is_empty());
++        for (to, word) in values.iter_mut().zip(words) {
++            *to = number(word);
++        }
++    }
++}
++
++fn number(word: &[u8]) -> u16 {
++    let mut value = 0u32;
++    for b in word {
++        if !b.is_ascii_digit() {
++            return NONE;
++        }
++        value = value * 10 + u32::from(b - b'0');
++        if value > 16_000 {
++            return NONE;
++        }
++    }
++    value as u16
++}
++
++/// Taps on a button: how long the last ones are apart, four at most.
++pub struct Taps {
++    at: [u32; 5],
++    count: usize,
++}
++
++/// Without a tap for this long, ms, the next one is a first one.
++const FORGET_MS: u32 = 3600;
++
++impl Taps {
++    pub const NEW: Self = Self { at: [0; 5], count: 0 };
++
++    pub fn forget(&mut self) {
++        self.count = 0;
++    }
++
++    /// The time between taps, from the second one on.
++    pub fn tap(&mut self, now: u32) -> Option<u32> {
++        if self.count != 0 && now.wrapping_sub(self.at[0]) > FORGET_MS {
++            self.count = 0;
++        }
++        self.at = [now, self.at[0], self.at[1], self.at[2], self.at[3]];
++        self.count = (self.count + 1).min(5);
++        let between = self.count as u32 - 1;
++        let first = *self.at.get(self.count - 1)?;
++        (between != 0).then(|| (now.wrapping_sub(first) + between / 2) / between)
++    }
++}
 diff --git a/patches/efx-loader/l6max/src/math.rs b/patches/efx-loader/l6max/src/math.rs
 index c87bf0ff..cd95194f 100644
 --- a/patches/efx-loader/l6max/src/math.rs
@@ -690,19 +1430,23 @@ index c87bf0ff..cd95194f 100644
  #[inline(always)]
  pub fn clamp(val: f32, min: f32, max: f32) -> f32 {
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..1e69b4a5 100644
+index fd9cf285..e2e5f89d 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
-@@ -5,6 +5,8 @@ use crate::effect_replacement_config;
+@@ -5,6 +5,12 @@ use crate::effect_replacement_config;
  pub mod math;
  #[path = "controls.rs"]
  pub mod controls;
 +#[path = "variants.rs"]
 +pub mod variants;
++#[path = "kept.rs"]
++pub mod kept;
++#[path = "keeper.rs"]
++mod keeper;
  
  use core::sync::atomic::{AtomicU32, Ordering};
  
-@@ -53,6 +55,21 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
+@@ -53,6 +59,21 @@ pub static DUAL_EFFECT_CALLBACK_DESCRIPTOR: AtomicU32 = AtomicU32::new(0);
  pub static DUAL_EFFECT_CALLBACK_GATE: AtomicU32 = AtomicU32::new(CALLBACK_CLOSED);
  #[unsafe(no_mangle)]
  pub static DUAL_EFFECT_SELECTION_PENDING: AtomicU32 = AtomicU32::new(1);
@@ -724,7 +1468,7 @@ index fd9cf285..1e69b4a5 100644
  #[unsafe(no_mangle)]
  pub static DUAL_EFFECT_PROCESSOR_TYPE: AtomicU32 = AtomicU32::new(0);
  /// The effect ID running in the selected slot, as a pointer and byte length,
-@@ -104,23 +121,52 @@ const EFX_PARAMETER_MODE: u32 = 6;
+@@ -104,23 +125,52 @@ const EFX_PARAMETER_MODE: u32 = 6;
  const PARAMETER_RING_PATTERN: u32 = 0;
  
  fn replacement_for(slot: u32) -> Option<&'static str> {
@@ -779,7 +1523,7 @@ index fd9cf285..1e69b4a5 100644
                  .and_then(|controls| unsafe {
                      controls.ring_position(EFFECT_STATE as *mut u8, encoder)
                  })
-@@ -173,14 +219,26 @@ unsafe fn set_tap_edit_indicator(enabled: bool) {
+@@ -173,14 +223,26 @@ unsafe fn set_tap_edit_indicator(enabled: bool) {
  
  unsafe fn set_parameter_edit_mode(slot: u32, enabled: bool) {
      DUAL_EFFECT_PARAMETER_EDIT_MODE.store(u32::from(enabled), Ordering::Release);
@@ -808,7 +1552,7 @@ index fd9cf285..1e69b4a5 100644
          unsafe { restore_stock_parameter_rings() };
          unsafe { set_tap_edit_indicator(false) };
      }
-@@ -205,7 +263,215 @@ fn close_and_drain() {
+@@ -205,7 +267,215 @@ fn close_and_drain() {
      }
  }
  
@@ -1024,7 +1768,7 @@ index fd9cf285..1e69b4a5 100644
      if replacement_for(slot).is_none() {
          return false;
      }
-@@ -218,10 +484,27 @@ fn initialize_effect(slot: u32) -> bool {
+@@ -218,10 +488,27 @@ fn initialize_effect(slot: u32) -> bool {
      unsafe { effect_replacement_config::initialize(slot, EFFECT_STATE as *mut u8) }
  }
  
@@ -1052,9 +1796,11 @@ index fd9cf285..1e69b4a5 100644
      if initialize_effect(slot) {
          let id = replacement_for(slot).unwrap_or("");
          DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
-@@ -289,6 +572,12 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+@@ -288,7 +575,14 @@ unsafe fn clear_callback_output(descriptor: *mut u8) {
+ 
  #[function_entry_hook(dsp_effect_workspace_clear)]
  pub unsafe fn effect_replacements_workspace_clear() {
++    keeper::ensure_task();
      EFFECT_WORKSPACE_CLEAR_HITS.fetch_add(1, Ordering::Relaxed);
 +    EFFECT_WORK[2].fetch_add(1, Ordering::Relaxed);
 +    variants::prepare_all();
@@ -1065,7 +1811,7 @@ index fd9cf285..1e69b4a5 100644
      close_and_drain();
      unsafe { deactivate_editor_for_effect_change() };
      DUAL_EFFECT_SELECTION_PENDING.store(1, Ordering::Release);
-@@ -309,7 +598,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -309,7 +603,9 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
      if bus != 0 {
          return hook_continue(bus, effect_type);
      }
@@ -1075,7 +1821,7 @@ index fd9cf285..1e69b4a5 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -320,6 +611,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+@@ -320,6 +616,8 @@ pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
  
  #[function_entry_hook(mixer_apply_effect_type)]
  pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
@@ -1084,7 +1830,7 @@ index fd9cf285..1e69b4a5 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +621,118 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +626,126 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -1092,6 +1838,10 @@ index fd9cf285..1e69b4a5 100644
 +/// for scenes, takes, menus or MIDI.
 +#[function_entry_hook(mixer_effect_select)]
 +pub unsafe fn effect_replacements_effect_button(remote: u32, effect_type: u32) {
++    if remote == 0 && unsafe { keeper::next_effect() } {
++        announce_effect(unsafe { mixer_get_efx_type(0) }, b"");
++        return hook_done();
++    }
 +    let continuation = hook_continue(remote, effect_type);
 +    if remote == 0 {
 +        announce_effect(unsafe { mixer_get_efx_type(0) }, b"");
@@ -1179,6 +1929,10 @@ index fd9cf285..1e69b4a5 100644
 +        unsafe { instrument_message(value_len, value) };
 +        return;
 +    }
++    if title_len == 0 && title == 0x106 {
++        unsafe { keeper::message(value_len, value) };
++        return;
++    }
 +    if title_len == 0 {
 +        OTHER_PAGE_OPEN.store(value_len, Ordering::Release);
 +        if value_len & 3 != 0 && DUAL_EFFECT_PARAMETER_EDIT_MODE.swap(0, Ordering::AcqRel) != 0 {
@@ -1203,7 +1957,7 @@ index fd9cf285..1e69b4a5 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +741,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +754,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -1211,7 +1965,7 @@ index fd9cf285..1e69b4a5 100644
 +        unsafe { move_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
-+    if channel == DIALOG_MAGIC && (absolute != 0 || mode <= 0x101 || mode == 0x104 || mode == 0x105) {
++    if channel == DIALOG_MAGIC && (absolute != 0 || mode <= 0x101 || mode == 0x104 || mode == 0x105 || mode == 0x106) {
 +        unsafe { dialog_message(mode, absolute, delta as u32, value) };
 +        return hook_done();
 +    }
@@ -1222,7 +1976,7 @@ index fd9cf285..1e69b4a5 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +781,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +794,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -1233,8 +1987,33 @@ index fd9cf285..1e69b4a5 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -379,7 +798,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -377,9 +809,34 @@ pub unsafe fn effect_replacements_encoder_event(
+     hook_done()
+ }
  
++/// The encoders go to the effect, or back to the mixer.
++unsafe fn toggle_editor(slot: u32) {
++    let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
++    if enabled {
++        // The panel's own state (1.0.1): leaving EFX by itself, as it does
++        // on AI noise removal, passes by no hook of ours.
++        let previous = unsafe { mixer_parameter_mode() };
++        PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
++        if previous != EFX_PARAMETER_MODE {
++            unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
++            DUAL_EFFECT_PANEL_MODE.store(EFX_PARAMETER_MODE, Ordering::Release);
++        }
++        unsafe { set_parameter_edit_mode(slot, true) };
++    } else {
++        unsafe { set_parameter_edit_mode(slot, false) };
++        let previous = PREVIOUS_PARAMETER_MODE.swap(u32::MAX, Ordering::AcqRel);
++        if previous != u32::MAX && previous != EFX_PARAMETER_MODE {
++            unsafe { l6max_panel_select_parameter_mode(previous, 1) };
++            DUAL_EFFECT_PANEL_MODE.store(previous, Ordering::Release);
++        }
++    }
++}
++
  #[function_entry_hook(l6max_tap_press_handler)]
  pub unsafe fn effect_replacements_tap_event() {
 -    if unsafe { current_window.read() } != RECORDER_WINDOW {
@@ -1244,18 +2023,32 @@ index fd9cf285..1e69b4a5 100644
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -389,7 +810,9 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -387,22 +844,8 @@ pub unsafe fn effect_replacements_tap_event() {
+         1 if replacement_for(slot).is_some()
+             && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot =>
          {
-             let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
-             if enabled {
+-            let enabled = DUAL_EFFECT_PARAMETER_EDIT_MODE.fetch_xor(1, Ordering::AcqRel) == 0;
+-            if enabled {
 -                let previous = DUAL_EFFECT_PANEL_MODE.load(Ordering::Acquire);
-+                // The panel's own state (1.0.1): leaving EFX by itself, as it does
-+                // on AI noise removal, passes by no hook of ours.
-+                let previous = unsafe { mixer_parameter_mode() };
-                 PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
-                 if previous != EFX_PARAMETER_MODE {
-                     unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
-@@ -428,6 +851,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+-                PREVIOUS_PARAMETER_MODE.store(previous, Ordering::Release);
+-                if previous != EFX_PARAMETER_MODE {
+-                    unsafe { l6max_panel_select_parameter_mode(EFX_PARAMETER_MODE, 1) };
+-                    DUAL_EFFECT_PANEL_MODE.store(EFX_PARAMETER_MODE, Ordering::Release);
+-                }
+-                unsafe { set_parameter_edit_mode(slot, true) };
+-            } else {
+-                unsafe { set_parameter_edit_mode(slot, false) };
+-                let previous = PREVIOUS_PARAMETER_MODE.swap(u32::MAX, Ordering::AcqRel);
+-                if previous != u32::MAX && previous != EFX_PARAMETER_MODE {
+-                    unsafe { l6max_panel_select_parameter_mode(previous, 1) };
+-                    DUAL_EFFECT_PANEL_MODE.store(previous, Ordering::Release);
+-                }
++            if !keeper::press(slot) {
++                unsafe { toggle_editor(slot) };
+             }
+             hook_done()
+         }
+@@ -428,6 +871,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -1266,7 +2059,15 @@ index fd9cf285..1e69b4a5 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -444,6 +871,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -437,6 +884,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+ 
+ #[function_entry_hook(l6max_encoder_ring_pattern_apply)]
+ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u32) {
++    keeper::ensure_task();
+     if ring < 8 && DRAWING_PARAMETER_RINGS.load(Ordering::Acquire) == 0 {
+         STOCK_RING_PATTERNS[ring as usize].store(pattern, Ordering::Relaxed);
+         STOCK_RING_VALUES[ring as usize].store(value, Ordering::Relaxed);
+@@ -444,6 +892,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -1274,7 +2075,7 @@ index fd9cf285..1e69b4a5 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +886,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +907,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -1307,7 +2108,7 @@ index fd9cf285..1e69b4a5 100644
      }
      continuation
  }
-@@ -487,8 +921,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +942,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -1333,13 +2134,14 @@ index fd9cf285..1e69b4a5 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +966,49 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +987,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
 -    process_control_event(slot);
 +    if let Some(controls) = slot_controls(slot) {
 +        unsafe { put_back(controls) };
++        unsafe { keeper::take_values(slot) };
 +        process_control_event(slot);
 +        unsafe { move_parameters(controls) };
 +    } else {
@@ -1384,7 +2186,7 @@ index fd9cf285..1e69b4a5 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +1077,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1099,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -1414,18 +2216,22 @@ index fd9cf285..1e69b4a5 100644
 +}
 diff --git a/patches/efx-loader/l6max/src/variants.rs b/patches/efx-loader/l6max/src/variants.rs
 new file mode 100644
-index 00000000..8501d64a
+index 00000000..f22f1507
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/variants.rs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,267 @@
 +//! L6max Extended: slots that hold several effects (variants), chosen at run
 +//! time. One of them may be the slot's own stock effect.
 +//!
 +//! The effect package of such a slot exports a `VARIANTS` table (control
 +//! `variants` in its package.toml); the router asks it which variant runs,
 +//! whose encoder controls to use, and lets it refresh its saved choice from
-+//! task context before every effect selection.
++//! task context before every effect selection. A slot with a choice has a `Bank`:
++//! the choice in force, in the settings and in the scenes, and "Tutti", where
++//! the effect button goes through all of them.
 +use super::controls::Effect;
++use crate::rust::config::{Config, Preference};
++use core::sync::atomic::{AtomicU32, Ordering::*};
 +
 +pub struct Variants {
 +    /// Task context only: refresh the cached selection (reads the settings
@@ -1441,6 +2247,8 @@ index 00000000..8501d64a
 +    /// side (state, left, right, len): much cheaper than one at a time.
 +    /// Audio-safe. `None` = `process_sample` (1.31).
 +    pub block: fn() -> Option<Block>,
++    /// The slot's choice, if it has one (1.6).
++    pub bank: Option<&'static Bank>,
 +}
 +
 +pub type Block = unsafe fn(*mut u8, *mut f32, *mut f32, usize);
@@ -1460,8 +2268,188 @@ index 00000000..8501d64a
 +}
 +pub(crate) use blocks;
 +
++/// One of ours in a bank.
++pub struct Ours {
++    /// Its number in the settings and in the scenes.
++    pub id: u32,
++    pub controls: &'static Effect,
++    /// The value a parameter has until it is turned.
++    pub initial: fn(usize) -> f32,
++    /// The parameter TAP sets, in ms.
++    pub time: Option<usize>,
++    /// The parameter that is never kept: an effect starts without it.
++    pub held: Option<usize>,
++}
++
++impl Ours {
++    /// The value set for a parameter: what the knob says, without the LFO.
++    pub fn set(&self, index: usize) -> f32 {
++        self.controls.saved(index).unwrap_or_else(|| (self.initial)(index))
++    }
++}
++
++const NOTHING: u32 = 255;
++/// In the settings, with the effect's number: the button goes through all.
++const EVERY: u32 = 0x100;
++const SCENES: usize = 4;
++
++pub struct Bank {
++    pub slot: u32,
++    /// The slot's own effect among the numbers.
++    pub stock: u32,
++    /// The order of the menu and of the button.
++    pub order: &'static [u32],
++    /// The number a saved one is read as; `None` = unknown.
++    pub known: fn(u32) -> Option<u32>,
++    pub effects: &'static [Ours],
++    pub current: &'static AtomicU32,
++    pub loaded: &'static AtomicU32,
++    pub every: AtomicU32,
++    /// What the settings have.
++    pub stored: AtomicU32,
++    pub selection: Preference<u32>,
++    pub scenes: [Preference<u32>; SCENES],
++}
++
++impl Bank {
++    fn first(&self) -> u32 {
++        self.order.first().copied().unwrap_or(0)
++    }
++
++    /// Task context: the settings, once.
++    pub unsafe fn prepare(&self) {
++        if self.loaded.load(Acquire) == 1 {
++            return;
++        }
++        if let Ok(config) = unsafe { Config::connect() } {
++            let saved = self.selection.read(&config).unwrap_or(self.first());
++            self.stored.store(saved, Relaxed);
++            self.every.store(u32::from(saved & !0xff == EVERY), Relaxed);
++            self.current.store((self.known)(saved & 0xff).unwrap_or(self.first()), Release);
++            self.loaded.store(1, Release);
++        }
++    }
++
++    pub fn current(&self) -> u32 {
++        self.current.load(Acquire)
++    }
++
++    pub fn every(&self) -> bool {
++        self.every.load(Relaxed) != 0
++    }
++
++    pub fn is_stock(&self) -> bool {
++        self.current() == self.stock
++    }
++
++    /// The one chosen, if it is ours.
++    pub fn ours(&self) -> Option<&'static Ours> {
++        self.numbered(self.current())
++    }
++
++    pub fn numbered(&self, id: u32) -> Option<&'static Ours> {
++        self.effects.iter().find(|e| e.id == id)
++    }
++
++    /// The row of the menu in force; the last one is "Tutti".
++    pub fn row(&self) -> u32 {
++        let at = self.order.iter().position(|id| *id == self.current()).unwrap_or(0);
++        if self.every() { self.order.len() as u32 } else { at as u32 }
++    }
++
++    /// Task context: `id` is the slot's effect from now on.
++    pub unsafe fn choose(&self, id: u32) {
++        unsafe { self.prepare() };
++        let Some(id) = (self.known)(id) else { return };
++        if self.current.swap(id, AcqRel) != id {
++            unsafe { super::variant_changed(self.slot) };
++        }
++    }
++
++    /// The effect button: the one after this, `None` at the end.
++    pub fn next(&self) -> Option<u32> {
++        let at = self.order.iter().position(|id| *id == self.current())?;
++        self.order.get(at + 1).copied()
++    }
++
++    /// The button comes to this slot from another: from the first one.
++    pub fn enter(&self) {
++        if self.every() {
++            self.current.store(self.first(), Release);
++        }
++    }
++
++    /// Task context: the choice into the settings; false = it did not work.
++    pub unsafe fn store(&self) -> bool {
++        let now = self.current() | if self.every() { EVERY } else { 0 };
++        if self.stored.load(Relaxed) == now {
++            return true;
++        }
++        let done = unsafe { Config::connect() }
++            .and_then(|config| {
++                self.selection.stage(&config, now)?;
++                config.request_save()
++            })
++            .is_ok();
++        if done {
++            self.stored.store(now, Relaxed);
++        }
++        done
++    }
++
++    /// A row of the menu.
++    pub unsafe fn menu(&self, row: usize) -> bool {
++        match self.order.get(row) {
++            Some(id) => unsafe {
++                self.prepare();
++                self.every.store(0, Relaxed);
++                self.choose(*id);
++            },
++            None => self.every.store(1, Relaxed),
++        }
++        unsafe { self.store() }
++    }
++
++    /// Before the stock recall selects the slot: the scene's effect goes in.
++    /// True if it is another one.
++    pub unsafe fn recall(&self, scene: u32) -> bool {
++        let Some(key) = self.scenes.get(scene as usize) else { return false };
++        unsafe { self.prepare() };
++        let Ok(config) = (unsafe { Config::connect() }) else { return false };
++        let Some(id) = (self.known)(key.read(&config).unwrap_or(NOTHING)) else { return false };
++        self.current.swap(id, AcqRel) != id
++    }
++
++    /// After a scene was saved: it keeps the effect.
++    pub unsafe fn save(&self, scene: u32) {
++        let Some(key) = self.scenes.get(scene as usize) else { return };
++        unsafe { self.prepare() };
++        let _ = unsafe { Config::connect() }.and_then(|config| {
++            key.stage(&config, self.current())?;
++            config.request_save()
++        });
++    }
++}
++
 +fn get(slot: u32) -> Option<&'static Variants> {
 +    crate::effect_replacement_config::variants(slot)
++}
++
++pub fn bank(slot: u32) -> Option<&'static Bank> {
++    get(slot).and_then(|variants| variants.bank)
++}
++
++/// Our effects in the order of `kept::NAMES`: Room's, then Spring's.
++pub fn ours(number: usize) -> Option<&'static Ours> {
++    let mut number = number;
++    for slot in 1..=2 {
++        let Some(bank) = bank(slot) else { continue };
++        match bank.effects.get(number) {
++            Some(effect) => return Some(effect),
++            None => number -= bank.effects.len(),
++        }
++    }
++    None
 +}
 +
 +pub fn stock_selected(slot: u32) -> bool {

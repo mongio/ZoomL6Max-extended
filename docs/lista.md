@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dopo la prova sul mixer. Le cose fatte sono nel
+Stato al 27/12/2026: pubblicata la 1.5 (il mixer mostra 1.33), approvata da Mario; la 1.6 (1.34) aspetta la sua prova sul mixer. Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
@@ -71,24 +71,20 @@ Stato al 27/12/2026: versione 1.5 (il mixer mostra 1.33), approvata da Mario dop
 - Revisione dei modi dei pad: chiusa (22/12), con Pausa bastano.
 
 ## Effetti
-- **Voce "Tutti" in Effetto Room e in Effetto Spring** (approvata da Mario, 27/12, non ora): il pulsante passa per ogni effetto di quel
-  posto, originale compreso, con il nome sul display. Scegliendone uno resta com'è oggi. Le scene richiamano l'effetto preciso.
-- **Spia che lampeggia con un effetto non Zoom** (Mario, 27/12): la spia del posto (Room o Spring) lampeggia piano quando suona uno dei
-  nostri e resta fissa con l'originale, come sulla L6. Serve perché il display mostra il nome solo per un attimo. Le sei spie si
-  comandano una per una (0x8000c4b0).
-- **HOLD di TIMELAG** (difetto, fino alla 1.5): cambiando effetto con HOLD bloccato e tornando, il nastro è vuoto e TIMELAG resta
-  muto. Da correggere: HOLD riparte sempre spento, come nella [L6 Extended](https://github.com/mongio/Zoom-L6-Hydra) 0.3.
-- Dalla L6 Extended (approvati da Mario, 27/12): parametri degli effetti nelle scene; scelta e parametri degli effetti dall'editor; conversione
-  di MP3, M4A, FLAC e OGG in WAV nell'editor; prima scena tenuta premuta dopo l'accensione che conserva i pad che ha già.
+- Fatti nella 1.6, da provare sul mixer: voce *Tutti* in Effetto Room e in Effetto Spring; spia che lampeggia con un effetto nostro;
+  TAP breve per il tempo e tenuto per gli encoder; valori conservati e salvati con la scena; HOLD di TIMELAG che riparte spento.
+  Dalla L6 anche la prima scena dopo l'accensione che conserva i suoi pad e, nell'editor, effetti e conversione dei campioni.
 - SCIA (da sola): l'encoder 6 resta DIMENSIONE (deciso il 22/12).
 - ORBITAL: Q resta fisso a 650 (deciso il 22/12).
 - Banco Spring: fatto nella 0.5 (SCIA / ORBITAL / Spring originale, per scena); ORBITAL + SCIA (0.6-0.8) tolto nella 0.9: bloccava il mixer.
 - Fatti nella 0.9: Banco Room (TIMELAG / CORALE / Room originale), CORO DELAY nel Banco Spring, nome dell'effetto sul display.
 
 ## Mixer e MIDI
-- **Sequencer MIDI** (idea di Mario, 27/12): polifonico a 8 tracce e monofonico, 64 step, con le note scelte dalle manopole. Da
-  chiarire: due modi separati, o otto tracce monofoniche; cosa suona (OCTO, GRANA, strumenti esterni); clock; dove si salvano i
-  pattern. Tocca il MIDI: solo in una versione di prova a parte.
+- **Sequencer MIDI** (idea di Mario, 27/12), da studiare insieme. Si parte monofonico, stile Korg SQ-1, 64 passi, con sync e uscita
+  MIDI; le 8 tracce polifoniche dopo, sullo stesso motore. In una versione di prova a parte, perché tocca il MIDI.
+  - Encoder: TUNE, poi un valore per passo di CC scelti (cutoff, risonanza…). Mute: passo muto o saltato. Probabilità, ratchet, swing.
+  - Da decidere: quali pulsanti (tutti e otto, oppure solo quelli dell'EQ, così convive con OCTO e GRANA); come si cambia pagina di
+    otto passi; PLAY/STOP come avvio sulle pagine del sequencer.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.

@@ -9,6 +9,7 @@
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use super::presets::{BANKS, COUNT};
+use super::text::DIALOG_MAGIC;
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
 use super::{GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, switch};
 use crate::firmware::rec_mode;
@@ -44,11 +45,18 @@ const FILES: u8 = 0x0b;
 const SOURCE: u8 = 0x0c;
 /// Which one: the bank goes on the card now.
 const KEEP: u8 = 0x0d;
+/// The effects of ours (1.6). 1: effect, parameter, value (14 bits); 2: type,
+/// variant; 3: slot, 1 = the effect button goes through all of them.
+const EFFECT: u8 = 0x10;
 /// Only from here: how the processor is.
 const METER: u8 = 0x0f;
 
 /// The third one that can be followed: the mixer.
 const MIXER: u32 = 3;
+/// And the effects: type, Room's and Spring's choice (16 bits, 0x100 = all), then
+/// eight values (16 bits) for each: TIMELAG, CORALE, SCIA, ORBITAL, CORO DELAY.
+const EFFECTS: u32 = 4;
+const FOLLOWED: usize = 4;
 const AT_ONCE: usize = 8;
 
 #[unsafe(link_section = ".data.octo")]
@@ -56,7 +64,7 @@ static QUEUE: Queue = Queue::NEW;
 
 /// What was sent last of each. The task's.
 #[unsafe(link_section = ".data.octo")]
-static mut SENT: [Block; 3] = [Block::NEW; 3];
+static mut SENT: [Block; FOLLOWED] = [Block::NEW; FOLLOWED];
 
 /// A SysEx of the Editor port, whole: its length, then its bytes from F0 to F7.
 #[function_call_pre_hook(editor_message, at = 0x8003_e688)]
@@ -93,14 +101,14 @@ fn send(mut out: Out) {
 /// The task's part.
 pub struct Link {
     /// When the editor asked for each last, and whether it wants all of it.
-    asked_at: [Option<u32>; 3],
-    whole: [bool; 3],
-    sent_at: [u32; 3],
+    asked_at: [Option<u32>; FOLLOWED],
+    whole: [bool; FOLLOWED],
+    sent_at: [u32; FOLLOWED],
     metered_at: u32,
 }
 
 impl Link {
-    pub const NEW: Self = Self { asked_at: [None; 3], whole: [false; 3], sent_at: [0; 3], metered_at: 0 };
+    pub const NEW: Self = Self { asked_at: [None; FOLLOWED], whole: [false; FOLLOWED], sent_at: [0; FOLLOWED], metered_at: 0 };
 
     /// Every 20 ms.
     pub unsafe fn step(&mut self) {
@@ -110,7 +118,7 @@ impl Link {
             unsafe { self.answer(message) };
         }
         let mut playing = false;
-        for n in 0..3 {
+        for n in 0..FOLLOWED {
             let Some(at) = self.asked_at[n] else { continue };
             if now().wrapping_sub(at) > 4000 {
                 self.asked_at[n] = None;
@@ -142,6 +150,12 @@ impl Link {
         let mut block = Block::NEW;
         if which == MIXER {
             unsafe { mixer_values(&mut block) };
+        } else if which == EFFECTS {
+            let mut halves = [0u16; 3 + 5 * 8];
+            effects(0, halves.as_mut_ptr() as u32);
+            for half in halves {
+                block.half(u32::from(half));
+            }
         } else {
             let bank = if which == GRANA { &grana::BANK } else { &octo::BANK };
             block.byte(INSTRUMENT.load(Relaxed));
@@ -181,7 +195,7 @@ impl Link {
             ),
             (FOLLOW, _) => {
                 let n = which.wrapping_sub(1) as usize;
-                if n < 3 {
+                if n < FOLLOWED {
                     self.whole[n] |= self.asked_at[n].is_none() || number(1) != 0;
                     self.asked_at[n] = Some(now());
                 }
@@ -220,6 +234,10 @@ impl Link {
                 }
                 edit::stale();
             }
+            (EFFECT, _) => {
+                let words = [number(1), number(2), number(3) | number(4) << 7];
+                effects(which, words.as_ptr() as u32);
+            }
             (FILES, _) => {
                 let (from, count) = ((number(0) | number(1) << 7) as usize, grana::files::count());
                 if from >= count {
@@ -247,6 +265,11 @@ impl Link {
             _ => {}
         }
     }
+}
+
+/// The effects' own patch answers (0x106): see `keeper.rs` in efx-loader.
+fn effects(what: u32, at: u32) {
+    unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, 0x106, 0, at as i32, what) };
 }
 
 /// The mixer's 94 values in the order of its Control Change map, 0-127 each, and

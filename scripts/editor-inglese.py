@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.5 (il mixer mostra 1.33; base Zoom 1.10); va anche con 1.3 e 1.4 ⇒ for firmware Extended 1.5 (the mixer shows 1.33; based on Zoom 1.10); also works with 1.3 and 1.4
+per firmware Extended 1.6 (il mixer mostra 1.34; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.6 (the mixer shows 1.34; based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -46,54 +46,30 @@ Segui i cambi scena fatti sul mixer ⇒ Follow scene changes made on the mixer
 >Esporta (.json)< ⇒ >Export (.json)<
 style="cursor:pointer">Importa <input ⇒ style="cursor:pointer">Import <input
 <h2>Parametri degli effetti di serie</h2> ⇒ <h2>Parameters of the stock effects</h2>
-Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da due banchi (Room: TIMELAG, CORALE, Room originale; Spring: SCIA, ORBITAL, CORO DELAY, Spring originale), scelti da Menu → Mixer e salvati con la scena: i loro parametri si regolano dal mixer (sotto). ⇒ Two parameters per effect, as in the Zoom editor. With the Extended firmware <b>Room</b> and <b>Spring</b> are replaced by two banks (Room: TIMELAG, CORALE, original Room; Spring: SCIA, ORBITAL, CORO DELAY, original Spring), chosen in Menu → Mixer and saved with the scene: their parameters are set on the mixer (below). The names are the ones the mixer shows, in Italian.
-<h2>TIMELAG (slot Room)</h2> ⇒ <h2>TIMELAG (Room slot)</h2>
-Seleziona Room, premi <b>TAP</b>: gli 8 encoder dei canali diventano i parametri. TAP di nuovo per uscire. ⇒ Select Room and press <b>TAP</b>: the 8 channel encoders become the parameters. TAP again to leave.
-<td>0–100 % (100 = il loop non si spegne)</td> ⇒ <td>repeats, 0–100 % (100 = the loop never dies)</td>
-<tr><td>1</td><td>TEMPO</td><td>20–3400 ms</td></tr> ⇒ <tr><td>1</td><td>TEMPO</td><td>time, 20–3400 ms</td></tr>
-<tr><td>3</td><td>TONO</td><td>scuro → brillante</td></tr> ⇒ <tr><td>3</td><td>TONO</td><td>tone, dark → bright</td></tr>
-<td>wow, flutter, fruscio</td> ⇒ <td>wear: wow, flutter, hiss</td>
-<td>spinta sul nastro</td> ⇒ <td>how hard the tape is driven</td>
-<tr><td>6</td><td>STEREO</td><td>DRITTO / PING-PONG</td></tr> ⇒ <tr><td>6</td><td>STEREO</td><td>DRITTO (straight) / PING-PONG</td></tr>
-<td>loop destro più corto (0–50 %)</td> ⇒ <td>width: shorter right loop (0–50 %)</td>
-<td>LIBERO / BLOCCATO</td> ⇒ <td>LIBERO (free) / BLOCCATO (held)</td>
-<h2>SCIA (Banco Spring)</h2> ⇒ <h2>SCIA (Spring bank)</h2>
-Delay che entra nel riverbero. Menu → Mixer → Effetto Spring → SCIA, poi seleziona Spring e premi <b>TAP</b>. ⇒ A delay that runs into a reverb. Menu → Mixer → Effetto Spring → SCIA, then select Spring and press <b>TAP</b>.
-<td>TEMPO</td><td>20–2000 ms</td> ⇒ <td>TEMPO</td><td>time, 20–2000 ms</td>
-<tr><td>2</td><td>RIPETIZIONI</td><td>0–100 %</td></tr> ⇒ <tr><td>2</td><td>RIPETIZIONI</td><td>repeats, 0–100 %</td></tr>
-<td>TONO ECO</td><td>scuro → brillante</td> ⇒ <td>TONO ECO</td><td>echo tone, dark → bright</td>
-<tr><td>4</td><td>DECADIMENTO</td><td>coda del riverbero</td></tr> ⇒ <tr><td>4</td><td>DECADIMENTO</td><td>decay of the reverb</td></tr>
-<tr><td>5</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr> ⇒ <tr><td>5</td><td>SMORZAMENTO</td><td>damping, bright → dark</td></tr>
-<tr><td>6</td><td>DIMENSIONE</td><td>50–150 %</td></tr> ⇒ <tr><td>6</td><td>DIMENSIONE</td><td>size, 50–150 %</td></tr>
-<td>MODULAZIONE</td><td>0–100 %</td> ⇒ <td>MODULAZIONE</td><td>modulation, 0–100 %</td>
-<td>0 = solo delay, metà = echi nel riverbero, 100 = solo riverbero</td> ⇒ <td>0 = delay only, half = echoes into the reverb, 100 = reverb only</td>
-<h2>ORBITAL (Banco Spring)</h2> ⇒ <h2>ORBITAL (Spring bank)</h2>
-SUPERORBITAL di Mario Texture. Menu → Mixer → Effetto Spring → ORBITAL, poi seleziona Spring e premi <b>TAP</b>. MIX fisso al 100%, Q fisso a 650. ⇒ SUPERORBITAL by Mario Texture. Menu → Mixer → Effetto Spring → ORBITAL, then select Spring and press <b>TAP</b>. MIX is fixed at 100%, Q at 650.
-<td>0,012–32 Hz (ROTARY: sotto il 50% lento, sopra veloce)</td> ⇒ <td>speed, 0.012–32 Hz (ROTARY: slow below 50%, fast above)</td>
-<td>ampiezza stereo</td> ⇒ <td>stereo width</td>
-<td>guadagno di bande e campane (modi X: risonanza)</td> ⇒ <td>gain of bands and bells (X modes: resonance)</td>
-<td>ampiezza del movimento (modi X: escursione dello sweep)</td> ⇒ <td>amount of movement (X modes: sweep range)</td>
-<td>respiro delle bande, Doppler; XPHASER: stadi 4–16</td> ⇒ <td>breathing of the bands, Doppler; XPHASER: 4–16 stages</td>
-<td>escursione delle campane (modi X: centro o ritardo)</td> ⇒ <td>range of the bells (X modes: centre or delay)</td>
-<td>quantità delle campane EQ</td> ⇒ <td>amount of the EQ bells</td>
-<h2>CORO DELAY (Banco Spring)</h2> ⇒ <h2>CORO DELAY (Spring bank)</h2>
-Chorus tipo Roland/Boss davanti a un delay digitale. Menu → Mixer → Effetto Spring → CORO DELAY, poi seleziona Spring e premi <b>TAP</b>. ⇒ Roland/Boss-style chorus in front of a digital delay. Menu → Mixer → Effetto Spring → CORO DELAY, then select Spring and press <b>TAP</b>.
-<tr><td>1</td><td>CORO</td><td>0–100 %</td></tr> ⇒ <tr><td>1</td><td>CORO</td><td>chorus, 0–100 %</td></tr>
-<td>coro, 0,1–3 Hz</td> ⇒ <td>chorus speed, 0.1–3 Hz</td>
-<td>20–3000 ms</td> ⇒ <td>time, 20–3000 ms</td>
-<tr><td>4</td><td>RIPETIZIONI</td><td>0–100 %</td></tr> ⇒ <tr><td>4</td><td>RIPETIZIONI</td><td>repeats, 0–100 %</td></tr>
-<tr><td>5</td><td>TONO</td><td>scuro → brillante</td></tr> ⇒ <tr><td>5</td><td>TONO</td><td>tone, dark → bright</td></tr>
-<td>delle ripetizioni</td> ⇒ <td>low cut on the repeats</td>
-<tr><td>7</td><td>STEREO</td><td>DRITTO / PING-PONG</td></tr> ⇒ <tr><td>7</td><td>STEREO</td><td>DRITTO (straight) / PING-PONG</td></tr>
-<td>0 = solo echi</td> ⇒ <td>direct chorus, 0 = echoes only</td>
-<h2>CORALE (Banco Room)</h2> ⇒ <h2>CORALE (Room bank)</h2>
-Chorus leggero, poi riverbero. Menu → Mixer → Effetto Room → CORALE, poi seleziona Room e premi <b>TAP</b>. ⇒ A light chorus, then a reverb. Menu → Mixer → Effetto Room → CORALE, then select Room and press <b>TAP</b>.
-<td>0 = riverbero puro</td> ⇒ <td>chorus, 0 = reverb only</td>
-<tr><td>3</td><td>DECADIMENTO</td><td>coda del riverbero</td></tr> ⇒ <tr><td>3</td><td>DECADIMENTO</td><td>decay of the reverb</td></tr>
-<tr><td>4</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr> ⇒ <tr><td>4</td><td>SMORZAMENTO</td><td>damping, bright → dark</td></tr>
-<tr><td>5</td><td>DIMENSIONE</td><td>50–150 %</td></tr> ⇒ <tr><td>5</td><td>DIMENSIONE</td><td>size, 50–150 %</td></tr>
-<td>prima del riverbero</td> ⇒ <td>low cut before the reverb</td>
-<td>della coda</td> ⇒ <td>modulation of the tail</td>
+I due parametri di ogni effetto Zoom. Room e Spring sono quelli originali. ⇒ The two parameters of each Zoom effect. Room and Spring are the original ones.
+<h2>Effetto sul mixer</h2> ⇒ <h2>Effect on the mixer</h2>
+<label>Il pulsante dell'effetto</label> ⇒ <label>The effect button</label>
+> in Room passa per tutti< ⇒ > goes through all of Room's<
+> in Spring passa per tutti< ⇒ > goes through all of Spring's<
+I valori restano anche spegnendo il mixer. Per tenerli in una scena, insieme all'effetto, tieni premuto il suo tasto SCENE sul mixer. Con TIMELAG, SCIA e CORO DELAY, sul mixer <b>TAP</b> batte il tempo; tenuto premuto dà gli encoder all'effetto. ⇒ The values stay after power-off. To keep them in a scene, together with the effect, hold its SCENE button on the mixer. With TIMELAG, SCIA and CORO DELAY, <b>TAP</b> on the mixer sets the time; held down, it gives the encoders to the effect.
+<h2>Prepara i campioni</h2> ⇒ <h2>Prepare samples</h2>
+Converte MP3, M4A, FLAC, OGG e WAV in WAV a 24 bit, a <b class="wavRate">48 kHz</b>. I file restano sul tuo computer. Metti i WAV in <b>SOUND_PAD/COMUNE</b> sulla microSD: li vedono i pad e GRANA. Con la scheda nel computer puoi scegliere direttamente quella cartella. ⇒ Converts MP3, M4A, FLAC, OGG and WAV into 24-bit WAV at <b class="wavRate">48 kHz</b>. The files stay on your computer. Put the WAV files into <b>SOUND_PAD/COMUNE</b> on the microSD card: the pads and GRANA both see them. With the card in the computer you can choose that folder directly.
+>Scegli i file audio…< ⇒ >Choose audio files…<
+>Salva in una cartella…< ⇒ >Save into a folder…<
+>Vanno tra i download. Puoi anche trascinarli qui.< ⇒ >They go to your downloads. You can also drop them here.<
+{ name: 'TIMELAG', slot: 1, id: 0, what: 'delay a nastro lungo', p: [['Tempo', 3400, 20, x => ms(x)], ['Ripetizioni', 100], ['Tono', 100], ['Usura', 100], ['Saturazione', 100], ['Stereo', ['Dritto', 'Ping-pong']], ['Larghezza', 50], ['Hold', ['Libero', 'Bloccato']]] }, ⇒ { name: 'TIMELAG', slot: 1, id: 0, what: 'long tape delay', p: [['Time', 3400, 20, x => ms(x)], ['Repeats', 100], ['Tone', 100], ['Wear', 100], ['Saturation', 100], ['Stereo', ['Straight', 'Ping-pong']], ['Width', 50], ['Hold', ['Free', 'Held']]] },
+{ name: 'CORALE', slot: 1, id: 1, what: 'coro e riverbero', p: [['Coro', 100], ['Vel. coro', 30, 1, x => (x / 10).toFixed(1) + ' Hz'], ['Decadimento', 100], ['Smorzamento', 100], ['Dimensione', 150, 50], ['Pre-delay', 250, 0, x => ms(x)], ['Taglio bassi', 100], ['Modulazione', 100]] }, ⇒ { name: 'CORALE', slot: 1, id: 1, what: 'chorus and reverb', p: [['Chorus', 100], ['Chorus rate', 30, 1, x => (x / 10).toFixed(1) + ' Hz'], ['Decay', 100], ['Damping', 100], ['Size', 150, 50], ['Pre-delay', 250, 0, x => ms(x)], ['Low cut', 100], ['Modulation', 100]] },
+{ name: 'SCIA', slot: 2, id: 0, what: 'delay nel riverbero', p: [['Tempo', 2000, 20, x => ms(x)], ['Ripetizioni', 100], ['Tono eco', 100], ['Decadimento', 100], ['Smorzamento', 100], ['Dimensione', 150, 50], ['Modulazione', 100], ['Eco > riv', 100]] }, ⇒ { name: 'SCIA', slot: 2, id: 0, what: 'delay into reverb', p: [['Time', 2000, 20, x => ms(x)], ['Repeats', 100], ['Echo tone', 100], ['Decay', 100], ['Damping', 100], ['Size', 150, 50], ['Modulation', 100], ['Echo > rev', 100]] },
+{ name: 'ORBITAL', slot: 2, id: 1, what: 'bande in movimento', p: [['Modo', ['Deep', 'Orbit', 'Galaxy', 'Quant', 'EQ wave', 'EQ rand', 'Doppler', 'Rotary', 'Xphaser', 'Xflange', 'Xjet']], ['Vel. giro', 100], ['Spread', 100], ['EQ amt', 100], ['Motion', 100], ['Depth', 100], ['Sweep', 100], ['Peak EQ', 100]] }, ⇒ { name: 'ORBITAL', slot: 2, id: 1, what: 'moving bands', p: [['Mode', ['Deep', 'Orbit', 'Galaxy', 'Quant', 'EQ wave', 'EQ rand', 'Doppler', 'Rotary', 'Xphaser', 'Xflange', 'Xjet']], ['Spin rate', 100], ['Spread', 100], ['EQ amt', 100], ['Motion', 100], ['Depth', 100], ['Sweep', 100], ['Peak EQ', 100]] },
+{ name: 'CORO DELAY', slot: 2, id: 4, what: 'coro e delay digitale', p: [['Coro', 100], ['Vel. coro', 30, 1, x => (x / 10).toFixed(1) + ' Hz'], ['Tempo', 3000, 20, x => ms(x)], ['Ripetizioni', 100], ['Tono', 100], ['Taglio bassi', 100], ['Stereo', ['Dritto', 'Ping-pong']], ['Coro diretto', 100]] }, ⇒ { name: 'CORO DELAY', slot: 2, id: 4, what: 'chorus and digital delay', p: [['Chorus', 100], ['Chorus rate', 30, 1, x => (x / 10).toFixed(1) + ' Hz'], ['Time', 3000, 20, x => ms(x)], ['Repeats', 100], ['Tone', 100], ['Low cut', 100], ['Stereo', ['Straight', 'Ping-pong']], ['Direct chorus', 100]] },
+<button>Scegli</button> ⇒ <button>Choose</button>
+here ? 'In uso' : 'Scegli' ⇒ here ? 'In use' : 'Choose'
+'Collega il mixer e premi Connetti.' : 'Per regolare da qui i nostri effetti serve il firmware Extended 1.34 o più nuovo.' ⇒ 'Connect the mixer and press Connect.' : 'To set our effects from here you need firmware Extended 1.34 or newer.'
+|| 'CAMPIONE' ⇒ || 'SAMPLE'
+': converto…' ⇒ ': converting…'
+': il browser non sa leggere questo formato' : ': non riuscito (' ⇒ ': the browser cannot read this format' : ': failed ('
+'Vanno nella cartella ' ⇒ 'They go into the folder '
+'Lì non posso scrivere: ' ⇒ 'Cannot write there: '
 <h2>Voci < ⇒ <h2>Voices <
 <h2>Timbro e filtro < ⇒ <h2>Tone and filter <
 <h2>Tempo e spazio < ⇒ <h2>Time and space <
@@ -309,6 +285,9 @@ MIXER = {
     'Speed': 'Velocità', 'Blur': 'Sfocatura', 'Harmonics': 'Armonici', 'Formant': 'Formante', 'Breath': 'Respiro', 'Decay': 'Decadimento',
     'Timbre': 'Timbro', 'Dispersion': 'Dispersione', 'Rate': 'Velocità', 'Depth': 'Intensità', 'Destination': 'Destinazione',
     'Position': 'Posizione', 'Direction': 'Direzione', 'Size': 'Dimensione', 'Density': 'Densità', 'Engine': 'Motore', 'Window': 'Finestra',
+    'Time': 'Tempo', 'Repeats': 'Ripetizioni', 'Tone': 'Tono', 'Wear': 'Usura', 'Saturation': 'Saturazione', 'Chorus': 'Coro',
+    'Chorus rate': 'Velocità', 'Spin rate': 'Velocità', 'Damping': 'Smorzamento', 'Low cut': 'Taglio bassi', 'Modulation': 'Modulazione',
+    'Echo tone': 'Tono eco', 'Echo > rev': 'Eco > riv', 'Direct chorus': 'Coro diretto', 'Mode': 'Modo',
     'Jump': 'Salto', 'Restart': 'Ripartenza', 'Start': 'Inizio',
 }
 

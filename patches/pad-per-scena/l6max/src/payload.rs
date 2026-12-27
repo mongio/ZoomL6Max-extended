@@ -811,7 +811,9 @@ pub unsafe fn pad_per_scena_save(index: u32) {
         match before {
             // Saved over another scene (1.0.1): the mixer is copied, the pads
             // of that scene stay its own, and come on with it.
-            Some(scene) if scene != index => {
+            // Right after power-on none is in force (1.6): a scene with pads of its
+            // own keeps them, too.
+            scene if scene.map_or_else(|| unsafe { table::has_pads(index as usize) }, |scene| scene != index) => {
                 let letter = [b'S', b'C', b'E', b'N', b'A', b' ', b'A' + index as u8];
                 page::dialog(&letter, b"SENZA PAD");
                 ensure_cache();

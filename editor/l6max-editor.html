@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>L6max Extended 1.5 – Editor</title>
+<title>L6max Extended 1.6 – Editor</title>
 <style>
 :root{
   --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
@@ -110,13 +110,23 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 .keys .down{background:var(--acc)}
 .keys .out{opacity:.35}
 .missing{border-color:var(--acc)}
+.now{border-color:var(--acc)}
+.two>.card{margin-bottom:0}
+#oursCards{margin-bottom:12px}
+#oursCards .card h2{display:flex;align-items:center;gap:8px}
+#oursCards .card h2 button{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+#drop.over{border-color:var(--acc)}
+.done{list-style:none;margin:8px 0 0;padding:0}
+.done li{padding:2px 0;color:var(--dim)}
+.done li.ok{color:var(--ok)}
+.done li.bad{color:var(--bad)}
 @media (max-width:1180px){.inst{grid-template-columns:1fr}.plist{height:auto;columns:2;column-gap:0}}
 @media (max-width:760px){.knobs{grid-template-columns:repeat(4,minmax(64px,1fr))}.layers,.two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 1.5 (il mixer mostra 1.33; base Zoom 1.10); va anche con 1.3 e 1.4</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 1.6 (il mixer mostra 1.34; base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
   <button id="btnConnect" class="primary">Connetti</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -174,6 +184,17 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
     </table>
     <div class="row"><button id="btnReloadFiles">Rileggi i file della SD</button><span class="status" id="sdInfo"></span></div>
   </div>
+  <div class="card" id="drop">
+    <h2>Prepara i campioni</h2>
+    <div class="hint">Converte MP3, M4A, FLAC, OGG e WAV in WAV a 24 bit, a <b class="wavRate">48 kHz</b>. I file restano sul tuo computer. Metti i WAV in <b>SOUND_PAD/COMUNE</b> sulla microSD: li vedono i pad e GRANA. Con la scheda nel computer puoi scegliere direttamente quella cartella.</div>
+    <div class="row">
+      <button id="audioPick">Scegli i file audio…</button>
+      <button id="audioFolder" hidden>Salva in una cartella…</button>
+      <span class="status" id="audioWhere">Vanno tra i download. Puoi anche trascinarli qui.</span>
+      <input id="audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg" multiple hidden>
+    </div>
+    <ul class="done" id="audioDone" aria-live="polite"></ul>
+  </div>
 </section>
 
 <!-- SCENE PADS -->
@@ -202,82 +223,24 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 
 <!-- FX -->
 <section id="tab-fx">
+  <div class="card missing" id="oursMissing"></div>
+  <div id="ours">
+    <div class="card">
+      <h2>Effetto sul mixer</h2>
+      <div class="row" id="oursChoose"></div>
+      <div class="row">
+        <label>Il pulsante dell'effetto</label>
+        <label class="pill"><input type="checkbox" data-every="1"> in Room passa per tutti</label>
+        <label class="pill"><input type="checkbox" data-every="2"> in Spring passa per tutti</label>
+      </div>
+      <div class="hint">I valori restano anche spegnendo il mixer. Per tenerli in una scena, insieme all'effetto, tieni premuto il suo tasto SCENE sul mixer. Con TIMELAG, SCIA e CORO DELAY, sul mixer <b>TAP</b> batte il tempo; tenuto premuto dà gli encoder all'effetto.</div>
+    </div>
+    <div class="two" id="oursCards"></div>
+  </div>
   <div class="card">
     <h2>Parametri degli effetti di serie</h2>
-    <div class="hint">Due parametri per effetto, come nell'editor Zoom. Con il firmware Extended, <b>Room</b> e <b>Spring</b> sono sostituiti da due banchi (Room: TIMELAG, CORALE, Room originale; Spring: SCIA, ORBITAL, CORO DELAY, Spring originale), scelti da Menu → Mixer e salvati con la scena: i loro parametri si regolano dal mixer (sotto).</div>
+    <div class="hint">I due parametri di ogni effetto Zoom. Room e Spring sono quelli originali.</div>
     <div class="fxgrid" id="fxGrid"></div>
-  </div>
-  <div class="grid2">
-    <div class="card">
-      <h2>TIMELAG (slot Room)</h2>
-      <div class="hint">Seleziona Room, premi <b>TAP</b>: gli 8 encoder dei canali diventano i parametri. TAP di nuovo per uscire.</div>
-      <table class="knobtable"><tbody>
-        <tr><td>1</td><td>TEMPO</td><td>20–3400 ms</td></tr>
-        <tr><td>2</td><td>RIPETIZIONI</td><td>0–100 % (100 = il loop non si spegne)</td></tr>
-        <tr><td>3</td><td>TONO</td><td>scuro → brillante</td></tr>
-        <tr><td>4</td><td>USURA</td><td>wow, flutter, fruscio</td></tr>
-        <tr><td>5</td><td>SATURAZIONE</td><td>spinta sul nastro</td></tr>
-        <tr><td>6</td><td>STEREO</td><td>DRITTO / PING-PONG</td></tr>
-        <tr><td>7</td><td>LARGHEZZA</td><td>loop destro più corto (0–50 %)</td></tr>
-        <tr><td>8</td><td>HOLD</td><td>LIBERO / BLOCCATO</td></tr>
-      </tbody></table>
-    </div>
-    <div class="card">
-      <h2>SCIA (Banco Spring)</h2>
-      <div class="hint">Delay che entra nel riverbero. Menu → Mixer → Effetto Spring → SCIA, poi seleziona Spring e premi <b>TAP</b>.</div>
-      <table class="knobtable"><tbody>
-        <tr><td>1</td><td>TEMPO</td><td>20–2000 ms</td></tr>
-        <tr><td>2</td><td>RIPETIZIONI</td><td>0–100 %</td></tr>
-        <tr><td>3</td><td>TONO ECO</td><td>scuro → brillante</td></tr>
-        <tr><td>4</td><td>DECADIMENTO</td><td>coda del riverbero</td></tr>
-        <tr><td>5</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr>
-        <tr><td>6</td><td>DIMENSIONE</td><td>50–150 %</td></tr>
-        <tr><td>7</td><td>MODULAZIONE</td><td>0–100 %</td></tr>
-        <tr><td>8</td><td>ECO &gt; RIV</td><td>0 = solo delay, metà = echi nel riverbero, 100 = solo riverbero</td></tr>
-      </tbody></table>
-    </div>
-    <div class="card">
-      <h2>ORBITAL (Banco Spring)</h2>
-      <div class="hint">SUPERORBITAL di Mario Texture. Menu → Mixer → Effetto Spring → ORBITAL, poi seleziona Spring e premi <b>TAP</b>. MIX fisso al 100%, Q fisso a 650.</div>
-      <table class="knobtable"><tbody>
-        <tr><td>1</td><td>MODO</td><td>DEEP, ORBIT, GALAXY, QUANT, EQ WAVE, EQ RAND, DOPPLER, ROTARY, XPHASER, XFLANGE, XJET</td></tr>
-        <tr><td>2</td><td>VELOCITA</td><td>0,012–32 Hz (ROTARY: sotto il 50% lento, sopra veloce)</td></tr>
-        <tr><td>3</td><td>SPREAD</td><td>ampiezza stereo</td></tr>
-        <tr><td>4</td><td>EQ AMT</td><td>guadagno di bande e campane (modi X: risonanza)</td></tr>
-        <tr><td>5</td><td>MOTION</td><td>ampiezza del movimento (modi X: escursione dello sweep)</td></tr>
-        <tr><td>6</td><td>DEPTH</td><td>respiro delle bande, Doppler; XPHASER: stadi 4–16</td></tr>
-        <tr><td>7</td><td>SWEEP</td><td>escursione delle campane (modi X: centro o ritardo)</td></tr>
-        <tr><td>8</td><td>PEAK EQ</td><td>quantità delle campane EQ</td></tr>
-      </tbody></table>
-    </div>
-    <div class="card">
-      <h2>CORO DELAY (Banco Spring)</h2>
-      <div class="hint">Chorus tipo Roland/Boss davanti a un delay digitale. Menu → Mixer → Effetto Spring → CORO DELAY, poi seleziona Spring e premi <b>TAP</b>.</div>
-      <table class="knobtable"><tbody>
-        <tr><td>1</td><td>CORO</td><td>0–100 %</td></tr>
-        <tr><td>2</td><td>VELOCITA</td><td>coro, 0,1–3 Hz</td></tr>
-        <tr><td>3</td><td>TEMPO</td><td>20–3000 ms</td></tr>
-        <tr><td>4</td><td>RIPETIZIONI</td><td>0–100 %</td></tr>
-        <tr><td>5</td><td>TONO</td><td>scuro → brillante</td></tr>
-        <tr><td>6</td><td>TAGLIO BASSI</td><td>delle ripetizioni</td></tr>
-        <tr><td>7</td><td>STEREO</td><td>DRITTO / PING-PONG</td></tr>
-        <tr><td>8</td><td>CORO DIRETTO</td><td>0 = solo echi</td></tr>
-      </tbody></table>
-    </div>
-    <div class="card">
-      <h2>CORALE (Banco Room)</h2>
-      <div class="hint">Chorus leggero, poi riverbero. Menu → Mixer → Effetto Room → CORALE, poi seleziona Room e premi <b>TAP</b>.</div>
-      <table class="knobtable"><tbody>
-        <tr><td>1</td><td>CORO</td><td>0 = riverbero puro</td></tr>
-        <tr><td>2</td><td>VELOCITA</td><td>coro, 0,1–3 Hz</td></tr>
-        <tr><td>3</td><td>DECADIMENTO</td><td>coda del riverbero</td></tr>
-        <tr><td>4</td><td>SMORZAMENTO</td><td>brillante → scuro</td></tr>
-        <tr><td>5</td><td>DIMENSIONE</td><td>50–150 %</td></tr>
-        <tr><td>6</td><td>PRE-DELAY</td><td>0–250 ms</td></tr>
-        <tr><td>7</td><td>TAGLIO BASSI</td><td>prima del riverbero</td></tr>
-        <tr><td>8</td><td>MODULAZIONE</td><td>della coda</td></tr>
-      </tbody></table>
-    </div>
   </div>
 </section>
 
@@ -1017,7 +980,7 @@ $('#btnCcDefault').addEventListener('click', () => {
    Messaggi nostri sulla porta Editor, F0 52 00 00 4D <comando> ... F7. Li capisce il firmware
    Extended dalla 1.29 (patches/strumenti/l6max/src/link.rs), gli altri li ignorano.
    I byte oltre 127 viaggiano come nei messaggi Zoom, sette in otto (pack78). */
-const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15 };
+const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16 };
 const ORDER = { ON: 0, HOLD: 1, CHANNEL: 2, OUTPUTS: 3, PADS: 4, INPUT: 5, MUTE: 6, FREEZE: 7, TAKE: 8, SAVE_TAKE: 9, LAYER: 10 };
 const PLACES = 32, BANKS = 16, ALL_CHANNELS = 17;
 const INST = {
@@ -1052,7 +1015,7 @@ function heard(d) {
   }
   if (cmd === ASK.FOLLOW) {
     const b = unpack78(a.slice(1));
-    if (a[0] === 3) mixerValues(b); else if (INST[a[0]]) instState(INST[a[0]], b);
+    if (a[0] === 3) mixerValues(b); else if (a[0] === 4) oursState(b); else if (INST[a[0]]) instState(INST[a[0]], b);
   } else if (cmd === ASK.METER) {
     ext.meter = { on: a[0], level: a[1], own: rd14(a, 2), all: rd14(a, 4), most: rd14(a, 6), mhz: rd14(a, 8) };
     Object.values(INST).forEach(renderMeter);
@@ -1074,7 +1037,7 @@ async function hello() {
 function follow(all) {
   if (!ext.ok || document.hidden) return;
   const tab = $('#tabs button.active').dataset.tab;
-  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : 0;
+  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : tab === 'fx' ? 4 : 0;
   if (which) say(ASK.FOLLOW, which, all ? 1 : 0);
 }
 setInterval(() => {
@@ -1082,6 +1045,7 @@ setInterval(() => {
   // Quello che era sotto le dita un attimo fa torna quello del mixer.
   Object.values(INST).forEach(i => { if (i.s) renderValues(i); });
   if (ext.ok && ext.mixer) mixerValues(ext.mixer);
+  if (ext.ours) renderOurs();
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) allNotesOff(); else follow(true); });
 
@@ -1333,6 +1297,135 @@ function presetValue(inst, index) {
   if (!used(inst, w)) return null;
   const b = toBytes(w), at = inst.letters + index;
   return inst.id === 1 && index >= 20 ? w[7 + (index - 20 >> 1)] >>> 16 * (index & 1) & 0xffff : b[at];
+}
+
+/* ---------------- I nostri effetti ----------------
+   Dal firmware 1.34. Numeri interi come li scrive il display: ms, %, decimi di Hz (patches/efx-loader, kept.rs). */
+const OURS = [
+  { name: 'TIMELAG', slot: 1, id: 0, what: 'delay a nastro lungo', p: [['Tempo', 3400, 20, x => ms(x)], ['Ripetizioni', 100], ['Tono', 100], ['Usura', 100], ['Saturazione', 100], ['Stereo', ['Dritto', 'Ping-pong']], ['Larghezza', 50], ['Hold', ['Libero', 'Bloccato']]] },
+  { name: 'CORALE', slot: 1, id: 1, what: 'coro e riverbero', p: [['Coro', 100], ['Vel. coro', 30, 1, x => (x / 10).toFixed(1) + ' Hz'], ['Decadimento', 100], ['Smorzamento', 100], ['Dimensione', 150, 50], ['Pre-delay', 250, 0, x => ms(x)], ['Taglio bassi', 100], ['Modulazione', 100]] },
+  { name: 'SCIA', slot: 2, id: 0, what: 'delay nel riverbero', p: [['Tempo', 2000, 20, x => ms(x)], ['Ripetizioni', 100], ['Tono eco', 100], ['Decadimento', 100], ['Smorzamento', 100], ['Dimensione', 150, 50], ['Modulazione', 100], ['Eco > riv', 100]] },
+  { name: 'ORBITAL', slot: 2, id: 1, what: 'bande in movimento', p: [['Modo', ['Deep', 'Orbit', 'Galaxy', 'Quant', 'EQ wave', 'EQ rand', 'Doppler', 'Rotary', 'Xphaser', 'Xflange', 'Xjet']], ['Vel. giro', 100], ['Spread', 100], ['EQ amt', 100], ['Motion', 100], ['Depth', 100], ['Sweep', 100], ['Peak EQ', 100]] },
+  { name: 'CORO DELAY', slot: 2, id: 4, what: 'coro e delay digitale', p: [['Coro', 100], ['Vel. coro', 30, 1, x => (x / 10).toFixed(1) + ' Hz'], ['Tempo', 3000, 20, x => ms(x)], ['Ripetizioni', 100], ['Tono', 100], ['Taglio bassi', 100], ['Stereo', ['Dritto', 'Ping-pong']], ['Coro diretto', 100]] },
+];
+/** Nell'ordine del pulsante con "Tutti": nome, tipo sul mixer, numero nel banco. */
+const EFFECTS = [['Hall', 0, 0], ['TIMELAG', 1, 0], ['CORALE', 1, 1], ['Room', 1, 2], ['SCIA', 2, 0], ['ORBITAL', 2, 1], ['CORO DELAY', 2, 4], ['Spring', 2, 2], ['Delay', 3, 0], ['Echo', 4, 0], ['AI NR', 5, 0]];
+const oursMoves = new Map();
+function setOurs(n, i, v) {
+  if (!oursMoves.size) setTimeout(() => {
+    for (const [, [a, b, c]] of oursMoves) say(ASK.EFFECT, 1, a, b, ...u14(c));
+    oursMoves.clear();
+  }, 20);
+  oursMoves.set(n * 8 + i, [n, i, v]);
+}
+const chooseEffect = (type, id) => say(ASK.EFFECT, 2, type, id, 0, 0);
+function buildOurs() {
+  for (const [name, type, id] of EFFECTS) {
+    const b = document.createElement('button');
+    b.textContent = name; b.dataset.effect = type + '-' + id;
+    b.addEventListener('click', () => chooseEffect(type, id));
+    $('#oursChoose').appendChild(b);
+  }
+  $$('#ours input[data-every]').forEach(c => c.addEventListener('change', () => { c.touched = Date.now(); say(ASK.EFFECT, 3, +c.dataset.every, c.checked ? 1 : 0, 0, 0); }));
+  OURS.forEach((e, n) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<h2>${e.name} <span class="pill">${e.what}</span><button>Scegli</button></h2><div class="knobs"></div>`;
+    $('button', card).addEventListener('click', () => chooseEffect(e.slot, e.id));
+    e.card = card;
+    e.ctl = e.p.map(([name, max, min, text], i) => {
+      const o = { name, set: v => setOurs(n, i, v) };
+      const k = Array.isArray(max) ? makeChoice({ ...o, choices: max }) : makeKnob({ ...o, max, min: min || 0, text: text || percent });
+      $('.knobs', card).appendChild(k);
+      return k;
+    });
+    $('#oursCards').appendChild(card);
+  });
+}
+function oursState(b) {
+  const half = n => b[2 * n] | b[2 * n + 1] << 8;
+  ext.ours = { type: half(0), banks: [half(1), half(2)], values: OURS.map((_, n) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => half(3 + 8 * n + i))) };
+  renderOurs();
+}
+function renderOurs() {
+  const s = ext.ok && st.edOut ? ext.ours : null, now = Date.now();
+  $('#ours').style.display = s ? '' : 'none';
+  $('#oursMissing').style.display = s ? 'none' : '';
+  $('#oursMissing').textContent = !st.edOut ? 'Collega il mixer e premi Connetti.' : 'Per regolare da qui i nostri effetti serve il firmware Extended 1.34 o più nuovo.';
+  if (!s) return;
+  const on = s.type + '-' + (s.type === 1 || s.type === 2 ? s.banks[s.type - 1] & 0xff : 0);
+  $$('#oursChoose button').forEach(b => b.classList.toggle('on', b.dataset.effect === on));
+  $$('#ours input[data-every]').forEach(c => { if (now - (c.touched || 0) > 700) c.checked = !!(s.banks[c.dataset.every - 1] & 0x100); });
+  OURS.forEach((e, n) => {
+    const here = on === e.slot + '-' + e.id;
+    e.card.classList.toggle('now', here);
+    $('button', e.card).disabled = here;
+    $('button', e.card).textContent = here ? 'In uso' : 'Scegli';
+    e.ctl.forEach((k, i) => { if (now - k.touched > 700) k.show(s.values[n][i]); });
+  });
+}
+
+/* ---------------- Preparare i campioni ---------------- */
+let audioFolder = null, audioChain = Promise.resolve();
+function wavOf(audio) {
+  const ch = Math.min(2, audio.numberOfChannels), n = audio.length, size = n * ch * 3, rate = audio.sampleRate;
+  const v = new DataView(new ArrayBuffer(44 + size + (size & 1)));
+  const text = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); v.setUint32(4, v.byteLength - 8, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 3, true);
+  v.setUint16(32, ch * 3, true); v.setUint16(34, 24, true); text(36, 'data'); v.setUint32(40, size, true);
+  const data = Array.from({ length: ch }, (_, c) => audio.getChannelData(c));
+  for (let i = 0, o = 44; i < n; i++) for (const d of data) {
+    const x = Math.max(-8388608, Math.min(8388607, Math.round(d[i] * 8388608)));
+    v.setUint8(o++, x & 255); v.setUint8(o++, x >> 8 & 255); v.setUint8(o++, x >> 16 & 255);
+  }
+  return new Blob([v.buffer], { type: 'audio/wav' });
+}
+/** Al massimo 60 lettere in tutto: di più il mixer non le tiene nelle scene. */
+function wavName(name, n) {
+  const base = name.replace(/\.[^.]*$/, '').normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() || 'CAMPIONE', tail = n ? '_' + n : '';
+  return base.slice(0, 56 - tail.length).trim() + tail + '.wav';
+}
+async function prepareAudio(file) {
+  const li = document.createElement('li');
+  li.textContent = file.name + ': converto…';
+  $('#audioDone').appendChild(li);
+  try {
+    // Alla frequenza del mixer ci pensa il browser.
+    const audio = await new OfflineAudioContext(2, 1, ext.hertz).decodeAudioData(await file.arrayBuffer());
+    const blob = wavOf(audio);
+    let name = wavName(file.name, 0);
+    if (audioFolder) {
+      for (let n = 1; n < 100; n++) {
+        try { await audioFolder.getFileHandle(name); } catch (e) { if (e.name === 'NotFoundError') break; throw e; }
+        name = wavName(file.name, n);
+      }
+      const w = await (await audioFolder.getFileHandle(name, { create: true })).createWritable();
+      await w.write(blob); await w.close();
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    li.className = 'ok';
+    li.textContent = `${name}: ${audio.duration.toFixed(1)} s, ${audio.sampleRate / 1000} kHz`;
+  } catch (e) {
+    li.className = 'bad';
+    li.textContent = file.name + (e.name === 'EncodingError' ? ': il browser non sa leggere questo formato' : ': non riuscito (' + e.message + ')');
+  }
+}
+const takeAudio = list => { for (const f of [...list]) audioChain = audioChain.then(() => prepareAudio(f)); };
+$('#audioPick').addEventListener('click', () => $('#audioFiles').click());
+$('#audioFiles').addEventListener('change', () => { takeAudio($('#audioFiles').files); $('#audioFiles').value = ''; });
+$('#drop').addEventListener('dragover', e => { e.preventDefault(); $('#drop').classList.add('over'); });
+$('#drop').addEventListener('dragleave', () => $('#drop').classList.remove('over'));
+$('#drop').addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove('over'); takeAudio(e.dataTransfer.files); });
+if (window.showDirectoryPicker) {
+  $('#audioFolder').hidden = false;
+  $('#audioFolder').addEventListener('click', async () => {
+    try { audioFolder = await showDirectoryPicker({ mode: 'readwrite' }); $('#audioWhere').textContent = 'Vanno nella cartella ' + audioFolder.name + '.'; }
+    catch (e) { if (e.name !== 'AbortError') $('#audioWhere').textContent = 'Lì non posso scrivere: ' + e.message; }
+  });
 }
 
 /* ---------------- OCTO ---------------- */
@@ -1730,6 +1823,8 @@ function renderExt() {
     el.textContent = !st.edOut ? 'Collega il mixer e premi Connetti.' : `Questo mixer non risponde per ${i.name}: serve il firmware Extended 1.29 o più nuovo.`;
     $(`[data-inst="${i.id}"]`).style.opacity = ext.ok ? '' : '.45';
   });
+  if (!ext.ok) ext.ours = null;
+  renderOurs();
   const rate = $('#rateInfo');
   rate.textContent = ext.ok ? (ext.hertz === 44100 ? '44,1 kHz' : '48 kHz') : 'non si legge con questo firmware';
   $('#ratePill').textContent = ext.ok ? rate.textContent : '';
@@ -1766,7 +1861,7 @@ $('#scenePadsImport').addEventListener('change', e => {
   f.text().then(t => { const j = JSON.parse(t); if (Array.isArray(j.scenePads)) { scenePads = j.scenePads; store.set('scenePads', scenePads); renderScenePads(); } });
 });
 
-buildOcto(); buildGrana();
+buildOcto(); buildGrana(); buildOurs();
 Object.values(INST).forEach(i => { buildBar(i); buildPresets(i); buildPiano(i); });
 renderExt();
 buildStrips(); renderPads(); renderScenePads(); renderFx(); renderSettings(); renderAux(); renderCcMap();

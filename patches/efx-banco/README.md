@@ -7,6 +7,9 @@ Lo slot **Spring** della L6max tiene quattro effetti, uno alla volta:
 - **CORO DELAY** (0.9): chorus seguito da un delay digitale;
 - **Spring originale**: il riverbero a molla di serie.
 
+Con **Tutti** (1.6), l'ultima voce del menu, il pulsante dell'effetto passa per ognuno, in quest'ordine, e poi va a Delay. Vale anche per
+[Effetto Room](../efx-banco-room/README.md): TIMELAG, CORALE, Room originale.
+
 ORBITAL + SCIA (0.6–0.8) è stato tolto: costava il doppio di SCIA e bloccava il mixer.
 Chi lo aveva salvato, anche in una scena, trova SCIA.
 
@@ -49,7 +52,24 @@ spegnimento. Tenendo premuto un tasto **SCENE** per salvare la scena si salva
 anche l'effetto Spring scelto; richiamando la scena torna quello. Le scene
 salvate prima non cambiano l'effetto.
 
-Con SCIA, ORBITAL e CORO DELAY, **TAP** apre l'editor degli 8 encoder come prima.
+## Valori, TAP e spie (1.6)
+
+Valgono per tutti i nostri effetti, anche del banco Room (`keeper.rs` e `kept.rs` in efx-loader, dentro
+[`scripts/toolkit.patch`](../../scripts/toolkit.patch)).
+
+- **TAP** con un effetto che ha un tempo (TIMELAG, SCIA, CORO DELAY): i tocchi brevi lo battono, tenuto mezzo secondo apre o chiude
+  gli encoder. Con CORALE e ORBITAL un tocco apre e chiude gli encoder.
+- **Spia** di Room o Spring: lampeggia, mezzo secondo sì e mezzo no, quando suona uno dei nostri.
+- **`EFFETTI.TXT`** nella radice della microSD: `N` sono i valori di adesso, scritti quattro secondi dopo l'ultima modifica; `A`–`D`
+  quelli delle scene, scritti quando tieni premuto SCENE. Gli otto numeri sono gli encoder: ms, %, decimi di Hz, scelte da 0; `-`
+  lascia com'è. HOLD non si salva mai. Durante una registrazione il file aspetta lo STOP.
+
+```
+A SCIA=375 45 60 70 35 100 40 50
+A TIMELAG=1500 60 60 25 30 0 0 -
+```
+
+Una scena salvata prima della 1.6 non ha valori suoi: richiamandola restano quelli di adesso.
 
 Il pacchetto usa le preferenze (config-loader) e il menu (menu-loader) senza
 dichiararli: li portano midi-in-mixer e pad-per-scena come unità a sé. Se

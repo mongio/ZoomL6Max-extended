@@ -32,6 +32,7 @@ pub static VARIANTS: Variants = Variants {
     controls: || Some(&CONTROLS),
     name: || b"SCIA",
     block: || Some(blocks!(scia::Scia)),
+    bank: None,
 };
 
 unsafe fn nothing() {}

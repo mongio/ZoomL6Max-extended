@@ -10,7 +10,7 @@ firmware is not in this repository: you build yours from your own `L6max.bin` 1.
 
 The mixer's display and menus are in Italian; the guide gives the meaning of every name.
 
-## What it adds (version 1.5, the mixer shows 1.33)
+## What it adds (version 1.6, the mixer shows 1.34)
 
 | Part | What it does |
 | --- | --- |
@@ -26,6 +26,16 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 | **MIDI** | long SysEx from MIDI IN to USB, optional mixer control from the MIDI IN jack |
 | **Looper** | derekstavis's four-part looper |
 | **Editor** | a WebMIDI page for mixer, pads, settings, OCTO, GRANA, presets and banks |
+
+### New in 1.6
+
+- The effect button can go through all the effects of Room and Spring, the stock ones included (*Tutti* in the menu).
+- The lamp of Room or Spring blinks when one of our effects is playing.
+- TAP sets the time of TIMELAG, SCIA and CORO DELAY; held for half a second, it gives the encoders to the effect.
+- The values of our effects stay after power-off and are saved with the scenes.
+- The editor sets our effects and converts MP3, M4A, FLAC and OGG into WAV.
+- Fixed: TIMELAG stayed silent when you came back to it with HOLD on.
+- Not tried on the real mixer yet.
 
 ### New in 1.5
 

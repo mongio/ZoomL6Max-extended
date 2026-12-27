@@ -5,6 +5,7 @@
 //!   0.9 anche CORO DELAY (coro → delay digitale).
 //!   ORBITAL + SCIA (0.6-0.8) è stato tolto nella 0.9: bloccava il mixer. Chi
 //!   lo aveva salvato trova SCIA.
+//! - "Tutti" (1.6): il pulsante dell'effetto passa per ognuno, in quest'ordine.
 //! - La scelta è salvata nelle preferenze e, tenendo premuto SCENE, anche
 //!   nella scena: richiamando la scena torna l'effetto che c'era.
 //! - Le scene salvate prima di questa versione non cambiano l'effetto.
@@ -18,8 +19,7 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::efx_loader::controls::Effect;
-use crate::efx_loader::variants::{Block, Variants, blocks};
-use crate::rust::config::Config;
+use crate::efx_loader::variants::{Bank, Block, Ours, Variants, blocks};
 use crate::rust::prelude::*;
 
 // One math module for every effect, from efx-loader (SCIA uses it).
@@ -51,8 +51,6 @@ pub const STOCK: u32 = 2;
 const REMOVED_ORBSCIA: u32 = 3;
 /// CORO DELAY (0.9).
 pub const CORODELAY: u32 = 4;
-const NONE: u32 = 255;
-const SCENES: usize = 4;
 
 config_keys! {
     namespace "efx-banco";
@@ -69,6 +67,7 @@ menu_items! {
     SUBMENU => "ORBITAL" => action(choose_orbital);
     SUBMENU => "CORO DELAY" => action(choose_corodelay);
     SUBMENU => "Spring originale" => action(choose_stock);
+    SUBMENU => "Tutti" => action(choose_all);
 }
 
 const NOTICE_DONE: u32 = 0x0f;
@@ -95,35 +94,47 @@ static BANCO_RUNNING: AtomicU32 = AtomicU32::new(SCIA);
 #[unsafe(no_mangle)]
 static BANCO_LOADED: AtomicU32 = AtomicU32::new(0);
 
-/// Scene diagnostics: recalls seen, last stored value read, saves done.
-#[unsafe(no_mangle)]
-static BANCO_SCENE_RECALLS: AtomicU32 = AtomicU32::new(0);
-#[unsafe(no_mangle)]
-static BANCO_SCENE_WANTED: AtomicU32 = AtomicU32::new(0);
-#[unsafe(no_mangle)]
-static BANCO_SCENE_SAVES: AtomicU32 = AtomicU32::new(0);
+static BANK: Bank = Bank {
+    slot: 2,
+    stock: STOCK,
+    order: &[SCIA, ORBITAL, CORODELAY, STOCK],
+    known,
+    effects: &[
+        Ours {
+            id: SCIA,
+            controls: &scia_controls::CONTROLS,
+            initial: scia_controls::initial,
+            time: Some(0),
+            held: None,
+        },
+        Ours {
+            id: ORBITAL,
+            controls: &orbital_controls::CONTROLS,
+            initial: orbital_controls::initial,
+            time: None,
+            held: None,
+        },
+        Ours {
+            id: CORODELAY,
+            controls: &corodelay_controls::CONTROLS,
+            initial: corodelay_controls::initial,
+            time: Some(2),
+            held: None,
+        },
+    ],
+    current: &BANCO_CURRENT,
+    loaded: &BANCO_LOADED,
+    every: AtomicU32::new(0),
+    stored: AtomicU32::new(u32::MAX),
+    selection: SELECTION,
+    scenes: [SCENE_A, SCENE_B, SCENE_C, SCENE_D],
+};
 
-pub static VARIANTS: Variants = Variants { prepare, stock, controls, name, block };
+pub static VARIANTS: Variants =
+    Variants { prepare, stock: || BANK.is_stock(), controls, name, block, bank: Some(&BANK) };
 
 unsafe fn prepare() {
-    if BANCO_LOADED.load(Ordering::Acquire) == 1 {
-        return;
-    }
-    match unsafe { Config::connect() } {
-        Ok(config) => {
-            let chosen = SELECTION.read(&config).unwrap_or(SCIA);
-            BANCO_CURRENT.store(known(chosen).unwrap_or(SCIA), Ordering::Release);
-            BANCO_LOADED.store(1, Ordering::Release);
-        }
-        Err(e) => {
-            let code = match e {
-                crate::rust::config::ConfigError::Unavailable => 0x10,
-                crate::rust::config::ConfigError::InvalidValue => 0x20,
-                crate::rust::config::ConfigError::Rejected => 0x30,
-            };
-            BANCO_LOADED.store(code, Ordering::Release);
-        }
-    }
+    unsafe { BANK.prepare() }
 }
 
 /// A saved choice as a variant of today; None when nothing was saved.
@@ -150,10 +161,6 @@ fn block() -> Option<Block> {
         CORODELAY => blocks!(corodelay::CoroDelay),
         _ => blocks!(scia::Scia),
     })
-}
-
-fn stock() -> bool {
-    BANCO_CURRENT.load(Ordering::Acquire) == STOCK
 }
 
 fn controls() -> Option<&'static Effect> {
@@ -193,115 +200,36 @@ pub unsafe fn process_sample(_: *mut u8, _: f32, _: f32) -> (f32, f32) {
     (0.0, 0.0)
 }
 
-fn scene_key(scene: usize) -> crate::rust::config::Preference<u32> {
-    match scene {
-        0 => SCENE_A,
-        1 => SCENE_B,
-        2 => SCENE_C,
-        _ => SCENE_D,
-    }
-}
-
-/// Task context: make `chosen` the Spring effect, save it if asked, and
-/// reselect the slot when it is on.
-unsafe fn choose(chosen: u32, save: bool) -> bool {
-    unsafe { prepare() };
-    let previous = BANCO_CURRENT.swap(chosen, Ordering::AcqRel);
-    BANCO_LOADED.store(1, Ordering::Release);
-    let saved = !save
-        || unsafe { Config::connect() }
-            .and_then(|config| {
-                SELECTION.stage(&config, chosen)?;
-                config.request_save()
-            })
-            .is_ok();
-    if previous != chosen {
-        unsafe { crate::efx_loader::variant_changed(2) };
-    }
-    saved
-}
-
 /// The mark goes on the effect in force.
 unsafe extern "C" fn open_menu() -> u32 {
-    unsafe { prepare() };
-    let row = match BANCO_CURRENT.load(Ordering::Acquire) {
-        ORBITAL => 1,
-        CORODELAY => 2,
-        STOCK => 3,
-        _ => 0,
-    };
-    unsafe { menu_open_marked(row) }
+    unsafe {
+        BANK.prepare();
+        menu_open_marked(BANK.row())
+    }
 }
 
-unsafe fn menu_choice(chosen: u32) -> u32 {
-    let ok = unsafe { choose(chosen, true) };
+unsafe fn menu_choice(row: usize) -> u32 {
+    let ok = unsafe { BANK.menu(row) };
     unsafe { gui_notification_show(if ok { NOTICE_DONE } else { NOTICE_ERROR }) };
     0
 }
 
 unsafe extern "C" fn choose_scia() -> u32 {
-    unsafe { menu_choice(SCIA) }
+    unsafe { menu_choice(0) }
 }
 
 unsafe extern "C" fn choose_orbital() -> u32 {
-    unsafe { menu_choice(ORBITAL) }
+    unsafe { menu_choice(1) }
 }
 
 unsafe extern "C" fn choose_corodelay() -> u32 {
-    unsafe { menu_choice(CORODELAY) }
+    unsafe { menu_choice(2) }
 }
 
 unsafe extern "C" fn choose_stock() -> u32 {
-    unsafe { menu_choice(STOCK) }
+    unsafe { menu_choice(3) }
 }
 
-// ---------------------------------------------------------------- scenes
-
-#[function_entry_hook(scene_recall)]
-pub unsafe fn banco_scene_recall(index: u32) -> i32 {
-    // The scene's effect goes in before the stock recall selects the slot.
-    let mut wanted = NONE;
-    if (index as usize) < SCENES {
-        unsafe { prepare() };
-        if let Ok(config) = unsafe { Config::connect() } {
-            wanted = scene_key(index as usize).read(&config).unwrap_or(NONE);
-        }
-    }
-    BANCO_SCENE_RECALLS.fetch_add(1, Ordering::Relaxed);
-    BANCO_SCENE_WANTED.store(wanted, Ordering::Relaxed);
-    let stored = known(wanted);
-    let wanted = stored.unwrap_or(SCIA);
-    let changed = stored.is_some() && wanted != BANCO_CURRENT.load(Ordering::Acquire);
-    if changed {
-        BANCO_CURRENT.store(wanted, Ordering::Release);
-    }
-    let action = hook_continue(index);
-    if changed {
-        // Also when the slot stays on Spring, which the stock recall
-        // does not reselect; and remembered for the next power-on.
-        unsafe { crate::efx_loader::variant_changed(2) };
-        if let Ok(config) = unsafe { Config::connect() } {
-            let _ = SELECTION.stage(&config, wanted).and_then(|_| config.request_save());
-        }
-    }
-    action
-}
-
-#[function_entry_hook(scene_save)]
-pub unsafe fn banco_scene_save(index: u32) {
-    let action = hook_continue(index);
-    if (index as usize) < SCENES {
-        unsafe { prepare() };
-        let chosen = BANCO_CURRENT.load(Ordering::Acquire);
-        if let Ok(config) = unsafe { Config::connect() } {
-            if scene_key(index as usize)
-                .stage(&config, chosen)
-                .and_then(|_| config.request_save())
-                .is_ok()
-            {
-                BANCO_SCENE_SAVES.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-    }
-    action
+unsafe extern "C" fn choose_all() -> u32 {
+    unsafe { menu_choice(4) }
 }

@@ -1,6 +1,15 @@
 #![allow(dead_code)]
 #[path = "../efx-loader/l6max/src/math.rs"]
 mod math;
+#[path = "../efx-loader/l6max/src/controls.rs"]
+mod controls;
+#[path = "../efx-loader/l6max/src/kept.rs"]
+mod kept;
+/// The display, for `controls`.
+mod knob_dialog {
+    pub fn prepare_external_text() -> bool { false }
+    pub fn show_external_text(_: &[u8], _: &[u8]) -> bool { false }
+}
 #[path = "../comune/linea.rs"]
 pub mod linea;
 #[path = "../comune/lastra.rs"]
@@ -87,6 +96,58 @@ mod tests {
         let sc = std::mem::size_of::<scia::Scia>();
         println!("timelag {t} bytes, nebbia {n} bytes, scia {sc} bytes, workspace {WORKSPACE}");
         assert!(t <= WORKSPACE && n <= WORKSPACE && sc <= WORKSPACE);
+    }
+
+    #[test]
+    fn values_are_kept_as_written() {
+        use controls::{Kind, Parameter};
+        use kept::*;
+        let ms = Parameter { title: b"T", kind: Kind::Number { step: 20.0, min: 20.0, max: 3400.0, scale: 1.0, unit: b"", ring_min: 20.0, ring_max: 3400.0 } };
+        let share = Parameter { title: b"T", kind: Kind::Number { step: 0.01, min: 0.0, max: 1.0, scale: 100.0, unit: b"", ring_min: 0.0, ring_max: 100.0 } };
+        let hertz = Parameter { title: b"T", kind: Kind::Number { step: 0.1, min: 0.1, max: 3.0, scale: 1.0, unit: b"", ring_min: 0.1, ring_max: 3.0 } };
+        let names = Parameter { title: b"T", kind: Kind::Choice { names: &[b"A", b"B", b"C"] } };
+        for (p, last) in [(&ms, 3400u16), (&share, 100), (&hertz, 30), (&names, 2)] {
+            for n in 0..=last {
+                let v = value_of(p, n);
+                if let Kind::Number { min, .. } = p.kind { if whole(p, min) > n { continue; } }
+                assert_eq!(whole(p, v), n);
+            }
+        }
+        assert_eq!(value_of(&ms, 16_000), 3400.0);
+        assert_eq!(value_of(&names, 9), 2.0);
+
+        let mut rows = [EMPTY; ROWS];
+        rows[0][2] = [375, 45, 60, 70, 35, 100, 40, 50];
+        rows[4][4] = [50, 6, 3000, 0, 85, 20, 1, 0];
+        rows[1][0] = [3400, 100, 60, 25, 30, 0, 0, NONE];
+        let mut text = [0u8; FILE];
+        let length = write(&rows, &mut text);
+        println!("{}", std::str::from_utf8(&text[..length]).unwrap());
+        let mut back = [EMPTY; ROWS];
+        read(&text[..length], &mut back);
+        assert_eq!(rows, back);
+        // As long as it can be; broken lines; what a hand can write.
+        let mut full = [[[9999u16; VALUES]; EFFECTS]; ROWS];
+        full[2][1][3] = 16_000;
+        let length = write(&full, &mut text);
+        assert!(length < FILE);
+        read(&text[..length], &mut back);
+        assert_eq!(full, back);
+        read(b"A SCIA=1 2\nB SCIA\nZ SCIA=1\nA NIENTE=3\nC TIMELAG=5 x 99999 7 7 7 7 7 7 7\r\nN SCIA= 4  5\t6", &mut back);
+        assert_eq!(back[1][2], [1, 2, NONE, NONE, NONE, NONE, NONE, NONE]);
+        assert_eq!(back[2], EMPTY[..]);
+        assert_eq!(back[3][0], [5, NONE, NONE, 7, 7, 7, 7, 7]);
+        assert_eq!(back[0][2][..3], [4, 5, 6]);
+
+        let mut taps = Taps::NEW;
+        assert_eq!(taps.tap(1000), None);
+        assert_eq!(taps.tap(1500), Some(500));
+        assert_eq!(taps.tap(2010), Some(505));
+        for n in 0..8 { taps.tap(2010 + 400 * (n + 1)); }
+        assert_eq!(taps.tap(2010 + 3600), Some(400));
+        assert_eq!(taps.tap(20_000), None);
+        taps.forget();
+        assert_eq!(taps.tap(20_300), None);
     }
 
     #[test]

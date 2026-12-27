@@ -60,8 +60,7 @@ fn assign(p: &mut Parameters, index: usize, v: f32) {
     }
 }
 
-unsafe fn value(state: *mut u8, index: usize) -> f32 {
-    let p = unsafe { processor(state) }.current;
+fn read(p: &Parameters, index: usize) -> f32 {
     match index {
         0 => p.time_ms,
         1 => p.feedback,
@@ -73,6 +72,15 @@ unsafe fn value(state: *mut u8, index: usize) -> f32 {
         7 => p.mix,
         _ => 0.0,
     }
+}
+
+unsafe fn value(state: *mut u8, index: usize) -> f32 {
+    read(unsafe { &processor(state).current }, index)
+}
+
+/// What a parameter is until it is turned.
+pub fn initial(index: usize) -> f32 {
+    read(&Parameters::default(), index)
 }
 
 unsafe fn apply(state: *mut u8, index: usize, v: f32) {

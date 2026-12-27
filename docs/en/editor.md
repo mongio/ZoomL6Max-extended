@@ -3,8 +3,8 @@
 [Italiano](../editor.md) · **English**
 
 A single file, `editor/l6max-editor-en.html`, with no external libraries. It works in Chrome and Edge with WebMIDI (it needs the
-SysEx permission), on Android too. It is made for versions 1.4 and 1.5 (the mixer shows 1.32 or 1.33) and also works with 1.3,
-where the OCTO and GRANA pages stay off.
+SysEx permission), on Android too. It is made for 1.6 (the mixer shows 1.34) and also works with older versions; with 1.3
+the OCTO and GRANA pages stay off.
 
 The mixer's display is in Italian: hover over a knob to see what the mixer calls it.
 
@@ -23,8 +23,11 @@ choose them in the **MIDI ports** tab: *Mixer Control* for CCs and notes, *Edito
 - **Mixer**: 8 channels (EQ, sub-mix, AUX 1/2, EFX send, pan, level, mute), scenes A–D, effect type, CH5/CH6 MONO, USB,
   compressor. The values are read from the mixer when you connect and follow what you do there, scenes included.
 - **Pads**: each pad's file, mode, level, MIDI note, clock sync, play and stop.
+- **Prepare samples**, on the same tab: converts MP3, M4A, FLAC, OGG and WAV into 24-bit WAV at the mixer's rate, inside the browser.
+  The files go to your downloads, or straight into the folder you choose (with the card in the computer, `SOUND_PAD/COMUNE`).
 - **Pads per scene**: only for the stock firmware. With Extended the mixer does it by itself.
-- **Effects**: the two parameters of each stock effect, and the encoder table of ours, which are set on the mixer with TAP.
+- **Effects**: the effect in use, *all* for Room and Spring, every value of our effects (from firmware 1.34) and the two parameters of
+  each stock effect.
 - **OCTO** and **GRANA**: see below.
 - **Settings**: battery, auto power off, recorder mode, MIDI, monitor and sub-out points, mix-minus, USB audio mode, AUX
   pre/post, date and time. The sample rate can only be read.
