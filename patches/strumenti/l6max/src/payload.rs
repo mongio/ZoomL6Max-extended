@@ -94,7 +94,7 @@ menu_items! {
     SUBMENU => "Uscite, MIDI" => submenu(open_settings);
     LEVEL_3 => "Uscite" => submenu(open_grana_outputs);
     LEVEL_4 => "Stereo su 8" => action(grana_outputs);
-    LEVEL_4 => "Canali 7-8" => action(grana_outputs);
+    LEVEL_4 => "Master + Aux" => action(grana_outputs);
     LEVEL_4 => "Master + Sub" => action(grana_outputs);
     LEVEL_3 => "Canale MIDI" => submenu(open_grana_channel);
     LEVEL_4 => "Spento" => action(grana_channel);
@@ -463,6 +463,17 @@ fn meter_turn(at: usize) {
 
 // ---------------------------------------------------------------- pages
 
+fn meter_look(at: usize) {
+    match at {
+        6 => meter_turn(6),
+        7 => dialog(b"AZZERA MASSIMO", TO_THE_RIGHT),
+        _ => {}
+    }
+}
+
+/// What a knob that does something wants: short, for GRANA's band.
+const TO_THE_RIGHT: &[u8] = b"A DESTRA";
+
 /// OCTO's pages have their numbers, GRANA's start here.
 const GRANA_PAGES: usize = 16;
 
@@ -490,6 +501,15 @@ fn page_turn(page: usize, encoder: u32, delta: i32) {
     match page.checked_sub(GRANA_PAGES) {
         Some(page) => grana::page_turn(page, encoder, delta),
         None => octo::page_turn(page, encoder, delta),
+    }
+}
+
+/// What encoder `encoder` does and where it is, without moving it.
+fn page_look(page: usize, encoder: u32) {
+    quiet(1500);
+    match page.checked_sub(GRANA_PAGES) {
+        Some(page) => grana::page_look(page, encoder),
+        None => octo::page_look(page, encoder),
     }
 }
 

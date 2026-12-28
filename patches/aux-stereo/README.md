@@ -9,12 +9,13 @@ principale. Gli encoder dei canali diventano:
 
 | Encoder | Parametro |
 | --- | --- |
-| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX, EQ FREQ, EQ MID, EQ HIGH, EQ LOW; con CANALE su EFFETTO i parametri dell'effetto |
-| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT, EFFETTO |
+| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX, ESA, EQ FREQ, EQ MID, EQ HIGH, EQ LOW; con CANALE su EFFETTO i parametri dell'effetto |
+| 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT, EFFETTO, GRANA |
 | 3 | FORMA: seno, triangolo, rampa su, rampa giù, quadra, casuale |
 | 4 | VELOCITÀ: da 0,02 a 10 Hz |
 | 5 | SYNC: off, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
 | 6 | PROFONDITÀ: 0 = spento |
+| 7 | con CANALE su GRANA: come si seguono gli strati |
 | 8 | passa da LFO 1 a LFO 2 e viceversa |
 
 Si esce con **TAP**, con un pulsante di modo (LEVEL, PAN, AUX…) o con MENU.
@@ -90,6 +91,24 @@ SERVE AUX STEREO).
 - Fra due casse vicine la potenza resta costante.
 - LEVEL e SUB-MIX (o AUX 1) fanno da equilibrio fra davanti e dietro.
 - Un canale stereo ruota tenendo la sua larghezza: sinistro e destro stanno su due casse vicine.
+
+## Sei casse: ESA (1.6)
+
+Vale per qualsiasi canale. Il giro, verso destra: MASTER L → MASTER R → AUX SEND 2 → SUB OUT R → SUB OUT L → AUX SEND 1. Le casse
+del MASTER davanti, quelle degli AUX ai lati, quelle del SUB OUT dietro. Servono l'AUX stereo, l'interruttore del SUB OUT su SUB-MIX
+e, sul canale, LEVEL, SUB-MIX e AUX 1 alzati. Forme, velocità e profondità come per QUAD.
+
+## Gli strati di GRANA (1.6)
+
+Con CANALE su **GRANA** e le sue uscite su MASTER + AUX o MASTER + SUB girano i quattro strati, che escono separati. La destinazione è
+QUAD (le quattro uscite scelte in GRANA) o ESA (tutte e sei). L'encoder 7, STRATI:
+
+- **IN CERCHIO**: a distanze uguali, tutti nello stesso verso;
+- **OPPOSTI**: 1 e 3 in un verso, 2 e 4 nell'altro;
+- **IN FILA**: uno vicino all'altro, il primo davanti;
+- **UNITI**: tutti nello stesso punto.
+
+A profondità 0 ogni strato sta sulla sua uscita. L'AUX stereo qui non serve.
 
 Un task calcola i guadagni ogni 16 ms con le curve di serie e li manda come
 rampe di serie da 16 ms (`l6max/src/lfo.rs`).

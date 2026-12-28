@@ -25,6 +25,11 @@
 //! A send or a level at 0 stays at 0: an LFO does not open a closed or muted
 //! send.
 //!
+//! 1.6: ESA turns a channel around six speakers: MASTER in front, the stereo
+//! AUX at the sides, the SUB OUT behind. With CANALE on GRANA its four layers,
+//! when they go straight to the outputs, turn around the four of them or
+//! around all six; the seventh encoder says how they follow one another.
+//!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
@@ -47,7 +52,8 @@ const LEVELS: usize = 0x8046_00a4;
 /// speed 7, sync 4, depth 7, one more channel bit (0.9: 8 = MASTER,
 /// 9 = SUB OUT) and 4 bits (1.0): on a channel the first is one more
 /// destination bit, on EFFETTO they are the effect's number and the
-/// destination is the parameter.
+/// destination is the parameter. 1.6: channel 11 = GRANA, whose destination is
+/// 0 its own outputs or 1 all six, with two bits more for `layers`.
 #[derive(Clone, Copy, PartialEq)]
 struct Lfo {
     dest: u32,
@@ -57,6 +63,8 @@ struct Lfo {
     sync: u32,
     depth: u32,
     effect: u32,
+    /// How GRANA's layers follow one another.
+    layers: u32,
 }
 
 const PAN: u32 = 0;
@@ -70,14 +78,28 @@ const EQ_FREQ: u32 = 7;
 const EQ_MID: u32 = 8;
 const EQ_HIGH: u32 = 9;
 const EQ_LOW: u32 = 10;
-const DESTS: u32 = 11;
+const HEX: u32 = 11;
+/// The order of the encoder: the numbers are in the saved settings.
+const DESTS: [u32; 12] =
+    [PAN, LEVEL, AUX1, AUX2, EFX, QUAD_SUB, QUAD_AUX, HEX, EQ_FREQ, EQ_MID, EQ_HIGH, EQ_LOW];
 /// The destinations that move a value of the channel (the others turn it).
 const VALUES: usize = 5;
 
-const TARGETS: u32 = 11;
+const TARGETS: u32 = 12;
 const MASTER: u32 = 8;
 const SUB_OUT: u32 = 9;
 const EFFECT: u32 = 10;
+const GRANA: u32 = 11;
+/// GRANA's destinations: around its own four outputs, around six.
+const OWN: u32 = 0;
+const SIX: u32 = 1;
+
+/// How the layers go: at equal distances; 1 and 3 one way, 2 and 4 the other;
+/// close, one behind the other; all in one place.
+const FOLLOW: [&[u8]; 4] = [b"IN CERCHIO", b"OPPOSTI", b"IN FILA", b"UNITI"];
+const OPPOSITE: u32 = 1;
+const IN_LINE: u32 = 2;
+const TOGETHER: u32 = 3;
 /// Parameters of an effect.
 const PARAMETERS: usize = 8;
 
@@ -96,7 +118,7 @@ const SYNCS: [(&[u8], u32); 9] = [
 ];
 
 /// Pan, channel 1, sine, about 0.5 Hz, no sync, depth 0 (off).
-const DEFAULT: Lfo = Lfo { dest: PAN, channel: 0, shape: 0, speed: 66, sync: 0, depth: 0, effect: 0 };
+const DEFAULT: Lfo = Lfo { dest: PAN, channel: 0, shape: 0, speed: 66, sync: 0, depth: 0, effect: 0, layers: 0 };
 /// Not stored (a scene saved before the 0.8): leave the LFO as it is.
 const NONE: u32 = u32::MAX;
 
@@ -111,11 +133,13 @@ impl Lfo {
             | self.depth << 20
             | (self.channel >> 3) << 27
             | more << 28
+            | if self.channel == GRANA { self.layers << 29 } else { 0 }
     }
 
     fn unpack(v: u32) -> Option<Self> {
         let channel = v >> 3 & 7 | (v >> 27 & 1) << 3;
         let on_effect = channel == EFFECT;
+        let on_grana = channel == GRANA;
         let lfo = Lfo {
             dest: v & 7 | if on_effect { 0 } else { (v >> 28 & 1) << 3 },
             channel,
@@ -124,9 +148,10 @@ impl Lfo {
             sync: v >> 16 & 15,
             depth: v >> 20 & 127,
             effect: if on_effect { v >> 28 } else { 0 },
+            layers: if on_grana { v >> 29 & 3 } else { 0 },
         };
-        ((on_effect || v >> 29 == 0)
-            && lfo.dest < DESTS
+        ((on_effect || v >> 29 == 0 || on_grana && v >> 31 == 0)
+            && lfo.dest < if on_grana { 2 } else { DESTS.len() as u32 }
             && lfo.channel < TARGETS
             && lfo.shape < SHAPES.len() as u32
             && lfo.sync < SYNCS.len() as u32
@@ -362,8 +387,9 @@ struct Runner {
     speaker: u32,
 }
 
-/// One step: the wave (-1..1) and the place on the circle of speakers
-/// (0 front left, 1 front right, 2 rear right, 3 rear left, 4 = 0).
+/// One step: the wave (-1..1) and the place on the circle of speakers, each
+/// one further to the right: 0 front left, 1 front right, 2 rear right, 3 rear
+/// left; of six: MASTER L, R, AUX R, SUB R, SUB L, AUX L.
 #[derive(Clone, Copy)]
 struct Step {
     value: f32,
@@ -382,7 +408,8 @@ impl Runner {
         self.seed >> 8
     }
 
-    fn step(&mut self, lfo: Lfo, ms: u32) -> Step {
+    fn step(&mut self, lfo: Lfo, ms: u32, speakers: u32) -> Step {
+        let all = speakers as f32;
         let clocks = SYNCS[lfo.sync as usize % SYNCS.len()].1;
         let next = if clocks != 0 { synced_phase(clocks) } else { None };
         let phase = next.unwrap_or_else(|| {
@@ -392,19 +419,19 @@ impl Runner {
         if phase < self.phase {
             self.random = self.next_random() as f32 / 8_388_608.0 - 1.0;
         }
-        let quarter = (phase * 4.0) as u32;
-        if quarter != (self.phase * 4.0) as u32 {
+        let jump = (phase * all) as u32;
+        if jump != (self.phase * all) as u32 {
             // Another speaker, never the same one twice.
-            self.speaker = (self.speaker + 1 + self.next_random() % 3) & 3;
+            self.speaker = (self.speaker + 1 + self.next_random() % (speakers - 1)) % speakers;
         }
         self.phase = phase;
         let value = wave(lfo.shape, phase, self.random);
         let place = match lfo.shape {
             // There and back: a whole turn one way, then the other.
-            0 | 1 => 2.0 * (value + 1.0),
-            2 => 4.0 * phase,
-            3 => 4.0 * (1.0 - phase),
-            4 => quarter as f32,
+            0 | 1 => 0.5 * all * (value + 1.0),
+            2 => all * phase,
+            3 => all * (1.0 - phase),
+            4 => jump as f32,
             _ => self.speaker as f32,
         };
         Step { value, place }
@@ -413,13 +440,13 @@ impl Runner {
 
 /// How much of a sound at `place` goes to `speaker`: constant power between
 /// neighbours, nothing further away.
-fn at_speaker(place: f32, speaker: f32) -> f32 {
+fn at_speaker(place: f32, speaker: f32, all: f32) -> f32 {
     let mut away = place - speaker;
-    while away > 2.0 {
-        away -= 4.0;
+    while away > 0.5 * all {
+        away -= all;
     }
-    while away < -2.0 {
-        away += 4.0;
+    while away < -0.5 * all {
+        away += all;
     }
     let near = 1.0 - away.abs();
     if near <= 0.0 {
@@ -436,15 +463,35 @@ struct Turn {
     place: f32,
     /// 0 = where the channel's own pan leaves it, 1 = on the circle.
     depth: f32,
-    /// The rear is the stereo AUX, not the SUB OUT.
-    aux: bool,
+    /// `QUAD_SUB`, `QUAD_AUX` or `HEX`.
+    ring: u32,
 }
 
+/// Around how many speakers.
+fn speakers(ring: u32) -> u32 {
+    if ring == HEX { 6 } else { 4 }
+}
+
+/// Outputs of a turning channel, left and right.
+const FRONT: usize = 0;
+const AUX: usize = 1;
+const SUB: usize = 2;
+
 impl Turn {
-    fn mix(self, lane: usize, speaker: f32, own: f32) -> f32 {
+    /// The gains of a pair of outputs, `own` where the channel's pan puts it.
+    fn mix(self, lane: usize, pair: usize, own: (f32, f32)) -> (f32, f32) {
+        let (left, right) = match (pair, self.ring) {
+            (FRONT, _) => (0.0, 1.0),
+            (AUX, HEX) => (5.0, 2.0),
+            (SUB, HEX) => (4.0, 3.0),
+            (AUX, QUAD_AUX) | (SUB, QUAD_SUB) => (3.0, 2.0),
+            _ => return own,
+        };
         // A stereo channel keeps its width: its right side is one speaker on.
         let place = self.place + if lane >= 4 && lane % 2 == 1 { 1.0 } else { 0.0 };
-        own + (at_speaker(place, speaker) - own) * self.depth
+        let all = speakers(self.ring) as f32;
+        let side = |speaker: f32, own: f32| own + (at_speaker(place, speaker, all) - own) * self.depth;
+        (side(left, own.0), side(right, own.1))
     }
 }
 
@@ -497,6 +544,7 @@ fn rows_of(lane: usize, dest: u32) -> u32 {
         AUX2 => 1 << 2 | if both { 1 << 1 } else { 0 },
         QUAD_SUB => 1 | 1 << 4,
         QUAD_AUX => 1 | if both { 1 << 1 | 1 << 2 } else { 0 },
+        HEX => 1 | 1 << 4 | if both { 1 << 1 | 1 << 2 } else { 0 },
         _ => 1 << 5,
     }
 }
@@ -511,19 +559,13 @@ unsafe fn move_lane(lane: usize, offsets: &[f32; VALUES], turn: Option<Turn>, ro
 
     if rows & (1 | 1 << 4) != 0 {
         let offset = offsets[PAN as usize];
-        let (left, right) = if offset == 0.0 {
+        let own = if offset == 0.0 {
             (c_f32(0x110 + 8 * lane), c_f32(0x114 + 8 * lane))
         } else {
             pan_factors(lane, field(REC_PAN) as f32 + offset)
         };
-        let (rear_left, rear_right) = match turn {
-            Some(t) if !t.aux => (t.mix(lane, 3.0, left), t.mix(lane, 2.0, right)),
-            _ => (left, right),
-        };
-        let (left, right) = match turn {
-            Some(t) => (t.mix(lane, 0.0, left), t.mix(lane, 1.0, right)),
-            None => (left, right),
-        };
+        let (rear_left, rear_right) = turn.map_or(own, |t| t.mix(lane, SUB, own));
+        let (left, right) = turn.map_or(own, |t| t.mix(lane, FRONT, own));
         if rows & 1 != 0 {
             unsafe {
                 ramp(B + 0x75a4 + 4 * lane, B + 0x7724 + 16 * lane, level * left);
@@ -548,11 +590,9 @@ unsafe fn move_lane(lane: usize, offsets: &[f32; VALUES], turn: Option<Turn>, ro
         };
         let (one, two) = if stereo() {
             let gain = send(0, AUX1);
-            let (left, right) = pan_factors(lane, aux2_value(lane) as f32 + offsets[AUX2 as usize]);
-            match turn {
-                Some(t) if t.aux => (gain * t.mix(lane, 3.0, left), gain * t.mix(lane, 2.0, right)),
-                _ => (gain * left, gain * right),
-            }
+            let own = pan_factors(lane, aux2_value(lane) as f32 + offsets[AUX2 as usize]);
+            let (left, right) = turn.map_or(own, |t| t.mix(lane, AUX, own));
+            (gain * left, gain * right)
         } else {
             (send(0, AUX1), send(1, AUX2))
         };
@@ -583,6 +623,86 @@ fn pan_factors(lane: usize, p: f32) -> (f32, f32) {
     } else {
         (0.0, law(BALANCE_LAW, 127.0 - p))
     }
+}
+
+// --------------------------------------------------------- GRANA's layers
+
+const LAYERS: usize = 4;
+/// The speakers of MASTER L, R, AUX 1, 2, SUB L, R on each circle.
+const PLANES: usize = 6;
+const ON_SIX: [f32; PLANES] = [0.0, 1.0, 5.0, 2.0, 4.0, 3.0];
+/// The function that puts the layers on the buses, for the audio task.
+#[unsafe(link_section = ".data.aux_stereo")]
+static ADD_LAYERS: AtomicU32 = ZERO;
+
+/// GRANA as `strumenti` tells it (0x108).
+#[derive(Clone, Copy)]
+struct Grana {
+    on: bool,
+    /// 0 in channel 8, 1 MASTER and AUX, 2 MASTER and SUB.
+    outputs: u32,
+    gains: u32,
+    turns: u32,
+}
+
+fn grana() -> Option<Grana> {
+    let mut answer = [0u32; 4];
+    unsafe {
+        mixer_apply_channel_parameter(page::DIALOG_MAGIC, 0x108, 0, answer.as_mut_ptr() as i32, 0);
+        let [state, gains, turns, add] = core::ptr::read_volatile(&answer);
+        ADD_LAYERS.store(add, Release);
+        (gains != 0 && turns != 0).then_some(Grana { on: state & 1 != 0, outputs: state >> 8, gains, turns })
+    }
+}
+
+/// Where layer `n` is when the circle is at `place`.
+fn layer_place(lfo: Lfo, n: usize, place: f32, all: f32) -> f32 {
+    // On the circle the third is on the left, behind the first.
+    let seat = [0.0, 1.0, 3.0, 2.0][n & 3];
+    // Jumping they stay on the speakers.
+    let jumps = lfo.shape >= 4;
+    let distance = if jumps && all == 6.0 { [0.0, 1.0, 4.0, 3.0][n & 3] } else { seat * all * 0.25 };
+    match lfo.layers {
+        OPPOSITE if n % 2 == 1 => distance - place,
+        IN_LINE => place - n as f32 * if jumps { 1.0 } else { 0.125 * all },
+        TOGETHER => place,
+        _ => distance + place,
+    }
+}
+
+/// Write the gains of the four layers, or say that no LFO moves them.
+unsafe fn turn_layers(grana: Grana, moving: Option<(Lfo, f32)>, turning: &mut bool) {
+    let turns = grana.turns as *const AtomicU32;
+    let Some((lfo, place)) = moving.filter(|_| grana.outputs != 0) else {
+        if core::mem::replace(turning, false) {
+            unsafe { (*turns).store(0, Release) };
+        }
+        return;
+    };
+    let six = lfo.dest == SIX;
+    let all = if six { 6.0 } else { 4.0 };
+    let depth = lfo.depth as f32 * 0.01;
+    for n in 0..LAYERS {
+        let at = layer_place(lfo, n, place, all);
+        for plane in 0..PLANES {
+            // The pair GRANA does not play on has no speaker of the four.
+            let pair = plane / 2;
+            let speaker = match (six, pair) {
+                (true, _) => Some(ON_SIX[plane]),
+                (_, 0) => Some(plane as f32),
+                (_, pair) if pair as u32 == grana.outputs => Some([3.0, 2.0][plane & 1]),
+                _ => None,
+            };
+            let own = plane == if n < 2 { n } else { 2 * grana.outputs as usize + n - 2 };
+            let own = if own { 1.0 } else { 0.0 };
+            let there = speaker.map_or(0.0, |speaker| at_speaker(at, speaker, all));
+            let gain = own + (there - own) * depth;
+            unsafe { (*(grana.gains as *const AtomicU32).add(n * PLANES + plane)).store(gain.to_bits(), Relaxed) };
+        }
+    }
+    *turning = true;
+    // Never 0, which stands for no LFO.
+    unsafe { (*turns).store(LFO_STEPS.load(Relaxed) | 1 << 31, Release) };
 }
 
 // ------------------------------------------------------------- outputs
@@ -903,6 +1023,11 @@ unsafe fn link_aux_limiters() {
 pub unsafe fn lfo_buses(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
     if input as usize == dsp_live_ainr_planes.address() {
         step_eq();
+        let add = ADD_LAYERS.load(Acquire);
+        if add != 0 {
+            // GRANA first: an LFO on MASTER or SUB OUT moves it too.
+            unsafe { core::mem::transmute::<usize, unsafe extern "C" fn()>(add as usize)() };
+        }
         unsafe { link_aux_limiters() };
         let buses = [
             dsp_live_ainr_planes.address(),
@@ -977,6 +1102,7 @@ unsafe extern "C" fn task(_: *mut u8) {
     let mut eq_older = [0u32; CHANNELS];
     let mut parameters_before = 0u32;
     let mut drawn = [NONE; CHANNELS];
+    let mut turning = false;
     loop {
         unsafe { task_delay(STEP_MS) };
         let at = now();
@@ -994,9 +1120,12 @@ unsafe extern "C" fn task(_: *mut u8) {
         let mut effect = 0;
         let shown = shown_dest(unsafe { mixer_parameter_mode() });
         let mut rings = [None::<f32>; CHANNELS];
+        let grana = grana();
+        let mut layers = None;
         for (n, runner) in runners.iter_mut().enumerate() {
             let lfo = setting(n);
-            let step = runner.step(lfo, ms);
+            let six = if lfo.channel == GRANA { lfo.dest == SIX } else { lfo.dest == HEX };
+            let step = runner.step(lfo, ms, if six && lfo.channel != EFFECT { 6 } else { 4 });
             if lfo.depth == 0 {
                 continue;
             }
@@ -1010,6 +1139,10 @@ unsafe extern "C" fn task(_: *mut u8) {
                         *sum = Some(sum.unwrap_or(0.0) + 0.5 * step.value * depth);
                     }
                 }
+                continue;
+            }
+            if lfo.channel == GRANA {
+                layers = Some((lfo, step.place));
                 continue;
             }
             if lfo.channel >= MASTER {
@@ -1033,12 +1166,11 @@ unsafe extern "C" fn task(_: *mut u8) {
                 continue;
             }
             match lfo.dest {
-                QUAD_SUB | QUAD_AUX => {
-                    let aux = lfo.dest == QUAD_AUX;
-                    if aux && !stereo() {
+                QUAD_SUB | QUAD_AUX | HEX => {
+                    if lfo.dest != QUAD_SUB && !stereo() {
                         continue;
                     }
-                    turns[channel] = Some(Turn { place: step.place, depth, aux });
+                    turns[channel] = Some(Turn { place: step.place, depth, ring: lfo.dest });
                 }
                 dest => {
                     if let Some(sum) = offsets[channel].get_mut(dest as usize) {
@@ -1050,6 +1182,9 @@ unsafe extern "C" fn task(_: *mut u8) {
             for l in [Some(lane), other].into_iter().flatten() {
                 wanted[l] |= rows_of(l, lfo.dest);
             }
+        }
+        if let Some(grana) = grana {
+            unsafe { turn_layers(grana, layers, &mut turning) };
         }
         let mut released = false;
         for (rows, &want) in OWNED.iter().zip(&wanted) {
@@ -1102,16 +1237,23 @@ unsafe extern "C" fn task(_: *mut u8) {
 
 // ---------------------------------------------------------------- page
 
+/// Where a destination is on the encoder.
+fn place_of(dest: u32) -> u32 {
+    DESTS.iter().position(|d| *d == dest).unwrap_or(0) as u32
+}
+
 pub fn ring_row(n: usize, encoder: u32) -> u32 {
     let lfo = setting(n);
     match encoder {
         0 if lfo.channel == EFFECT => page::row(lfo.dest, PARAMETERS as u32 - 1),
-        0 => page::row(lfo.dest, DESTS - 1),
+        0 if lfo.channel == GRANA => page::row(lfo.dest, SIX),
+        0 => page::row(place_of(lfo.dest), DESTS.len() as u32 - 1),
         1 => page::row(lfo.channel, TARGETS - 1),
         2 => page::row(lfo.shape, SHAPES.len() as u32 - 1),
         3 => page::row(lfo.speed, 127),
         4 => page::row(lfo.sync, SYNCS.len() as u32 - 1),
         5 => page::row(lfo.depth, 100),
+        6 if lfo.channel == GRANA => page::row(lfo.layers, FOLLOW.len() as u32 - 1),
         7 => page::row(n as u32, COUNT as u32 - 1),
         _ => 0,
     }
@@ -1156,6 +1298,7 @@ fn dest_name(dest: u32) -> &'static [u8] {
         (AUX2, true) => b"PAN AUX",
         (QUAD_SUB, _) => b"QUAD SUB",
         (QUAD_AUX, _) => b"QUAD AUX",
+        (HEX, _) => b"ESA",
         (EQ_FREQ, _) => b"EQ FREQ",
         (EQ_MID, _) => b"EQ MID",
         (EQ_HIGH, _) => b"EQ HIGH",
@@ -1164,9 +1307,19 @@ fn dest_name(dest: u32) -> &'static [u8] {
     }
 }
 
+/// GRANA turns around the outputs chosen in its own menu.
+fn layers_name(dest: u32) -> &'static [u8] {
+    match (dest, grana().map_or(0, |grana| grana.outputs)) {
+        (SIX, _) => b"ESA",
+        (_, 1) => b"QUAD AUX",
+        (_, 2) => b"QUAD SUB",
+        _ => b"QUAD",
+    }
+}
+
 fn channel_name(channel: u32) -> &'static [u8] {
     const NAMES: [&[u8]; TARGETS as usize] =
-        [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12", b"MASTER", b"SUB OUT", b"EFFETTO"];
+        [b"1", b"2", b"3", b"4", b"5/6", b"7/8", b"9/10", b"11/12", b"MASTER", b"SUB OUT", b"EFFETTO", b"GRANA"];
     NAMES.get(channel as usize).copied().unwrap_or(b"")
 }
 
@@ -1179,22 +1332,31 @@ fn missing(lfo: Lfo) -> Option<&'static [u8]> {
             _ => None,
         };
     }
+    // With its switch on MASTER the SUB OUT plays a copy of the master.
+    let from_master = unsafe { (SUB_SOURCE as *const u32).read_volatile() } != 0;
+    if lfo.channel == GRANA {
+        return match grana() {
+            Some(Grana { on: false, .. }) | None => Some(b"ACCENDI GRANA"),
+            Some(Grana { outputs: 0, .. }) => Some(b"USCITE DI GRANA"),
+            Some(grana) if from_master && (lfo.dest == SIX || grana.outputs == 2) => Some(b"METTI SUB-MIX"),
+            _ => None,
+        };
+    }
     if lfo.channel >= MASTER {
         if lfo.dest != PAN && lfo.dest != LEVEL {
             return Some(b"SOLO PAN O LIVELLO");
         }
-        // With its switch on MASTER the SUB OUT plays a copy of the master:
-        // the balance belongs to that bus.
-        let from_master = unsafe { (SUB_SOURCE as *const u32).read_volatile() } != 0;
+        // The balance belongs to the SUB-MIX bus.
         return (lfo.channel == SUB_OUT && lfo.dest == PAN && from_master).then_some(b"METTI SUB-MIX");
     }
     let (lane, _) = lanes(lfo.channel as usize & 7);
     let record = if lane < 4 { lane } else { lane & !1 };
     match lfo.dest {
         EQ_FREQ if read_i8(RECORDS + RECORD * record + 4) == 64 => Some(b"ALZA MID"),
-        QUAD_AUX if !stereo() => Some(b"SERVE AUX STEREO"),
-        QUAD_AUX if c_f32(0x170 + 8 * lane) == 0.0 => Some(b"ALZA AUX 1"),
-        QUAD_SUB if c_f32(0xe0 + 4 * lane) == 0.0 => Some(b"ALZA SUB-MIX"),
+        QUAD_AUX | HEX if !stereo() => Some(b"SERVE AUX STEREO"),
+        QUAD_SUB | HEX if from_master => Some(b"METTI SUB-MIX"),
+        QUAD_AUX | HEX if c_f32(0x170 + 8 * lane) == 0.0 => Some(b"ALZA AUX 1"),
+        QUAD_SUB | HEX if c_f32(0xe0 + 4 * lane) == 0.0 => Some(b"ALZA SUB-MIX"),
         _ => None,
     }
 }
@@ -1209,13 +1371,19 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
                 lfo.dest = choose_parameter(lfo.dest, delta);
             }
         }
-        0 => lfo.dest = page::choose(lfo.dest, delta, DESTS),
+        0 if lfo.channel == GRANA => lfo.dest = page::choose(lfo.dest, delta, SIX + 1),
+        0 => {
+            let place = page::choose(place_of(lfo.dest), delta, DESTS.len() as u32);
+            lfo.dest = DESTS.get(place as usize).copied().unwrap_or(PAN);
+        }
         1 => {
             let before = lfo.channel;
             lfo.channel = page::choose(before, delta, TARGETS);
             if lfo.channel == EFFECT && before != EFFECT {
                 bind(&mut lfo);
-            } else if before == EFFECT && lfo.channel != EFFECT {
+            } else if lfo.channel == GRANA && before != GRANA {
+                (lfo.dest, lfo.layers) = (OWN, 0);
+            } else if before >= EFFECT && lfo.channel != before {
                 lfo.dest = PAN;
             }
         }
@@ -1231,6 +1399,7 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
             }
             return show_depth(other);
         }
+        6 if lfo.channel == GRANA => lfo.layers = page::choose(lfo.layers, delta, FOLLOW.len() as u32),
         // Also keeps the stock level popup away.
         _ => return show_depth(n),
     }
@@ -1240,14 +1409,20 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
     let text = page::Text::new();
     let text = match encoder {
         0 if lfo.channel == EFFECT => text.put(parameter_name(lfo)),
+        0 if lfo.channel == GRANA => text.put(layers_name(lfo.dest)),
         0 => text.put(dest_name(lfo.dest)),
         1 => text.put(channel_name(lfo.channel)),
         2 => text.put(SHAPES.get(lfo.shape as usize).copied().unwrap_or(b"")),
         3 => speed_text(text, lfo.speed),
         4 => text.put(SYNCS.get(lfo.sync as usize).map_or(b"", |s| s.0)),
-        _ => text.number(lfo.depth).put(b" %"),
+        5 => text.number(lfo.depth).put(b" %"),
+        _ => text.put(FOLLOW.get(lfo.layers as usize).copied().unwrap_or(b"")),
     };
-    let title = missing(lfo).filter(|_| encoder <= 1).unwrap_or(title(n, encoder as usize));
+    let title = missing(lfo).filter(|_| encoder <= 1).unwrap_or(match (encoder, n) {
+        (6, 0) => b"L1 STRATI",
+        (6, _) => b"L2 STRATI",
+        _ => title(n, encoder as usize),
+    });
     page::dialog(title, text.get());
 }
 

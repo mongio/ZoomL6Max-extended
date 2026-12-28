@@ -8,11 +8,11 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.6, firmware 1.36)
+## Cosa c'è (versione 1.6, firmware 1.37)
 
-**Novità della 1.6**: il pulsante dell'effetto può passare per tutti gli effetti di Room e di Spring, originali compresi; la spia
-fa un cenno a ogni battuta quando suona uno dei nostri; TAP batte il tempo di TIMELAG, SCIA e CORO DELAY, con i BPM sul display; i
-valori degli effetti restano anche spegnendo e si salvano con la scena; ogni registrazione ricorda quale dei nostri effetti aveva; quello che cambi dall'editor si legge sul display del mixer; l'editor regola gli effetti e converte MP3, M4A, FLAC e OGG in WAV. Corretto: TIMELAG restava
+**Novità della 1.6**: il pulsante dell'effetto può passare per tutti gli effetti di Room e di Spring, originali compresi; TAP batte il tempo di TIMELAG, SCIA e CORO DELAY, con i BPM sul display; i
+valori degli effetti restano anche spegnendo e si salvano con la scena; ogni registrazione ricorda quale dei nostri effetti aveva; quello che cambi dall'editor si legge sul display del mixer; l'LFO fa girare un canale su **sei casse** (ESA) e i quattro strati di
+GRANA sulle uscite, che ora possono essere anche MASTER + AUX; sulle pagine di OCTO e GRANA il MUTE dice che cosa fa l'encoder che ha sotto; l'editor regola gli effetti e converte MP3, M4A, FLAC e OGG in WAV. Corretto: TIMELAG restava
 muto tornandoci con HOLD bloccato.
 
 **Novità della 1.5**: tutti i nostri effetti, GRANA e OCTO molto più leggeri e con lo stesso suono; SCIA e CORALE non restano più
@@ -22,9 +22,9 @@ dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anc
 | Parte | Stato | Dove |
 | --- | --- | --- |
 | **Tutti** in Effetto Room e in Effetto Spring: il pulsante dell'effetto passa per ogni effetto di quel posto | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md) |
-| **Valori dei nostri effetti** conservati allo spegnimento e salvati con la scena, in `EFFETTI.TXT` sulla microSD | 1.6, provato sul mixer (con SCIA) | [`patches/efx-banco`](patches/efx-banco/README.md#valori-tap-e-spie-16) |
+| **Valori dei nostri effetti** conservati allo spegnimento e salvati con la scena, in `EFFETTI.TXT` sulla microSD | 1.6, provato sul mixer (con SCIA) | [`patches/efx-banco`](patches/efx-banco/README.md#valori-e-tap-16) |
 | **Registrazioni** che ricordano quale dei nostri effetti avevano, con i valori: un `EFFETTI.TXT` nella loro cartella | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md#registrazioni-16) |
-| **TAP** batte il tempo di TIMELAG, SCIA e CORO DELAY; tenuto mezzo secondo dà gli encoder all'effetto. Spia che fa un cenno a tempo con un effetto nostro | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md#valori-tap-e-spie-16) |
+| **TAP** batte il tempo di TIMELAG, SCIA e CORO DELAY; tenuto mezzo secondo dà gli encoder all'effetto | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md#valori-e-tap-16) |
 | **GRANA**, il granulatore dell'FM-1 a quattro strati (Menu → GRANA): campioni della microSD, prese dai canali o canali dal vivo, quattro motori, forma d'onda e grani sul display, uscita in stereo sul canale 8 o uno strato per uscita | 1.4, provato sul mixer; MIDI, prese e uscite separate solo nell'emulatore | [guida](docs/grana.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **OCTO**, un drone synth a quattro voci dentro il mixer, nel canale 8 (Menu → OCTO): si suona dagli encoder o via MIDI, 32 preset sulla microSD, si mette in pausa da solo se il processore è pieno | 1.3, provato sul mixer (MIDI solo nell'emulatore) | [guida](docs/octo.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **Banchi di preset** per OCTO e GRANA: sedici da trentadue posti, ognuno un file della microSD, scelti dal mixer o via MIDI; un banco pronto da venti suoni per ciascuno | 1.4, provato nell'emulatore | [`banchi`](banchi), [OCTO](docs/octo.md#preset-e-banchi), [GRANA](docs/grana.md#preset-e-banchi) |
@@ -32,7 +32,7 @@ dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anc
 | **Banco Room**: nello slot Room TIMELAG, **CORALE** (chorus leggero → riverbero) o la Room originale, scelti da Menu → Mixer → Effetto Room e salvati con la scena | 0.9, provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco-room`](patches/efx-banco-room/README.md) |
 | **TIMELAG**: delay a nastro lungo (fino a 3,4 s) stile Fripp/Eno | provato sul mixer (0.1) | [`patches/efx-timelag`](patches/efx-timelag/README.md) |
 | **Banco Spring**: nello slot Spring SCIA, ORBITAL, **CORO DELAY** (chorus → delay digitale) o lo Spring originale, scelti da Menu → Mixer → Effetto Spring e salvati con la scena | 0.5 (CORO DELAY dalla 0.9; ORBITAL + SCIA tolto: bloccava il mixer), provato nell'emulatore (audio, menu, scene) | [`patches/efx-banco`](patches/efx-banco/README.md) |
-| **Due LFO** (Menu → Mixer → LFO 1 / LFO 2) su pan, livello, AUX 1, AUX 2 o EFX di un canale, su MASTER e SUB OUT, o in cerchio su quattro casse (QUAD): 6 forme, 0,02–10 Hz o sync al clock MIDI, salvati con la scena | 0.8 (MASTER, SUB OUT e QUAD dalla 0.9), sui canali provato sul mixer, il resto misurato nell'emulatore (audio in uscita) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
+| **Due LFO** (Menu → Mixer → LFO 1 / LFO 2) su pan, livello, AUX 1, AUX 2 o EFX di un canale, su MASTER e SUB OUT, o in cerchio su quattro casse (QUAD) o sei (ESA, 1.6): 6 forme, 0,02–10 Hz o sync al clock MIDI, salvati con la scena | 0.8 (MASTER, SUB OUT e QUAD dalla 0.9), sui canali provato sul mixer, il resto misurato nell'emulatore (audio in uscita) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **LED che seguono l'LFO**: nella pagina del parametro mosso (PAN, LEVEL, AUX, EFX, EQ) e nell'editor dell'effetto | 1.1, provato nell'emulatore | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **LFO su EQ ed effetti**: FREQ, MID, HIGH e LOW di un canale, o i parametri dell'effetto attivo (CANALE su EFFETTO) | 1.0, provato nell'emulatore (audio) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
 | **AUX stereo** (Menu → Mixer → Modo AUX): AUX 1 = sinistro, AUX 2 = destro; encoder AUX 1 = mandata, encoder AUX 2 = pan del canale nell'AUX (parte dal pan principale, salvato con le scene); canali stereo separati; un solo mute per AUX 1 e AUX 2. In mono tutto come di serie | 0.7, provato nell'emulatore (guadagni in memoria) | [`patches/aux-stereo`](patches/aux-stereo/README.md) |
@@ -72,7 +72,7 @@ Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [editor](docs/e
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.36** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; 1.34 e 1.35 prove della 1.6).
+La versione mostrata dal mixer è **1.37** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; 1.34, 1.35 e 1.36 prove della 1.6).
 
 ## Costruire il firmware
 

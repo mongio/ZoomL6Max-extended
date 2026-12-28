@@ -12,7 +12,7 @@
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{INSTRUMENT, grana, now, page_of_mode, page_row, page_turn, show_page, turn_page};
+use super::{INSTRUMENT, grana, now, page_look, page_of_mode, page_row, page_turn, show_page, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -130,6 +130,10 @@ fn tap_takes(mode: u32) -> bool {
 fn change(page: Option<usize>) {
     let to = page.map_or(0, |n| n as u32 + 1);
     let from = ACTIVE.swap(to, AcqRel);
+    let lit = LIT.load(Acquire);
+    if to != 0 && lit != 0 && now().wrapping_sub(LIT_AT.load(Relaxed)) >= LIT_MS && LIT.compare_exchange(lit, 0, AcqRel, Relaxed).is_ok() {
+        lamp(lit as usize - 1, 0);
+    }
     let stale = STALE.swap(0, AcqRel) != 0 && page.is_some();
     if from == to && !stale {
         return;
@@ -147,6 +151,7 @@ fn change(page: Option<usize>) {
     }
     if (from == 0) != (to == 0) {
         unsafe { l6max_panel_led_value_store(TAP_LED, 0, if to != 0 { 0x10 } else { 0 }) };
+        mute_lamps(to != 0);
     }
 }
 
@@ -242,6 +247,86 @@ pub unsafe fn octo_tap() {
     hook_continue()
 }
 
+/// The first of the eight mute buttons, one above each encoder.
+const FIRST_MUTE: u32 = 1;
+/// Those that were pressed for the instrument: their release is its own too.
+#[unsafe(link_section = ".data.octo")]
+static LOOKED: AtomicU32 = AtomicU32::new(0);
+
+/// The mutes' lamps, panel slots 0-7, as the mixer wants them: mode, light.
+#[unsafe(link_section = ".data.octo")]
+static STOCK_LAMP: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
+/// The one lit for a moment, plus one, and since when.
+#[unsafe(link_section = ".data.octo")]
+static LIT: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".data.octo")]
+static LIT_AT: AtomicU32 = AtomicU32::new(0);
+const LIT_MS: u32 = 1000;
+#[unsafe(link_section = ".data.octo")]
+static LIGHTING: AtomicU32 = AtomicU32::new(0);
+
+/// While the encoders are the instrument's the mutes' lamps are out, so that
+/// the one of the button just pressed is not taken for a mute.
+#[function_entry_hook(l6max_panel_led_value_store)]
+pub unsafe fn octo_mute_lamp(slot: u32, mode: u32, light: u32) {
+    if LIGHTING.load(Acquire) == 0 {
+        if let Some(stock) = STOCK_LAMP.get(slot as usize) {
+            stock.store((mode & 0xff) << 8 | light & 0xff, Relaxed);
+            if active().is_some() {
+                return hook_done();
+            }
+        }
+    }
+    hook_continue(slot, mode, light)
+}
+
+fn lamp(slot: usize, state: u32) {
+    LIGHTING.store(1, Release);
+    unsafe { l6max_panel_led_value_store(slot as u32, state >> 8, state & 0xff) };
+    LIGHTING.store(0, Release);
+}
+
+/// All out, or as the mixer wants them.
+fn mute_lamps(mine: bool) {
+    LIT.store(0, Relaxed);
+    for (slot, stock) in STOCK_LAMP.iter().enumerate() {
+        lamp(slot, if mine { 0 } else { stock.load(Relaxed) });
+    }
+}
+
+fn light_mute(ring: usize) {
+    LIT_AT.store(now(), Relaxed);
+    let before = LIT.swap(ring as u32 + 1, AcqRel);
+    if before != 0 && before != ring as u32 + 1 {
+        lamp(before as usize - 1, 0);
+    }
+    lamp(ring, 0x10);
+}
+
+/// On the instrument's pages a mute button says what the encoder below it
+/// does, and leaves it where it is.
+#[function_entry_hook(panel_handle_main_button_event)]
+pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
+    let [route, kind, key] = [0, 1, 2].map(|n| unsafe { event.add(n).read() });
+    if route == 0 && kind <= 1 {
+        let ring = key.wrapping_sub(FIRST_MUTE);
+        if ring < 8 {
+            let bit = 1 << ring;
+            if kind == 1 {
+                if LOOKED.fetch_and(!bit, AcqRel) & bit != 0 {
+                    return hook_done();
+                }
+            } else if let (Some(n), true) = (active(), recorder()) {
+                LOOKED.fetch_or(bit, AcqRel);
+                light_mute(ring as usize);
+                page_look(n, ring);
+                return hook_done();
+            }
+        }
+    }
+    hook_continue(event, context)
+}
+
 #[function_entry_hook(l6max_panel_select_parameter_mode)]
 pub unsafe fn octo_mode_button(mode: u32, event: u32) {
     if INSTRUMENT.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
@@ -285,6 +370,11 @@ pub unsafe fn octo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, v
             let ask = value_of(delta);
             ask.add(2).write_volatile(u32::from(grana::pads::event(ask.read() as usize, ask.add(1).read())));
         }
+        return hook_done();
+    }
+    if channel == DIALOG_MAGIC && absolute == 0 && mode == 0x108 {
+        // The LFOs ask where GRANA's layers go.
+        unsafe { (value_of(delta) as *mut [u32; 4]).write_volatile(grana::places()) };
         return hook_done();
     }
     let Some(n) = active() else {

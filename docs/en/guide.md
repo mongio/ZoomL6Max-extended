@@ -22,7 +22,7 @@ in brackets. The most common ones are in the [glossary](#glossary) at the end.
 3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
    `SOUND_PAD/COMUNE`.
 4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
-   a minute. When it is done the mixer shows **1.36**.
+   a minute. When it is done the mixer shows **1.37**.
 
 To go back, do the same with Zoom's own 1.10 `L6max.bin`.
 
@@ -58,9 +58,7 @@ One effect runs at a time. Hall, Delay, Echo and AI NR are the stock ones. You c
 - **Menu → Mixer → Effetto Room**: TIMELAG, CORALE, Room originale (the stock Room) or **Tutti** (all);
 - **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY, Spring originale (the stock Spring) or **Tutti** (all).
 
-With **Tutti** the effect button goes through each of them, the stock one included, with the name on the display. The lamp of Room
-or Spring is steady with Zoom's effect; with one of ours it **goes out for a moment on every beat**, together with TAP's flash (every
-two seconds with CORALE and ORBITAL, which have no time).
+With **Tutti** the effect button goes through each of them, the stock one included, with the name on the display.
 
 | Effect | What it is |
 | --- | --- |
@@ -162,6 +160,9 @@ channel 8 down before switching them on; it must use the input, not USB. They ar
 | AUX 2 | attack, release, delay, distortion | shape and filter; two LFOs |
 | AUX 1 | presets, banks, HOLD | presets, banks, HOLD; sampler |
 
+**MUTE**, on these pages, tells the name and value of the encoder below it without changing it; the mute lamps are off there. To mute a
+channel go to PAN, LEVEL or EQ.
+
 **HOLD** on: they sound by themselves. Off: they only sound with a MIDI keyboard or the editor's.
 
 **Presets**, on the AUX 1 page: encoder 1 chooses, 2 to the right loads, 3 to the right for five clicks saves, 4 clears the same
@@ -173,7 +174,8 @@ way, 5 and 6 write the name, 7 changes bank. Every bank is a file on the card: s
 the other LFO. TAP leaves the page and the LFO keeps running.
 
 - It moves the pan, level, AUX, EFX or EQ of a channel, MASTER and SUB OUT, or the effect's parameters (channel set to EFFETTO).
-- **QUAD SUB** and **QUAD AUX** move a channel around four speakers.
+- **QUAD SUB** and **QUAD AUX** move a channel around four speakers, **ESA** around six: MASTER in front, AUX at the sides, SUB OUT behind.
+- With the channel on **GRANA** its four layers turn; encoder 7 says how they follow one another.
 - It moves around the value you set and never changes it: at depth 0 everything is back where it was.
 - A send or a level at zero stays at zero. Two LFOs on the same destination add up.
 - With SYNC it follows the MIDI clock, from 1/16 to 8 bars. At depth 0 it is off.
@@ -185,7 +187,7 @@ in AUX 2 it is the channel's pan inside that send. With AUX mono everything is a
 
 ## Recording and overdubbing
 
-OCTO and GRANA are recorded on track 8 (GRANA on 7 and 8 with the *Canali 7-8* outputs).
+OCTO and GRANA are recorded on track 8 (GRANA on the MASTER track with its direct outputs, the first two layers only).
 
 **They are not heard during playback**, like everything else connected to the channels: the recorded tracks take the place of
 the inputs. To add parts use Zoom's **BOUNCE**: press BOUNCE, the eight tracks become one stereo track, then press REC and you

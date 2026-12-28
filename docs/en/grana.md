@@ -72,7 +72,7 @@ The sound knob goes from *none* to the eight *live* channels and then to the fil
   turning it goes back in time. **Freeze** stops the tape: the grains stay on that moment.
 - **Take** (PRESA): up to ten seconds, plays as soon as it ends. It stays in memory until you save it. Saving a preset that uses
   it saves the take too, as `PRESA001.WAV` and so on in `SOUND_PAD/COMUNE`, ready for the pads as well.
-- **Inputs 7 and 8**: even when GRANA sounds in their place, what is connected there can be granulated.
+- **Input 8** (11/12): even when GRANA sounds in its place, what is connected there can be granulated.
 
 ## The outputs
 
@@ -81,8 +81,21 @@ The sound knob goes from *none* to the eight *live* channels and then to the fil
 | Choice | What it does |
 | --- | --- |
 | **Stereo su 8** | the four layers in channel 8, each with its own pan. EQ, sends, scenes and TRACK08 are the channel's |
-| **Canali 7-8** | a layer per side: 1 and 2 on the left and right of 7, 3 and 4 of 8. Four separate sounds in TRACK07 and TRACK08 |
+| **Master + Aux** | the layers go straight to MASTER L, MASTER R, AUX SEND 1 and AUX SEND 2. The SUB OUT stays free. Only the first two are recorded, in the MASTER track |
 | **Master + Sub** | the layers go straight to MASTER L, MASTER R, SUB L and SUB R. The SUB OUT switch must be on SUB-MIX. Only the first two are recorded, in the MASTER track |
+
+With the direct outputs GRANA takes no channel: every input stays free, but the layers have no EQ, sends or effects. **Master + Aux**
+replaced *Canali 7-8* in 1.6.
+
+**The layers can turn** around the four outputs, or around all six: Menu → Mixer → LFO 1, CANALE on **GRANA**. Encoder 1 chooses
+QUAD or ESA (six), encoder 7 how the layers follow one another: IN CERCHIO (equally spaced), OPPOSTI (1 and 3 one way, 2 and 4 the
+other), IN FILA (one close behind the other), UNITI (all in one place).
+
+## Reading an encoder without moving it
+
+On the pages of GRANA (and OCTO) the **MUTE** button above an encoder shows the name and value of its parameter without changing it.
+On those pages the MUTE lamps are off; the one you press lights for a second. Muted channels stay muted: the lamps come back as soon
+as you go to PAN, LEVEL or EQ, or when TAP gives the encoders back to the mixer.
 
 The same menu has **Canale MIDI** (off, 1–16, all), **Hold** and **Pad**.
 

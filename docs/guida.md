@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.36**.
+   un minuto. Alla fine il mixer mostra **1.37**.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
@@ -55,9 +55,7 @@ Gira un effetto alla volta. Hall, Delay, Echo e AI NR sono quelli di serie. Negl
 - **Menu → Mixer → Effetto Room**: TIMELAG, CORALE, Room originale o **Tutti**;
 - **Menu → Mixer → Effetto Spring**: SCIA, ORBITAL, CORO DELAY, Spring originale o **Tutti**.
 
-Con **Tutti** il pulsante dell'effetto passa per ognuno, originale compreso, con il nome sul display. La spia di Room o di Spring
-con l'effetto di Zoom è fissa; con uno dei nostri **si spegne un attimo a ogni battuta**, insieme al lampo di TAP (ogni due secondi
-con CORALE e ORBITAL, che non hanno un tempo).
+Con **Tutti** il pulsante dell'effetto passa per ognuno, originale compreso, con il nome sul display.
 
 | Effetto | Cos'è |
 | --- | --- |
@@ -159,6 +157,9 @@ Prima di accenderli abbassa il canale 8, che deve usare l'ingresso e non l'USB. 
 | AUX 2 | attacco, rilascio, delay, distorsione | forma e filtro; due LFO |
 | AUX 1 | preset, banchi, HOLD | preset, banchi, HOLD; sampler |
 
+**MUTE**, su queste pagine, dice nome e valore dell'encoder che ha sotto, senza cambiarlo; le spie dei mute lì sono spente. Per
+zittire un canale passa a PAN, LEVEL o EQ.
+
 **HOLD** acceso: suonano da soli. Spento: suonano solo con i tasti di una tastiera MIDI o dell'editor.
 
 **Preset**, nella pagina AUX 1: encoder 1 sceglie, 2 a destra carica, 3 a destra per cinque scatti salva, 4 allo stesso modo
@@ -170,7 +171,8 @@ svuota, 5 e 6 scrivono il nome, 7 cambia banco. Ogni banco è un file della micr
 8 passa all'altro LFO. Si esce con TAP e l'LFO continua.
 
 - Muove pan, livello, AUX, EFX ed EQ di un canale, MASTER e SUB OUT, oppure i parametri dell'effetto (canale su EFFETTO).
-- **QUAD SUB** e **QUAD AUX** fanno girare un canale su quattro casse.
+- **QUAD SUB** e **QUAD AUX** fanno girare un canale su quattro casse, **ESA** su sei: MASTER davanti, AUX ai lati, SUB OUT dietro.
+- Con il canale su **GRANA** girano i suoi quattro strati; l'encoder 7 dice come si seguono.
 - Gira attorno al valore impostato e non lo cambia: a profondità 0 tutto torna com'era.
 
 [Tutti i dettagli](../patches/aux-stereo/README.md).
@@ -182,7 +184,7 @@ in AUX 2 il pan del canale in quella mandata. In AUX mono è tutto come di serie
 
 ## Registrare e suonare sopra
 
-OCTO e GRANA si registrano nella traccia 8 (GRANA nella 7 e 8 con le uscite *Canali 7-8*).
+OCTO e GRANA si registrano nella traccia 8 (GRANA nella traccia MASTER con le uscite dirette, solo i primi due strati).
 
 **In play non si sentono**, come tutto quello che è collegato ai canali: le tracce registrate prendono il posto degli ingressi.
 Per aggiungere parti usa il **BOUNCE** di Zoom: premi BOUNCE, le otto tracce diventano una traccia stereo, poi premi REC e la senti

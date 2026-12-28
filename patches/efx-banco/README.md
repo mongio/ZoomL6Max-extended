@@ -52,7 +52,7 @@ spegnimento. Tenendo premuto un tasto **SCENE** per salvare la scena si salva
 anche l'effetto Spring scelto; richiamando la scena torna quello. Le scene
 salvate prima non cambiano l'effetto.
 
-## Valori, TAP e spie (1.6)
+## Valori e TAP (1.6)
 
 Valgono per tutti i nostri effetti, anche del banco Room (`keeper.rs` e `kept.rs` in efx-loader, dentro
 [`scripts/toolkit.patch`](../../scripts/toolkit.patch)).
@@ -60,9 +60,6 @@ Valgono per tutti i nostri effetti, anche del banco Room (`keeper.rs` e `kept.rs
 - **TAP** con un effetto che ha un tempo (TIMELAG, SCIA, CORO DELAY): i tocchi brevi lo battono, tenuto mezzo secondo apre o chiude
   gli encoder. Con CORALE e ORBITAL un tocco apre e chiude gli encoder.
   Dopo un tocco il display dice `TEMPO 500 MS` e `120 BPM`; l'encoder del tempo dice solo i ms.
-- **Spia** di Room o Spring quando suona uno dei nostri: accesa, con un buio di un decimo di secondo a ogni battuta, nello stesso
-  istante in cui si accende TAP. Sotto i 300 ms ne salta una su due (o tre su quattro…), per non tremolare. CORALE e ORBITAL: ogni due
-  secondi.
 - **`EFFETTI.TXT`** nella radice della microSD: `N` sono i valori di adesso, scritti quattro secondi dopo l'ultima modifica; `A`–`D`
   quelli delle scene, scritti quando tieni premuto SCENE. Gli otto numeri sono gli encoder: ms, %, decimi di Hz, scelte da 0; `-`
   lascia com'è. HOLD non si salva mai. Durante una registrazione il file aspetta lo STOP.

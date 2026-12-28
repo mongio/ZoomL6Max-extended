@@ -53,7 +53,8 @@ macro_rules! cells {
 
 cells! {
     // The settings, kept with the presets.
-    /// 0 stereo in channel 8, 1 channels 7 and 8, 2 MASTER and SUB.
+    /// 0 stereo in channel 8, 1 MASTER and AUX (1.6; before, channels 7 and
+    /// 8), 2 MASTER and SUB.
     OUTPUTS = 0;
     /// The four pads are the four layers.
     PADS = 0;
@@ -207,13 +208,56 @@ pub struct Audio {
 /// The MASTER / SUB-MIX switch of the SUB OUT: 0 = SUB-MIX.
 const SUB_OUT_SWITCH: u32 = 0x2001_64d4;
 
-/// What goes to MASTER and SUB in this block.
+/// The layers of this block, on their way straight to the outputs.
 #[repr(C)]
 struct Buses([[f32; FRAMES]; LAYERS]);
 #[unsafe(link_section = ".data.octo")]
 static mut BUSES: Buses = Buses([[0.0; FRAMES]; LAYERS]);
 #[unsafe(link_section = ".data.octo")]
 static BUSES_READY: AtomicU32 = AtomicU32::new(0);
+
+/// MASTER L, R, AUX 1, 2, SUB L, R.
+const PLANES: usize = 6;
+/// How much of each layer goes to each of them when an LFO turns the layers
+/// (`aux-stereo` writes here, `f32` bits), and how many times it wrote:
+/// 0 = no LFO does.
+#[unsafe(link_section = ".data.octo")]
+static GAINS: [[AtomicU32; PLANES]; LAYERS] = [const { [const { AtomicU32::new(0) }; PLANES] }; LAYERS];
+#[unsafe(link_section = ".data.octo")]
+static TURNS: AtomicU32 = AtomicU32::new(0);
+/// An LFO writes every 16 ms: twelve blocks.
+const TURN_BLOCKS: u32 = 12;
+
+/// Where the audio is between two of those.
+#[repr(C)]
+struct Turning {
+    now: [[f32; PLANES]; LAYERS],
+    seen: u32,
+    left: u32,
+}
+#[unsafe(link_section = ".data.octo")]
+static mut TURNING: Turning = Turning { now: [[0.0; PLANES]; LAYERS], seen: 0, left: 0 };
+
+/// For the LFOs (0x108): [bit 0 GRANA plays, outputs from bit 8; where the
+/// gains and their count are; the function that puts the layers on the buses].
+pub fn places() -> [u32; 4] {
+    [
+        u32::from(on()) | outputs() << 8,
+        GAINS.as_ptr() as u32,
+        TURNS.as_ptr() as u32,
+        add_layers as unsafe extern "C" fn() as usize as u32,
+    ]
+}
+
+/// Without an LFO: a layer to each output.
+fn still(route: u32, layer: usize, plane: usize) -> f32 {
+    let own = match layer {
+        0 | 1 => layer,
+        _ if route == 1 => layer,
+        _ => layer + 2,
+    };
+    if own == plane { 1.0 } else { 0.0 }
+}
 
 /// Beats a frame, and the place in sixteen beats brought along.
 fn tempo(audio: &mut Audio, rate: f32) -> f32 {
@@ -260,7 +304,7 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
     let beats = audio.beats;
     let rate = super::hertz() as f32;
     let beat = tempo(audio, rate);
-    let mine = [audio.route == 1, audio.route != 2];
+    let mine = [false, audio.route == 0];
     let db = INPUT_DB.load(Relaxed) as f32 - 12.0;
     let sounds = unsafe { slots::sounds(&mut audio.seen, math::exp2(db * (1.0 / 6.0206)), mine) };
     let mut values: Values = [0; COUNT];
@@ -288,9 +332,6 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
     let out = &audio.out;
     match audio.route {
         0 => unsafe { super::lay(&[(LANES[2], &out[0]), (LANES[3], &out[1])], audio.mix, to) },
-        1 => unsafe {
-            super::lay(&[(LANES[0], &out[0]), (LANES[1], &out[1]), (LANES[2], &out[2]), (LANES[3], &out[3])], audio.mix, to)
-        },
         _ => {
             let buses = unsafe { &mut (*core::ptr::addr_of_mut!(BUSES)).0 };
             let step = (to - audio.mix) * (1.0 / FRAMES as f32);
@@ -302,7 +343,7 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
                     *to = x * mix * (2.0 * 2_147_483_648.0);
                 }
             }
-            BUSES_READY.store(1, Release);
+            BUSES_READY.store(audio.route, Release);
         }
     }
     audio.mix = to;
@@ -310,20 +351,52 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
 }
 
 /// The buses are complete and the output volumes still to come: the layers go
-/// straight on MASTER L, R and SUB L, R.
-#[function_entry_hook(dsp_live_ainr_veneer)]
-pub unsafe fn grana_buses(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
-    if input as usize == dsp_live_ainr_planes.address() && BUSES_READY.swap(0, AcqRel) != 0 {
-        let (master, sub) = (dsp_live_ainr_planes.address(), dsp_submix_planes.address());
-        let lanes = unsafe { &(*core::ptr::addr_of!(BUSES)).0 };
-        for (at, lane) in [master, master + 256, sub, sub + 256].into_iter().zip(lanes) {
+/// straight on them. Once a block, whoever calls first: `aux-stereo` does
+/// before its LFOs on the outputs and the AUX limiters, which then hear them.
+unsafe extern "C" fn add_layers() {
+    let route = BUSES_READY.swap(0, AcqRel);
+    if route == 0 {
+        return;
+    }
+    let lanes = unsafe { &(*core::ptr::addr_of!(BUSES)).0 };
+    let turning = unsafe { &mut *core::ptr::addr_of_mut!(TURNING) };
+    let turns = TURNS.load(Acquire);
+    if turns != turning.seen {
+        turning.seen = turns;
+        turning.left = TURN_BLOCKS;
+    }
+    let part = if turns == 0 { 0.25 } else { 1.0 / turning.left.max(1) as f32 };
+    turning.left = turning.left.saturating_sub(1).max(1);
+    let (master, sub) = (dsp_live_ainr_planes.address(), dsp_submix_planes.address());
+    for (layer, ((gains, turned), lane)) in turning.now.iter_mut().zip(&GAINS).zip(lanes).enumerate() {
+        for (plane, (gain, turned)) in gains.iter_mut().zip(turned).enumerate() {
+            let target = if turns == 0 { still(route, layer, plane) } else { f32::from_bits(turned.load(Relaxed)) };
+            let from = *gain;
+            let away = target - from;
+            let to = if away.abs() < 1e-4 { target } else { from + away * part };
+            *gain = to;
+            if from == 0.0 && to == 0.0 {
+                continue;
+            }
+            // The AUX planes follow the master's.
+            let at = if plane < 4 { master + 256 * plane } else { sub + 256 * (plane - 4) } as *mut f32;
+            let step = (to - from) * (1.0 / FRAMES as f32);
+            let mut gain = from;
             for (i, x) in lane.iter().enumerate() {
+                gain += step;
                 unsafe {
-                    let to = (at as *mut f32).add(i);
-                    to.write(to.read() + x);
+                    let to = at.add(i);
+                    to.write(to.read() + x * gain);
                 }
             }
         }
+    }
+}
+
+#[function_entry_hook(dsp_live_ainr_veneer)]
+pub unsafe fn grana_buses(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
+    if input as usize == dsp_live_ainr_planes.address() {
+        unsafe { add_layers() };
     }
     hook_continue(input, output, plane)
 }
@@ -754,6 +827,60 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
     }
 }
 
+pub fn page_look(page: usize, encoder: u32) {
+    let at = encoder as usize;
+    if let Some(first) = first_value(page) {
+        return show::show(first + at);
+    }
+    match (page, at) {
+        (LAYERS_1, 0..LAYERS) => show_source(at),
+        (LAYERS_1, _) => show::show(engine::VOLUMES + at - LAYERS),
+        (PRESETS, 7) => super::octo::show_hold(keys::hold()),
+        (PRESETS, _) => BANK.tell(encoder),
+        (SAMPLER, _) => sampler_look(at),
+        _ => super::meter_look(at),
+    }
+}
+
+fn sampler_look(at: usize) {
+    let n = chosen();
+    match at {
+        0 => show_source(n),
+        1 => show_channel(n),
+        2 if slots::mode(n) != slots::LIVE => dialog(layer_title(n).get(), b"NON E' VIVO"),
+        2 => dialog(
+            Text::new().put(b"CONGELA ").number(n as u32 + 1).get(),
+            if slots::frozen(n) { b"SI" } else { b"NO" },
+        ),
+        3 if slots::mode(n) == slots::TAKING => show_taking(n),
+        3 => dialog(Text::new().put(b"PRENDI ").number(n as u32 + 1).get(), super::TO_THE_RIGHT),
+        4 => dialog(Text::new().put(b"SALVA ").number(n as u32 + 1).get(), super::TO_THE_RIGHT),
+        5 => show_section(n),
+        6 => show_input(),
+        _ => dialog(b"CONGELA TUTTI", if (0..LAYERS).any(slots::frozen) { b"SI" } else { b"NO" }),
+    }
+}
+
+fn show_channel(n: usize) {
+    dialog(
+        Text::new().put(b"INGRESSO ").number(n as u32 + 1).get(),
+        Text::new().put(b"CANALE ").number(source(n).input + 1).get(),
+    );
+}
+
+/// Where the piece of a long file starts.
+fn show_section(n: usize) {
+    let source = source(n);
+    if source.kind != slots::FILE || slots::seconds(n).saturating_sub(6) / 5 == 0 {
+        return dialog(b"SEZIONE", b"FILE CORTO");
+    }
+    let s = source.section * 5;
+    dialog(
+        b"SEZIONE DA",
+        Text::new().number(s / 60).put(b":").put(&[text::digit(s % 60 / 10), text::digit(s % 10)]).get(),
+    );
+}
+
 fn move_value(index: usize, delta: i32) {
     let top = u32::from(TOP[index % COUNT]);
     let v = u32::from(value(index));
@@ -778,7 +905,7 @@ fn sampler_turn(at: usize, delta: i32) {
             if before.kind != slots::CHANNEL {
                 slots::set_input(n, input);
             }
-            dialog(Text::new().put(b"INGRESSO ").number(n as u32 + 1).get(), Text::new().put(b"CANALE ").number(input + 1).get());
+            show_channel(n);
         }
         2 if slots::mode(n) == slots::LIVE => freeze(n, right),
         2 => dialog(layer_title(n).get(), b"NON E' VIVO"),
@@ -804,14 +931,8 @@ fn sampler_turn(at: usize, delta: i32) {
                     ASKED_AT[n].store(now(), Relaxed);
                     set_source(n, Source { section, ..before });
                 }
-                let s = section * 5;
-                dialog(
-                    b"SEZIONE DA",
-                    Text::new().number(s / 60).put(b":").put(&[text::digit(s % 60 / 10), text::digit(s % 10)]).get(),
-                );
-            } else {
-                dialog(b"SEZIONE", b"FILE CORTO");
             }
+            show_section(n);
         }
         6 => {
             INPUT_DB.store(text::slide(INPUT_DB.load(Relaxed), delta, INPUT_LAST as i32), Relaxed);
@@ -843,7 +964,7 @@ pub fn follow_take() -> bool {
 /// On AUX 1 with the presets: it is for playing.
 fn turn_hold(on: bool) {
     set_setting(0, u32::from(on));
-    dialog(b"HOLD", if on { b"ACCESO" } else { b"SPENTO" });
+    super::octo::show_hold(on);
 }
 
 /// From the menu: HOLD, MIDI channel, outputs, pads.
@@ -945,7 +1066,7 @@ pub fn show_order(what: u32, value: u32) {
         3 if wants_sub_mix() => dialog(b"SUB OUT", b"METTI SUB-MIX"),
         3 => dialog(
             b"USCITE",
-            [b"STEREO SU 8" as &[u8], b"CANALI 7-8", b"MASTER + SUB"].get(outputs() as usize).copied().unwrap_or(b"-"),
+            [b"STEREO SU 8" as &[u8], b"MASTER + AUX", b"MASTER + SUB"].get(outputs() as usize).copied().unwrap_or(b"-"),
         ),
         4 => dialog(b"PAD", if pads_play() != 0 { b"STRATI" } else { b"NORMALI" }),
         5 => show_input(),

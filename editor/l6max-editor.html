@@ -126,7 +126,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 1.6 (il mixer mostra 1.36; base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 1.6 (il mixer mostra 1.37; base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
   <button id="btnConnect" class="primary">Connetti</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -1595,7 +1595,7 @@ function buildBar(inst) {
   const bar = $(`[data-bar="${inst.id}"]`);
   bar.innerHTML = `<button class="power primary"></button><button class="hold" title="${inst.id === 1 ? 'Acceso: le voci suonano sempre e i tasti le reintonano. Spento: suonano i tasti' : 'Acceso: l\'accordo resta finché non ne premi un altro'}">HOLD</button>
     <label>Canale MIDI <select class="channel">${CHANNELS.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select></label>`
-    + (inst.id === 2 ? `<label>Uscite <select class="outputs"><option value="0">Stereo sul canale 8</option><option value="1">Canali 7 e 8, uno strato per lato</option><option value="2">MASTER e SUB, uno strato per lato</option></select></label>
+    + (inst.id === 2 ? `<label>Uscite <select class="outputs"><option value="0">Stereo sul canale 8</option><option value="1">MASTER e AUX, uno strato per uscita</option><option value="2">MASTER e SUB, uno strato per uscita</option></select></label>
     <button class="pads" title="Un tocco accende o spegne lo strato, tenendo premuto congela o registra">Pad = strati</button>
     <label>Livello d'ingresso <select class="input">${Array.from({ length: 49 }, (_, i) => `<option value="${i}">${signed(i - 12)} dB</option>`).join('')}</select></label>` : '')
     + '<span class="meter"></span>';

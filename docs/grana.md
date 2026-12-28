@@ -67,7 +67,7 @@ La manopola del suono passa da *nessuno* agli otto canali *dal vivo* e poi ai fi
   adesso; girando si torna indietro nel tempo. **Congela** ferma il nastro: i grani restano su quell'istante.
 - **Presa**: fino a dieci secondi, suona appena finisce. Resta in memoria finché non la salvi. Salvando un preset che la
   usa si salva da sola, come `PRESA001.WAV` e così via in `SOUND_PAD/COMUNE`, quindi è pronta anche per i pad.
-- **Ingresso 7 e 8**: anche quando GRANA suona al loro posto, quello che è collegato lì si può granulare.
+- **Ingresso 8** (11/12): anche quando GRANA suona al suo posto, quello che è collegato lì si può granulare.
 
 ## Le uscite
 
@@ -76,8 +76,20 @@ La manopola del suono passa da *nessuno* agli otto canali *dal vivo* e poi ai fi
 | Scelta | Cosa fa |
 | --- | --- |
 | **STEREO SU 8** | i quattro strati nel canale 8, ognuno con il suo pan. EQ, mandate, scene e TRACK08 sono quelli del canale |
-| **CANALI 7-8** | uno strato per lato: 1 e 2 a sinistra e a destra del 7, 3 e 4 dell'8. Quattro suoni separati in TRACK07 e TRACK08, da mandare dove vuoi con i comandi dei due canali |
+| **MASTER + AUX** | gli strati vanno diretti a MASTER L, MASTER R, AUX SEND 1 e AUX SEND 2. Il SUB OUT resta libero. In registrazione vanno solo i primi due, nella traccia MASTER |
 | **MASTER + SUB** | gli strati vanno diretti a MASTER L, MASTER R, SUB L e SUB R. L'interruttore del SUB OUT deve stare su SUB-MIX, altrimenti il display lo ricorda. In registrazione vanno solo i primi due, nella traccia MASTER |
+
+Con le uscite dirette GRANA non passa da nessun canale: tutti gli ingressi restano liberi, ma gli strati non hanno EQ, mandate né
+effetti. **MASTER + AUX** ha preso il posto di *Canali 7-8* nella 1.6: chi aveva scelto quella voce si ritrova su questa.
+
+**Gli strati possono girare** sulle quattro uscite, o su tutte e sei: Menu → Mixer → LFO 1, CANALE su **GRANA**
+([dettagli](../patches/aux-stereo/README.md#gli-strati-di-grana-16)).
+
+## Leggere un encoder senza muoverlo
+
+Sulle pagine di GRANA (e di OCTO) il pulsante **MUTE** sopra un encoder mostra nome e valore del suo parametro e non lo cambia. Su
+quelle pagine le spie dei MUTE sono spente; si accende per un secondo quella che premi. I canali in mute restano in mute: le spie
+tornano appena passi a PAN, LEVEL o EQ, o quando TAP ridà gli encoder al mixer.
 
 Nello stesso menu: **Canale MIDI** (spento, 1–16, tutti), **Hold** e **Pad**.
 

@@ -716,6 +716,20 @@ impl Bank {
         }
     }
 
+    /// What an encoder does, without moving it.
+    pub fn tell(&self, encoder: u32) {
+        let place = |title: &[u8]| Text::new().put(title).number(self.state.chosen.load(Relaxed) + 1);
+        match encoder {
+            0 => self.show(),
+            1 => dialog(place(b"CARICA ").get(), super::TO_THE_RIGHT),
+            2 => dialog(place(b"SALVA SU ").get(), super::TO_THE_RIGHT),
+            3 => dialog(place(b"SVUOTA ").get(), super::TO_THE_RIGHT),
+            4 | 5 => self.show_name(),
+            6 => self.show_bank(),
+            _ => {}
+        }
+    }
+
     pub fn turn(&self, encoder: u32, delta: i32) {
         if !self.ready() {
             return;

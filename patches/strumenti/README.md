@@ -29,7 +29,9 @@ GRANA, in `grana`:
   `mod.rs` pagine, uscite, pad, preset.
 - `view.rs` il disegno per il display (128×64, senza firmware) e `screen.rs` chi lo aggiorna: il task prepara l'immagine
   dieci volte al secondo, la finestra dei valori (`knob-dialog`, cambiata da `scripts/toolkit.patch`) la mette sul suo piano.
-- L'uscita MASTER + SUB entra in `dsp_live_ainr_veneer`, quando i bus sono completi e i volumi ancora da applicare.
+- Le uscite MASTER + AUX e MASTER + SUB entrano in `dsp_live_ainr_veneer`, quando i bus sono completi e i volumi ancora da applicare.
+  `aux-stereo` le chiama per prima (0x108), così LFO delle uscite e limiter degli AUX le sentono, e scrive lì i guadagni quando un LFO
+  fa girare gli strati.
 
 Le patch si parlano con `mixer_apply_channel_parameter` sul canale 0x4c464f31: 0x100 e 0x101 di chi sono gli encoder
 (`efx-loader`, in `scripts/toolkit.patch`), 0x102 dov'è il clock MIDI (`aux-stereo`), 0x103 se un pad è uno strato

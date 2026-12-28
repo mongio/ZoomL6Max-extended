@@ -39,7 +39,7 @@ index 1de76621..ba6e6583 100644
      /// the identity filter at neutral.
      pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928f..e2e34ddc 100644
+index 71af928f..2cfbf1d7 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
 @@ -67,6 +67,12 @@ define_function_hooks! {
@@ -55,7 +55,20 @@ index 71af928f..e2e34ddc 100644
      mixer_apply_effect_type_from_mixer {
          displaced_len: 4,
          guard_sha256: "156ea7cc34a56ce90c531f3788a6f02cab7ca5ce10fd09d004e65408d74ff599",
-@@ -151,8 +157,26 @@ define_function_hooks! {
+@@ -115,6 +121,12 @@ define_function_hooks! {
+         continuation: PushCbz,
+         dynamic_dispatch: true,
+     };
++    l6max_panel_led_value_store {
++        displaced_len: 4,
++        guard_sha256: "df5c54c4cc0b216231b4932743b31cd10470d32ab2e234f4a4a1728dd4b77588",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
+     l6max_encoder_ring_pattern_apply {
+         displaced_len: 4,
+         guard_sha256: "90d0f4dca8b9cfa14674e9ea1f57cd8990bc17f089a15557bb19199796fb4535",
+@@ -151,8 +163,26 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: true,
      };
@@ -82,7 +95,7 @@ index 71af928f..e2e34ddc 100644
      native_audio_clock_select {
          displaced_len: 6,
          guard_sha256: "0daca8cc1e99ac4b3769cbbf03b65d8a76c4ba6990d85226bafc0e1e3cd70540",
-@@ -249,4 +273,118 @@ define_function_hooks! {
+@@ -249,4 +279,118 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
@@ -731,10 +744,10 @@ index f40eaaf0..77f1d941 100644
      if value < 0.0 {
 diff --git a/patches/efx-loader/l6max/src/keeper.rs b/patches/efx-loader/l6max/src/keeper.rs
 new file mode 100644
-index 00000000..75dbfe61
+index 00000000..5829af9c
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/keeper.rs
-@@ -0,0 +1,802 @@
+@@ -0,0 +1,770 @@
 +//! L6max Extended 1.6: what goes on around the effects of ours, outside the audio.
 +//!
 +//! - Their values stay after power-off and go with the scenes, in
@@ -742,8 +755,6 @@ index 00000000..75dbfe61
 +//!   puts them back before the stock code chooses the effect.
 +//! - A take keeps its own (1.35): Zoom's file in its folder only says Room or
 +//!   Spring, so `EFFETTI.TXT` beside it says which of ours, and the values.
-+//! - The lamp of Room or Spring goes out for a moment now and then while one of
-+//!   ours is there: on each beat of a delay, together with TAP's.
 +//! - TAP on an effect with a delay time: short sets the time, held opens and
 +//!   closes the encoders. Its lamp blinks with the time, as with Zoom's.
 +//! - The web editor reads and sets all of it (message 0x106).
@@ -765,8 +776,6 @@ index 00000000..75dbfe61
 +const HELD_MS: u32 = 500;
 +/// How long a beat shows on the lamps, at most.
 +const BEAT_MS: u32 = 100;
-+/// The beat of an effect without a time.
-+const NO_TIME_MS: u32 = 2000;
 +const TAP_LAMP: u32 = 33;
 +/// The panel's key number of TAP; the second word of its event is 1 when let go.
 +const KEY_TAP: u32 = 0x23;
@@ -1221,8 +1230,6 @@ index 00000000..75dbfe61
 +    moved_at: Option<u32>,
 +    chosen_at: Option<u32>,
 +    choices: [u32; 2],
-+    /// Room's or Spring's lamp as it was left: slot (0 none), lit.
-+    lamp: (u32, bool),
 +    beat: bool,
 +    editing: bool,
 +    posted_at: u32,
@@ -1237,7 +1244,6 @@ index 00000000..75dbfe61
 +        moved_at: None,
 +        chosen_at: None,
 +        choices: [0; 2],
-+        lamp: (0, true),
 +        beat: false,
 +        editing: false,
 +        posted_at: 0,
@@ -1247,7 +1253,7 @@ index 00000000..75dbfe61
 +    loop {
 +        unsafe {
 +            task_delay(STEP_MS);
-+            it.lamps();
++            it.lamp();
 +            it.button();
 +            it.card();
 +            it.post();
@@ -1264,34 +1270,9 @@ index 00000000..75dbfe61
 +        [1, 2].map(|slot| variants::bank(slot).map_or(0, |bank| bank.current() | u32::from(bank.every()) << 8))
 +    }
 +
-+    unsafe fn lamps(&mut self) {
-+        let slot = unsafe { mixer_get_efx_type(0) };
-+        let ours = if replacement_for(slot).is_some() { slot } else { 0 };
-+        let (before, lit) = self.lamp;
++    unsafe fn lamp(&mut self) {
 +        let editing = DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Acquire) != 0;
-+        let time = timed(slot).map(|(effect, index)| (effect.set(index) as u32).max(40));
-+        // On, with a short gap on the beat: never so often that it flickers.
-+        let mut pace = time.unwrap_or(NO_TIME_MS);
-+        while pace < 300 {
-+            pace *= 2;
-+        }
-+        let light = !on_beat(pace);
-+        if before != 0 && before != slot {
-+            // Put out by the stock code, unless this task was in the middle.
-+            unsafe { l6max_effect_lamp_set(before, 0) };
-+        }
-+        if ours != 0 {
-+            if before != ours || lit != light {
-+                unsafe { l6max_effect_lamp_set(ours, u32::from(light)) };
-+            }
-+            self.lamp = (ours, light);
-+        } else {
-+            if before == slot && before != 0 {
-+                unsafe { l6max_effect_lamp_set(slot, 1) };
-+            }
-+            self.lamp = (0, true);
-+        }
-+
++        let time = timed(unsafe { mixer_get_efx_type(0) }).map(|(effect, index)| (effect.set(index) as u32).max(40));
 +        let beat = !editing && OTHER_PAGE_OPEN.load(Acquire) == 0 && time.is_some_and(on_beat);
 +        if beat != self.beat || editing && !self.editing {
 +            // The editor's own is steady: it stays on.

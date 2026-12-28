@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.6 (il mixer mostra 1.36; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.6 (the mixer shows 1.36; based on Zoom 1.10); also works from 1.3 on
+per firmware Extended 1.6 (il mixer mostra 1.37; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.6 (the mixer shows 1.37; based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -223,8 +223,8 @@ group('Dal vivo' ⇒ group('Live'
 <label>Canale MIDI <select ⇒ <label>MIDI channel <select
 <label>Uscite <select ⇒ <label>Outputs <select
 >Stereo sul canale 8< ⇒ >Stereo on channel 8<
->Canali 7 e 8, uno strato per lato< ⇒ >Channels 7 and 8, a layer per side<
->MASTER e SUB, uno strato per lato< ⇒ >MASTER and SUB, a layer per side<
+>MASTER e AUX, uno strato per uscita< ⇒ >MASTER and AUX, a layer per output<
+>MASTER e SUB, uno strato per uscita< ⇒ >MASTER and SUB, a layer per output<
 title="Un tocco accende o spegne lo strato, tenendo premuto congela o registra">Pad = strati< ⇒ title="A tap turns the layer on or off, holding freezes or records">Pads = layers<
 Livello d'ingresso <select ⇒ Input level <select
 `Spegni ${inst.name}` : `Accendi ${inst.name}` ⇒ `Turn ${inst.name} off` : `Turn ${inst.name} on`

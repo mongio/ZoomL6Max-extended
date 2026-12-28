@@ -314,9 +314,26 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
     show_value(index);
 }
 
+pub fn page_look(page: usize, encoder: u32) {
+    let at = encoder as usize;
+    match (page, at) {
+        (VOICES_PAGE, 0..=3) => show_value(LEVELS + at),
+        (VOICES_PAGE, _) => show_note(at - 4),
+        (SOUND_PAGE, _) => placed(at).into_iter().for_each(show_value),
+        (REST_PAGE, _) => placed(at + 8).into_iter().for_each(show_value),
+        (PRESETS_PAGE, 7) => show_hold(keys::hold()),
+        (PRESETS_PAGE, _) => BANK.tell(encoder),
+        _ => super::meter_look(at),
+    }
+}
+
 /// On AUX 1 with the presets: it is for playing.
 fn turn_hold(on: bool) {
     set_setting(0, u32::from(on));
+    show_hold(on);
+}
+
+pub fn show_hold(on: bool) {
     dialog(b"HOLD", if on { b"ACCESO" } else { b"SPENTO" });
 }
 
