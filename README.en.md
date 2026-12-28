@@ -38,7 +38,7 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 - On OCTO's and GRANA's pages a MUTE button tells what the encoder below it does; held for a second it turns GRANA's layer off.
 - The editor sets our effects and converts MP3, M4A, FLAC and OGG into WAV.
 - Fixed: TIMELAG stayed silent when you came back to it with HOLD on.
-- Tried on the real mixer, except the display following the editor, ESA, MASTER + AUX and the MUTE buttons (emulator only).
+- Tried on the real mixer. The six outputs of ESA and of GRANA's layers were measured in the emulator only.
 
 ### New in 1.5
 
