@@ -48,7 +48,7 @@ LOW, MID, FREQ e HIGH restano del mixer. **TAP** passa gli encoder al mixer e di
 
 Con le pagine di GRANA aperte il display mostra i suoni degli strati, uno sotto l'altro:
 
-- la **forma d'onda**: bianca dentro l'area dei grani, grigia fuori, punteggiata se lo strato è spento;
+- la **forma d'onda**: bianca dentro l'area dei grani, grigia fuori, tutta grigia se lo strato è spento;
 - la **linea tratteggiata** è il punto di lettura, che si muove con *scan*;
 - i **quadratini** sono i grani che suonano, con la loro posizione;
 - la **doppia linea** degli strati dal vivo e delle prese è il punto in cui si scrive adesso.
@@ -88,8 +88,15 @@ effetti. **MASTER + AUX** ha preso il posto di *Canali 7-8* nella 1.6: chi aveva
 ## Leggere un encoder senza muoverlo
 
 Sulle pagine di GRANA (e di OCTO) il pulsante **MUTE** sopra un encoder mostra nome e valore del suo parametro e non lo cambia. Su
-quelle pagine le spie dei MUTE sono spente; si accende per un secondo quella che premi. I canali in mute restano in mute: le spie
-tornano appena passi a PAN, LEVEL o EQ, o quando TAP ridà gli encoder al mixer.
+quelle pagine i canali in mute restano in mute, ma le loro spie sono spente: tornano appena passi a PAN, LEVEL o EQ, o quando TAP
+ridà gli encoder al mixer.
+
+## Spegnere uno strato
+
+Nelle tre pagine degli strati (SUB MIX) **tieni premuto MUTE per un secondo**: lo strato di quell'encoder si spegne subito, senza
+aspettare che lasci il tasto. Si accendono in rosso i due MUTE dello strato (1 e 5 per lo strato 1, 2 e 6 per il 2, e così via) e la sua
+forma d'onda diventa grigia. Tieni premuto di nuovo per riaccenderlo. Lo strato spento non fa grani e non pesa sul processore, ma la
+lettura va avanti; i grani liberi vanno agli altri strati. I pad restano liberi per i campioni.
 
 Nello stesso menu: **Canale MIDI** (spento, 1–16, tutti), **Hold** e **Pad**.
 

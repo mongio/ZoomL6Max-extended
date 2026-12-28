@@ -3,7 +3,7 @@
 [Italiano](../editor.md) · **English**
 
 A single file, `editor/l6max-editor-en.html`, with no external libraries. It works in Chrome and Edge with WebMIDI (it needs the
-SysEx permission), on Android too. It is made for 1.6 (the mixer shows 1.37) and also works with older versions; with 1.3
+SysEx permission), on Android too. It is made for 1.6 (the mixer shows 1.38) and also works with older versions; with 1.3
 the OCTO and GRANA pages stay off.
 
 The mixer's display is in Italian: hover over a knob to see what the mixer calls it.

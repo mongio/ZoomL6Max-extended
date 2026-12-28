@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 27/12/2026: pubblicata la 1.5 (il mixer mostra 1.33), approvata da Mario; la 1.6 è in prova (1.34, 1.35, poi 1.37). Le cose fatte sono nel
+Stato al 27/12/2026: pubblicata la 1.5 (il mixer mostra 1.33), approvata da Mario; la 1.6 è in prova (1.34, 1.35, 1.37, poi 1.38). Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
@@ -75,9 +75,9 @@ Stato al 27/12/2026: pubblicata la 1.5 (il mixer mostra 1.33), approvata da Mari
   gli encoder; valori conservati e salvati con la scena.
 - Fatti nella 1.6 e approvati sul mixer (1.35): BPM sul display quando batti TAP; registrazioni che ricordano il nostro effetto e i suoi valori; HOLD di TIMELAG che riparte spento.
   Dalla L6 anche la prima scena dopo l'accensione che conserva i suoi pad e, nell'editor, effetti e conversione dei campioni.
-- Fatto nella 1.6, da provare sul mixer (1.37): il display dice quello che si cambia dall'editor.
-- Fatti nella 1.6, da provare sul mixer (1.37): ESA per i canali; uscite MASTER + AUX di GRANA al posto di Canali 7-8; strati di GRANA
-  che girano con l'LFO; MUTE che dice nome e valore dell'encoder sulle pagine di OCTO e GRANA. Tolto il cenno della spia Room / Spring.
+- Fatto nella 1.6, da provare sul mixer (1.38): il display dice quello che si cambia dall'editor.
+- Fatti nella 1.6, da provare sul mixer (1.38): ESA per i canali; uscite MASTER + AUX di GRANA al posto di Canali 7-8; strati di GRANA
+  che girano con l'LFO; MUTE che dice nome e valore dell'encoder sulle pagine di OCTO e GRANA e, tenuto un secondo, spegne lo strato. Tolto il cenno della spia Room / Spring.
 - SCIA (da sola): l'encoder 6 resta DIMENSIONE (deciso il 22/12).
 - ORBITAL: Q resta fisso a 650 (deciso il 22/12).
 - Banco Spring: fatto nella 0.5 (SCIA / ORBITAL / Spring originale, per scena); ORBITAL + SCIA (0.6-0.8) tolto nella 0.9: bloccava il mixer.

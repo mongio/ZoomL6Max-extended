@@ -8,11 +8,11 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.6, firmware 1.37)
+## Cosa c'è (versione 1.6, firmware 1.38)
 
 **Novità della 1.6**: il pulsante dell'effetto può passare per tutti gli effetti di Room e di Spring, originali compresi; TAP batte il tempo di TIMELAG, SCIA e CORO DELAY, con i BPM sul display; i
 valori degli effetti restano anche spegnendo e si salvano con la scena; ogni registrazione ricorda quale dei nostri effetti aveva; quello che cambi dall'editor si legge sul display del mixer; l'LFO fa girare un canale su **sei casse** (ESA) e i quattro strati di
-GRANA sulle uscite, che ora possono essere anche MASTER + AUX; sulle pagine di OCTO e GRANA il MUTE dice che cosa fa l'encoder che ha sotto; l'editor regola gli effetti e converte MP3, M4A, FLAC e OGG in WAV. Corretto: TIMELAG restava
+GRANA sulle uscite, che ora possono essere anche MASTER + AUX; sulle pagine di OCTO e GRANA il MUTE dice che cosa fa l'encoder che ha sotto e, tenuto un secondo, spegne lo strato di GRANA; l'editor regola gli effetti e converte MP3, M4A, FLAC e OGG in WAV. Corretto: TIMELAG restava
 muto tornandoci con HOLD bloccato.
 
 **Novità della 1.5**: tutti i nostri effetti, GRANA e OCTO molto più leggeri e con lo stesso suono; SCIA e CORALE non restano più
@@ -72,7 +72,7 @@ Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [editor](docs/e
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.37** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; 1.34, 1.35 e 1.36 prove della 1.6).
+La versione mostrata dal mixer è **1.38** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6).
 
 ## Costruire il firmware
 

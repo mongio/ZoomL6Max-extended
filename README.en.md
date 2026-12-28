@@ -10,7 +10,7 @@ firmware is not in this repository: you build yours from your own `L6max.bin` 1.
 
 The mixer's display and menus are in Italian; the guide gives the meaning of every name.
 
-## What it adds (version 1.6, the mixer shows 1.37)
+## What it adds (version 1.6, the mixer shows 1.38)
 
 | Part | What it does |
 | --- | --- |
@@ -35,7 +35,7 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 - The values of our effects stay after power-off and are saved with the scenes.
 - What you change from the editor shows on the mixer's display.
 - An LFO can move a channel around six speakers (ESA) and GRANA's four layers around its outputs, which can now be MASTER + AUX too.
-- On OCTO's and GRANA's pages a MUTE button tells what the encoder below it does.
+- On OCTO's and GRANA's pages a MUTE button tells what the encoder below it does; held for a second it turns GRANA's layer off.
 - The editor sets our effects and converts MP3, M4A, FLAC and OGG into WAV.
 - Fixed: TIMELAG stayed silent when you came back to it with HOLD on.
 - Tried on the real mixer, except the display following the editor, ESA, MASTER + AUX and the MUTE buttons (emulator only).

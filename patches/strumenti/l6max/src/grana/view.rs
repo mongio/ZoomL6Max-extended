@@ -309,7 +309,7 @@ impl Paper<'_> {
             let down = middle - (i32::from(*low) * half + most / 2).div_euclid(most);
             let from = fraction((c as f32 + 0.5) / COLUMNS as f32 - layer.from);
             let inside = layer.length >= 1.0 || from < layer.length || c as i32 == first;
-            if inside {
+            if inside && !(layer.muted && x & 1 == 0) {
                 self.dot(x, top + height - 1, Ink::White);
             }
             // Grey is every other dot, and one in four if the layer is off.

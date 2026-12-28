@@ -842,6 +842,26 @@ pub fn page_look(page: usize, encoder: u32) {
     }
 }
 
+/// The mute button over `encoder`, held: on the layers' pages, the layer of
+/// that encoder off or on.
+pub fn page_hold(page: usize, encoder: u32) {
+    if page <= LAYERS_3 {
+        let n = encoder as usize % LAYERS;
+        set_muted(n, !muted(n));
+        show_muted(n);
+    }
+}
+
+/// The mutes' lamps on a page: both buttons of a muted layer.
+pub fn page_mutes(page: usize) -> u32 {
+    if page <= LAYERS_3 { (MUTED.load(Relaxed) & 0xf) * 0x11 } else { 0 }
+}
+
+fn show_muted(n: usize) {
+    quiet(1500);
+    dialog(layer_title(n).get(), if muted(n) { b"SPENTO" } else { b"ACCESO" });
+}
+
 fn sampler_look(at: usize) {
     let n = chosen();
     match at {
@@ -1070,7 +1090,7 @@ pub fn show_order(what: u32, value: u32) {
         ),
         4 => dialog(b"PAD", if pads_play() != 0 { b"STRATI" } else { b"NORMALI" }),
         5 => show_input(),
-        6 => dialog(layer_title(n).get(), if muted(n) { b"MUTO" } else { b"SUONA" }),
+        6 => show_muted(n),
         7 => dialog(layer_title(n).get(), if slots::frozen(n) { b"CONGELATO" } else { b"DAL VIVO" }),
         _ => {}
     }

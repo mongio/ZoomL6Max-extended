@@ -53,7 +53,7 @@ mix.
 
 With GRANA's pages open the display shows the sounds of the layers, one below the other:
 
-- the **waveform**: white inside the grains' area, grey outside, dotted if the layer is off;
+- the **waveform**: white inside the grains' area, grey outside, all grey if the layer is off;
 - the **dashed line** is the reading point, which moves with *scan*;
 - the **small squares** are the grains playing now, where they are;
 - the **double line** on live layers and takes is where it is writing now.
@@ -94,8 +94,15 @@ other), IN FILA (one close behind the other), UNITI (all in one place).
 ## Reading an encoder without moving it
 
 On the pages of GRANA (and OCTO) the **MUTE** button above an encoder shows the name and value of its parameter without changing it.
-On those pages the MUTE lamps are off; the one you press lights for a second. Muted channels stay muted: the lamps come back as soon
-as you go to PAN, LEVEL or EQ, or when TAP gives the encoders back to the mixer.
+On those pages muted channels stay muted, but their lamps are off: they come back as soon as you go to PAN, LEVEL or EQ, or when TAP
+gives the encoders back to the mixer.
+
+## Turning a layer off
+
+On the three layer pages (SUB MIX) **hold MUTE for one second**: that encoder's layer goes off at once, without waiting for you to let
+go. The layer's two MUTE buttons light red (1 and 5 for layer 1, 2 and 6 for layer 2, and so on) and its waveform turns grey. Hold again
+to turn it back on. A layer that is off makes no grains and takes no processor time, but its reading goes on; the free grains go to the
+other layers. The pads stay free for samples.
 
 The same menu has **Canale MIDI** (off, 1–16, all), **Hold** and **Pad**.
 

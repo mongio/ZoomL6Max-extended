@@ -513,6 +513,18 @@ fn page_look(page: usize, encoder: u32) {
     }
 }
 
+/// The mute button over an encoder was held.
+fn page_hold(page: usize, encoder: u32) {
+    if let Some(page) = page.checked_sub(GRANA_PAGES) {
+        grana::page_hold(page, encoder);
+    }
+}
+
+/// The mutes' lamps that are lit on a page, a bit each.
+fn page_mutes(page: usize) -> u32 {
+    page.checked_sub(GRANA_PAGES).map_or(0, grana::page_mutes)
+}
+
 fn show_page(page: usize, arrived: bool) {
     match page.checked_sub(GRANA_PAGES) {
         Some(page) => grana::show_page(page, arrived),

@@ -22,7 +22,7 @@ in brackets. The most common ones are in the [glossary](#glossary) at the end.
 3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
    `SOUND_PAD/COMUNE`.
 4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
-   a minute. When it is done the mixer shows **1.37**.
+   a minute. When it is done the mixer shows **1.38**.
 
 To go back, do the same with Zoom's own 1.10 `L6max.bin`.
 
@@ -141,7 +141,8 @@ rewind.
 - A scene keeps the mixer, the effects chosen for Room and Spring, the values of our effects, both LFOs and the four pads (sample, volume, mode, fades, EFX
   send, one at a time).
 - The pads are only saved when you hold **the scene you are in**. If you are in A and hold B, B gets the mixer, effect and LFOs
-  but keeps its own pads. The same goes for the first scene after power-on, if it already has pads of its own.
+  but keeps its own pads: the display says PAD SCENA B, NON COPIATI (not copied). The same goes for the first scene after
+  power-on, if it already has pads of its own. To store them: press the scene, set the pads, then hold it.
 - OCTO and GRANA presets are not part of a scene.
 - The pad table is `SOUND_PAD/SCENEPAD.TXT` on the card, and can be edited on a computer: `A1=COMUNE/RAIN.WAV` is scene A, pad 1.
 
@@ -160,8 +161,8 @@ channel 8 down before switching them on; it must use the input, not USB. They ar
 | AUX 2 | attack, release, delay, distortion | shape and filter; two LFOs |
 | AUX 1 | presets, banks, HOLD | presets, banks, HOLD; sampler |
 
-**MUTE**, on these pages, tells the name and value of the encoder below it without changing it; the mute lamps are off there. To mute a
-channel go to PAN, LEVEL or EQ.
+**MUTE**, on these pages, tells the name and value of the encoder below it without changing it; held for a second on
+GRANA's layer pages it turns the layer off or on, with a red lamp. The channels' mute lamps are not shown there. To mute a channel go to PAN, LEVEL or EQ.
 
 **HOLD** on: they sound by themselves. Off: they only sound with a MIDI keyboard or the editor's.
 

@@ -814,8 +814,8 @@ pub unsafe fn pad_per_scena_save(index: u32) {
             // Right after power-on none is in force (1.6): a scene with pads of its
             // own keeps them, too.
             scene if scene.map_or_else(|| unsafe { table::has_pads(index as usize) }, |scene| scene != index) => {
-                let letter = [b'S', b'C', b'E', b'N', b'A', b' ', b'A' + index as u8];
-                page::dialog(&letter, b"SENZA PAD");
+                let title = [b'P', b'A', b'D', b' ', b'S', b'C', b'E', b'N', b'A', b' ', b'A' + index as u8];
+                page::dialog(&title, b"NON COPIATI");
                 ensure_cache();
                 unsafe { wake_worker(index) };
             }

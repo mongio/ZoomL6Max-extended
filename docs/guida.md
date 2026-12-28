@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.37**.
+   un minuto. Alla fine il mixer mostra **1.38**.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
@@ -138,7 +138,8 @@ riavvolge.
 - Con la scena si salvano il mixer, l'effetto scelto per Room e Spring, i valori dei nostri effetti, i due LFO e i quattro pad (campione, volume, modo, fade,
   mandata EFX, uno alla volta).
 - I pad si salvano solo tenendo premuta **la scena in cui sei**. Se da A tieni premuto B, B riceve mixer, effetto e LFO ma
-  tiene i suoi pad. Vale anche per la prima scena dopo l'accensione, se ha già dei pad suoi.
+  tiene i suoi pad: il display dice PAD SCENA B, NON COPIATI. Vale anche per la prima scena dopo l'accensione, se ha già dei pad suoi.
+  Per metterceli: premi la scena, sistema i pad, poi tienila premuta.
 - I preset di OCTO e GRANA non fanno parte della scena.
 - La tabella dei pad è in `SOUND_PAD/SCENEPAD.TXT` e si può [modificare dal computer](../patches/pad-per-scena/README.md#la-tabella-sulla-scheda).
 
@@ -157,8 +158,8 @@ Prima di accenderli abbassa il canale 8, che deve usare l'ingresso e non l'USB. 
 | AUX 2 | attacco, rilascio, delay, distorsione | forma e filtro; due LFO |
 | AUX 1 | preset, banchi, HOLD | preset, banchi, HOLD; sampler |
 
-**MUTE**, su queste pagine, dice nome e valore dell'encoder che ha sotto, senza cambiarlo; le spie dei mute lì sono spente. Per
-zittire un canale passa a PAN, LEVEL o EQ.
+**MUTE**, su queste pagine, dice nome e valore dell'encoder che ha sotto, senza cambiarlo; tenuto un secondo sulle pagine degli strati di
+GRANA spegne o riaccende lo strato, con la spia rossa. Le spie dei mute dei canali lì non si vedono. Per zittire un canale passa a PAN, LEVEL o EQ.
 
 **HOLD** acceso: suonano da soli. Spento: suonano solo con i tasti di una tastiera MIDI o dell'editor.
 

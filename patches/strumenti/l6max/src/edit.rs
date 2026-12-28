@@ -12,7 +12,7 @@
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{INSTRUMENT, grana, now, page_look, page_of_mode, page_row, page_turn, show_page, turn_page};
+use super::{INSTRUMENT, grana, now, page_hold, page_look, page_mutes, page_of_mode, page_row, page_turn, show_page, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -130,13 +130,12 @@ fn tap_takes(mode: u32) -> bool {
 fn change(page: Option<usize>) {
     let to = page.map_or(0, |n| n as u32 + 1);
     let from = ACTIVE.swap(to, AcqRel);
-    let lit = LIT.load(Acquire);
-    if to != 0 && lit != 0 && now().wrapping_sub(LIT_AT.load(Relaxed)) >= LIT_MS && LIT.compare_exchange(lit, 0, AcqRel, Relaxed).is_ok() {
-        lamp(lit as usize - 1, 0);
-    }
     let stale = STALE.swap(0, AcqRel) != 0 && page.is_some();
-    if from == to && !stale {
-        return;
+    if from == to {
+        mute_step(page);
+        if !stale {
+            return;
+        }
     }
     for ring in 0..8u32 {
         match page {
@@ -153,6 +152,7 @@ fn change(page: Option<usize>) {
         unsafe { l6max_panel_led_value_store(TAP_LED, 0, if to != 0 { 0x10 } else { 0 }) };
         mute_lamps(to != 0);
     }
+    mute_step(page);
 }
 
 fn draw(ring: u32, pattern: u32, row: u32) {
@@ -256,17 +256,22 @@ static LOOKED: AtomicU32 = AtomicU32::new(0);
 /// The mutes' lamps, panel slots 0-7, as the mixer wants them: mode, light.
 #[unsafe(link_section = ".data.octo")]
 static STOCK_LAMP: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
-/// The one lit for a moment, plus one, and since when.
+/// The lamps that are lit for the instrument, a bit each.
 #[unsafe(link_section = ".data.octo")]
 static LIT: AtomicU32 = AtomicU32::new(0);
+/// When a mute button went down (0 = it is up, or it did its work), and on
+/// which page.
 #[unsafe(link_section = ".data.octo")]
-static LIT_AT: AtomicU32 = AtomicU32::new(0);
-const LIT_MS: u32 = 1000;
+static HELD_AT: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
+#[unsafe(link_section = ".data.octo")]
+static HELD_ON: AtomicU32 = AtomicU32::new(0);
+/// Long enough to read a value without muting anything.
+const HELD_MS: u32 = 1000;
 #[unsafe(link_section = ".data.octo")]
 static LIGHTING: AtomicU32 = AtomicU32::new(0);
 
-/// While the encoders are the instrument's the mutes' lamps are out, so that
-/// the one of the button just pressed is not taken for a mute.
+/// While the encoders are the instrument's the mutes' lamps are out; on the
+/// pages of GRANA's layers they say which layers are muted.
 #[function_entry_hook(l6max_panel_led_value_store)]
 pub unsafe fn octo_mute_lamp(slot: u32, mode: u32, light: u32) {
     if LIGHTING.load(Acquire) == 0 {
@@ -294,32 +299,48 @@ fn mute_lamps(mine: bool) {
     }
 }
 
-fn light_mute(ring: usize) {
-    LIT_AT.store(now(), Relaxed);
-    let before = LIT.swap(ring as u32 + 1, AcqRel);
-    if before != 0 && before != ring as u32 + 1 {
-        lamp(before as usize - 1, 0);
+/// At every step of the task: the buttons held long enough, while they are
+/// still down, and the lamps of the page.
+fn mute_step(page: Option<usize>) {
+    let Some(n) = page else { return };
+    for (ring, at) in HELD_AT.iter().enumerate() {
+        let since = at.load(Acquire);
+        if since == 0 {
+            continue;
+        }
+        if HELD_ON.load(Relaxed) != n as u32 {
+            at.store(0, Relaxed);
+        } else if now().wrapping_sub(since) >= HELD_MS && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
+            page_hold(n, ring as u32);
+        }
     }
-    lamp(ring, 0x10);
+    let to = page_mutes(n);
+    let from = LIT.swap(to, AcqRel);
+    for slot in (0..8).filter(|slot| (from ^ to) >> slot & 1 != 0) {
+        lamp(slot, if to >> slot & 1 != 0 { 0x10 } else { 0 });
+    }
 }
 
 /// On the instrument's pages a mute button says what the encoder below it
-/// does, and leaves it where it is.
+/// does, and leaves it where it is. Held, on a layer's encoder, it mutes the
+/// layer.
 #[function_entry_hook(panel_handle_main_button_event)]
 pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
     let [route, kind, key] = [0, 1, 2].map(|n| unsafe { event.add(n).read() });
     if route == 0 && kind <= 1 {
         let ring = key.wrapping_sub(FIRST_MUTE);
-        if ring < 8 {
+        if let Some(held) = HELD_AT.get(ring as usize) {
             let bit = 1 << ring;
             if kind == 1 {
+                held.store(0, Release);
                 if LOOKED.fetch_and(!bit, AcqRel) & bit != 0 {
                     return hook_done();
                 }
             } else if let (Some(n), true) = (active(), recorder()) {
                 LOOKED.fetch_or(bit, AcqRel);
-                light_mute(ring as usize);
                 page_look(n, ring);
+                HELD_ON.store(n as u32, Relaxed);
+                held.store(now().max(1), Release);
                 return hook_done();
             }
         }
