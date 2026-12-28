@@ -154,6 +154,11 @@ fn pedal(on: bool) {
     }
 }
 
+/// A note of the sequencer's, whatever the MIDI channel; force 0 lets it go.
+pub fn play(note: u32, velocity: u32) {
+    if velocity == 0 { release(note) } else { press(note, velocity) }
+}
+
 /// One complete channel message. True if it was for OCTO alone.
 pub fn message(status: u32, a: u32, b: u32) -> bool {
     let Some(exact) = midi::ours(channel(), status) else { return false };

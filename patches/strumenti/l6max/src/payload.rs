@@ -3,6 +3,8 @@
 //! of channel 8 (GRANA also of 7, or straight on the outputs), before gains,
 //! recording and mixer.
 //!
+//! With them a sequencer (`seq/`), which plays them and MIDI OUT.
+//!
 //! What they share is here: the place in the audio, the task, the protection
 //! that keeps the mixer going when the processor is full, the menu. `edit.rs`
 //! gives them the encoders on four pages of the mixer, `midi.rs` the keys,
@@ -38,6 +40,8 @@ mod midi;
 mod octo;
 #[path = "presets.rs"]
 mod presets;
+#[path = "seq/mod.rs"]
+mod seq;
 #[path = "text.rs"]
 mod text;
 #[path = "wire.rs"]
@@ -122,6 +126,7 @@ menu_items! {
     LEVEL_4 => "Normali" => action(grana_pads);
     LEVEL_4 => "Strati" => action(grana_pads);
     SUBMENU => "Processore" => action(grana_meter);
+    MAIN => "Sequencer" => action(seq_open);
 }
 
 // ---------------------------------------------------------------- places
@@ -154,6 +159,8 @@ macro_rules! cells {
 
 cells! {
     TASK = 0;
+    /// The audio block is ours from now on.
+    AUDIO_ON = 0;
     /// The mixer's sample rate: 48000, or 44100 as Menu, System says.
     HERTZ = 48_000;
     /// Which one sounds; 0 = none.
@@ -327,7 +334,7 @@ fn now() -> u32 {
 }
 
 fn name() -> &'static [u8] {
-    if INSTRUMENT.load(Relaxed) == GRANA || edit::active().is_some_and(|page| page >= GRANA_PAGES) {
+    if INSTRUMENT.load(Relaxed) == GRANA || edit::active().and_then(grana_page).is_some() {
         b"GRANA"
     } else {
         b"OCTO"
@@ -344,6 +351,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         HERTZ.store(pad_mixer_rate().max(8_000), Relaxed);
         octo::BANK.start();
         grana::BANK.start();
+        seq::BANK.start();
         grana::find_clock();
     }
     find_effect();
@@ -352,13 +360,14 @@ unsafe extern "C" fn task(_: *mut u8) {
     let mut link = link::Link::NEW;
     let mut shown_at = 0u32;
     let mut was_out = false;
+    let mut playing = false;
     // Steps since the instrument went out: it takes one to fade.
     let mut gone = u32::MAX;
     loop {
         // A file on its way: the pause is what the reading did not take.
         unsafe { task_delay(if keeper.hurry() { 4 } else { STEP_MS }) };
         // Ours again if the stock audio setup ran since.
-        if unsafe { BLOCK_POINTER.read_volatile() } == STOCK_BLOCK {
+        if AUDIO_ON.load(Relaxed) != 0 && unsafe { BLOCK_POINTER.read_volatile() } == STOCK_BLOCK {
             unsafe { BLOCK_POINTER.write_volatile(octo_block as *const () as usize as u32) };
         }
 
@@ -396,11 +405,14 @@ unsafe extern "C" fn task(_: *mut u8) {
                 keeper.step();
             }
             grana::BANK.step();
+            seq::BANK.step();
         }
         keeper.light();
         unsafe { link.step() };
+        edit::level_step();
         edit::refresh();
-        let page = edit::active().and_then(|page| page.checked_sub(GRANA_PAGES));
+        seq::step_lamps(&mut playing);
+        let page = edit::active().and_then(grana_page);
         // Out, the meter's page has nothing to draw: it is there to measure.
         let page = page.filter(|&page| page != grana::SETUP || grana::on());
         unsafe { viewer.step(page, grana::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).grana)) };
@@ -474,15 +486,34 @@ fn meter_look(at: usize) {
 /// What a knob that does something wants: short, for GRANA's band.
 const TO_THE_RIGHT: &[u8] = b"A DESTRA";
 
-/// OCTO's pages have their numbers, GRANA's start here.
+/// OCTO's pages have their numbers, GRANA's and the sequencer's start here.
 const GRANA_PAGES: usize = 16;
+const SEQ_PAGES: usize = 32;
+
+/// The page of GRANA's, if it is one.
+fn grana_page(page: usize) -> Option<usize> {
+    page.checked_sub(GRANA_PAGES).filter(|&page| page < SEQ_PAGES - GRANA_PAGES)
+}
+
+fn seq_page(page: usize) -> Option<usize> {
+    page.checked_sub(SEQ_PAGES)
+}
+
+/// Somebody here may want the encoders.
+fn somebody() -> bool {
+    INSTRUMENT.load(Relaxed) != 0 || seq::open()
+}
 
 fn is_setup(page: usize) -> bool {
     page == octo::SETUP || page == GRANA_PAGES + grana::SETUP
 }
 
-/// The page of a mixer button for the instrument that is on.
+/// The page of a mixer button: the sequencer's if it is open, or else for the
+/// instrument that is on.
 fn page_of_mode(mode: u32) -> Option<usize> {
+    if seq::open() {
+        return seq::page_of_mode(mode).map(|page| SEQ_PAGES + page);
+    }
     match INSTRUMENT.load(Relaxed) {
         OCTO => octo::page_of_mode(mode),
         GRANA => grana::page_of_mode(mode).map(|page| GRANA_PAGES + page),
@@ -491,14 +522,20 @@ fn page_of_mode(mode: u32) -> Option<usize> {
 }
 
 fn page_row(page: usize, encoder: u32) -> u32 {
-    match page.checked_sub(GRANA_PAGES) {
+    if let Some(page) = seq_page(page) {
+        return seq::page_row(page, encoder);
+    }
+    match grana_page(page) {
         Some(page) => grana::page_row(page, encoder),
         None => octo::page_row(page, encoder),
     }
 }
 
 fn page_turn(page: usize, encoder: u32, delta: i32) {
-    match page.checked_sub(GRANA_PAGES) {
+    if let Some(page) = seq_page(page) {
+        return seq::page_turn(page, encoder, delta);
+    }
+    match grana_page(page) {
         Some(page) => grana::page_turn(page, encoder, delta),
         None => octo::page_turn(page, encoder, delta),
     }
@@ -507,26 +544,50 @@ fn page_turn(page: usize, encoder: u32, delta: i32) {
 /// What encoder `encoder` does and where it is, without moving it.
 fn page_look(page: usize, encoder: u32) {
     quiet(1500);
-    match page.checked_sub(GRANA_PAGES) {
+    if let Some(page) = seq_page(page) {
+        return seq::page_look(page, encoder);
+    }
+    match grana_page(page) {
         Some(page) => grana::page_look(page, encoder),
         None => octo::page_look(page, encoder),
     }
 }
 
+/// How long a mute button is held on a page: long enough to read a value without
+/// muting anything, or less where it always does something.
+fn page_hold_ms(page: usize) -> u32 {
+    if seq_page(page).is_some() { seq::HELD_MS } else { 1000 }
+}
+
 /// The mute button over an encoder was held.
 fn page_hold(page: usize, encoder: u32) {
-    if let Some(page) = page.checked_sub(GRANA_PAGES) {
+    if let Some(page) = seq_page(page) {
+        seq::page_state(page, encoder, true);
+    } else if let Some(page) = grana_page(page) {
         grana::page_hold(page, encoder);
+    }
+}
+
+/// It was let go before.
+fn page_tap(page: usize, encoder: u32) {
+    if let Some(page) = seq_page(page) {
+        seq::page_state(page, encoder, false);
     }
 }
 
 /// The mutes' lamps that are lit on a page, a bit each.
 fn page_mutes(page: usize) -> u32 {
-    page.checked_sub(GRANA_PAGES).map_or(0, grana::page_mutes)
+    match seq_page(page) {
+        Some(page) => seq::page_mutes(page),
+        None => grana_page(page).map_or(0, grana::page_mutes),
+    }
 }
 
 fn show_page(page: usize, arrived: bool) {
-    match page.checked_sub(GRANA_PAGES) {
+    if let Some(page) = seq_page(page) {
+        return seq::show_page(page);
+    }
+    match grana_page(page) {
         Some(page) => grana::show_page(page, arrived),
         None => octo::show_page(page, arrived),
     }
@@ -534,7 +595,9 @@ fn show_page(page: usize, arrived: bool) {
 
 /// `again`: the button of the page already open.
 fn turn_page(mode: u32, again: bool) {
-    if grana::on() {
+    if seq::open() {
+        seq::turn_page(mode, again);
+    } else if grana::on() {
         grana::turn_page(mode, again);
     }
 }
@@ -573,6 +636,7 @@ fn start(which: u32) {
         grana::stop_takes();
     }
     REARM.store(1, Release);
+    AUDIO_ON.store(1, Release);
     INSTRUMENT.store(which, Release);
 }
 
@@ -625,6 +689,7 @@ unsafe fn turn_on(which: u32) -> u32 {
 
 unsafe fn setup(page: usize) -> u32 {
     ensure_task();
+    AUDIO_ON.store(1, Release);
     RESET_MAX.store(1, Relaxed);
     unsafe { edit::leave_menu(Some(page)) };
     0
@@ -655,6 +720,13 @@ unsafe extern "C" fn grana_on() -> u32 {
 }
 unsafe extern "C" fn grana_meter() -> u32 {
     unsafe { setup(GRANA_PAGES + grana::SETUP) }
+}
+
+unsafe extern "C" fn seq_open() -> u32 {
+    ensure_task();
+    unsafe { edit::leave_menu(None) };
+    edit::open_sequencer();
+    0
 }
 
 unsafe extern "C" fn open_settings() -> u32 {

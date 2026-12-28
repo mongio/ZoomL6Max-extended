@@ -41,8 +41,8 @@ Stato al 28/12/2026: pubblicata la 1.6 (il mixer mostra 1.38), approvata da Mari
 ## Editor
 - Fatto nella 1.5: editor, README e guide anche in inglese (`scripts/editor-inglese.py`). Display e menu del mixer restano in
   italiano per ora (Mario, 27/12).
-- Idea (domanda di Mario, 26/12): mandare i WAV dal computer alla microSD dall'editor, per pad e GRANA. Oggi si scelgono solo quelli
-  già sulla scheda. Da valutare quanto ci mette via MIDI USB.
+- WAV dal computer alla microSD: basta il File Transfer di Zoom (Menu → USB File Transfer) con *Prepara i campioni* dell'editor,
+  scegliendo SOUND_PAD/COMUNE sul disco del mixer. Niente altro da fare (Mario, 28/12).
 - Fatto nella 1.4: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
 - Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
   dell'effetto nei banchi Room e Spring. Con il collegamento nuovo si possono aggiungere.
@@ -84,11 +84,9 @@ Stato al 28/12/2026: pubblicata la 1.6 (il mixer mostra 1.38), approvata da Mari
 - Fatti nella 0.9: Banco Room (TIMELAG / CORALE / Room originale), CORO DELAY nel Banco Spring, nome dell'effetto sul display.
 
 ## Mixer e MIDI
-- **Sequencer MIDI** (idea di Mario, 27/12), da studiare insieme. Si parte monofonico, stile Korg SQ-1, 64 passi, con sync e uscita
-  MIDI; le 8 tracce polifoniche dopo, sullo stesso motore. In una versione di prova a parte, perché tocca il MIDI.
-  - Encoder: TUNE, poi un valore per passo di CC scelti (cutoff, risonanza…). Mute: passo muto o saltato. Probabilità, ratchet, swing.
-  - Da decidere: quali pulsanti (tutti e otto, oppure solo quelli dell'EQ, così convive con OCTO e GRANA); come si cambia pagina di
-    otto passi; PLAY/STOP come avvio sulle pagine del sequencer.
+- **Sequencer** (Mario, 27–28/12): prima parte in prova nella 1.39, vedi [sequencer.md](sequencer.md). Poi: arpeggio, quattro CC per
+  passo su HIGH / FREQ / MID / LOW, durata e velocity su EFX, probabilità e ratchet su AUX 2, swing, un accordo preso dalla tastiera MIDI,
+  editor. Più avanti le tracce separate.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.

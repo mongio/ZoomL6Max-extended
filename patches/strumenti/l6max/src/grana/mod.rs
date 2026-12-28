@@ -1117,6 +1117,7 @@ pub static BANK: Bank = Bank {
     name_words: 3,
     magic: u32::from_le_bytes(*b"GRNA"),
     stem: b"GRANA",
+    nouns: [b"PRESET ", b" SUONI", b"1 SUONO"],
     take: |words| {
         pack(words, value, source);
         // A take kept only here goes on the card with its preset.

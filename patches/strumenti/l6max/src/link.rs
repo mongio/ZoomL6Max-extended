@@ -11,7 +11,7 @@
 use super::presets::{BANKS, COUNT};
 use super::text::{DIALOG_MAGIC, Text, dialog};
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
-use super::{GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, quiet, switch};
+use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, quiet, switch};
 use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
 use core::sync::atomic::{AtomicU32, Ordering::*};
@@ -79,6 +79,7 @@ pub unsafe fn octo_editor(message: *const u8) {
     let bytes = unsafe { core::slice::from_raw_parts(message.add(4), length) };
     let (Some(0x52), Some(&OURS), Some(body)) = (bytes.get(1), bytes.get(4), bytes.get(5..length - 1)) else { return };
     ensure_task();
+    AUDIO_ON.store(1, Release);
     match *body {
         [SET, which, index, low, high] => {
             let (index, value) = (usize::from(index), u32::from(low) | u32::from(high) << 7);

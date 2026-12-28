@@ -254,7 +254,7 @@ static CLOCK_AT: AtomicU32 = ZERO;
 /// Milliseconds between clocks, smoothed (f32 bits); 0 = no clock yet.
 #[unsafe(link_section = ".data.aux_stereo")]
 static CLOCK_PERIOD: AtomicU32 = ZERO;
-/// 1 = MIDI IN, 2 = USB: the one in use, until it stops.
+/// 1 = MIDI IN, 2 = USB, 3 = our own sequencer: the one in use, until it stops.
 #[unsafe(link_section = ".data.aux_stereo")]
 static CLOCK_SOURCE: AtomicU32 = ZERO;
 const CLOCK_LOST_MS: u32 = 500;
@@ -269,8 +269,25 @@ fn now() -> u32 {
     unsafe { xTickCount.read() }
 }
 
+/// For the sequencer, only from outside: clocks so far; how many Start,
+/// Continue and Stop came, << 8, and the last one; the clocks there were then.
+#[unsafe(link_section = ".data.aux_stereo")]
+static HEARD: [AtomicU32; 3] = [ZERO; 3];
+const SEQUENCER: u32 = 3;
+
+pub fn sequencer_clock(byte: u32) {
+    realtime(byte as u8, SEQUENCER);
+}
+
+pub fn heard() -> [u32; 5] {
+    let [clocks, transport, then] = &HEARD;
+    // The transport first: what came with it is there already.
+    let transport = transport.load(Acquire);
+    [clocks.load(Acquire), transport, then.load(Relaxed), CLOCK_AT.load(Acquire), CLOCK_PERIOD.load(Relaxed)]
+}
+
 fn realtime(byte: u8, source: u32) {
-    if byte != 0xf8 && byte != 0xfa {
+    if !matches!(byte, 0xf8 | 0xfa | 0xfb | 0xfc) {
         return;
     }
     let at = now();
@@ -281,6 +298,19 @@ fn realtime(byte: u8, source: u32) {
             return;
         }
         CLOCK_SOURCE.store(source, Relaxed);
+    }
+    if source != SEQUENCER {
+        let [clocks, transport, then] = &HEARD;
+        if byte == 0xf8 {
+            clocks.fetch_add(1, Release);
+        } else {
+            then.store(clocks.load(Relaxed), Relaxed);
+            let count = (transport.load(Relaxed) >> 8).wrapping_add(1);
+            transport.store(count << 8 | u32::from(byte), Release);
+        }
+    }
+    if byte > 0xfa {
+        return;
     }
     if byte == 0xfa {
         CLOCK_START.store(1, Relaxed);

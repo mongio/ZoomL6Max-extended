@@ -332,6 +332,16 @@ pub unsafe fn aux_stereo_pan_text(channel: u32, mode: u32, absolute: u32, delta:
         unsafe { (delta as u32 as *mut [u32; 3]).write_volatile(lfo::clock_places()) };
         return hook_done();
     }
+    if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x109 {
+        // The sequencer's own clock.
+        lfo::sequencer_clock(value);
+        return hook_done();
+    }
+    if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x10a {
+        // The sequencer asks what came from outside.
+        unsafe { (delta as u32 as *mut [u32; 5]).write_volatile(lfo::heard()) };
+        return hook_done();
+    }
     if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x107 {
         // efx-loader asks what AUX 2 is, for the display.
         unsafe { (delta as u32 as *mut u32).write_volatile(u32::from(stereo())) };

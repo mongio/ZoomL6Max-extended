@@ -370,6 +370,7 @@ pub static BANK: Bank = Bank {
     name_words: 2,
     magic: u32::from_le_bytes(*b"OCTO"),
     stem: b"OCTO",
+    nouns: [b"PRESET ", b" SUONI", b"1 SUONO"],
     take: |words| pack(words, value, note),
     give,
     busy: || false,

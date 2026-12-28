@@ -23,6 +23,8 @@ mod wire;
 mod grana_tests;
 #[path = "host-tests-view.rs"]
 mod view_tests;
+#[path = "host-tests-seq.rs"]
+mod seq_tests;
 use engine::*;
 use grana::Values;
 use math::exp2;

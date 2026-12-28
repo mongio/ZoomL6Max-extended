@@ -22,7 +22,7 @@ use crate::rust::prelude::*;
 pub const COUNT: usize = 32;
 pub const BANKS: usize = 16;
 /// The longest preset: name, sound, one word that says it is there.
-pub const WORDS: usize = 25;
+pub const WORDS: usize = 170;
 const HEADER: usize = 8;
 const VERSION: u32 = 1;
 /// In the same place of the settings' file.
@@ -59,6 +59,8 @@ pub struct Bank {
     pub magic: u32,
     /// The files' name, up to five letters.
     pub stem: &'static [u8],
+    /// Before a place's number, after how many there are, and only one.
+    pub nouns: [&'static [u8]; 3],
     /// The sound under the hands into the words after the name, and back.
     pub take: fn(&mut [u32]),
     pub give: fn(&[u32]),
@@ -268,7 +270,7 @@ impl Bank {
         if trimmed(&name).is_empty() {
             name = [b' '; NAME];
             let number = n as u32 + 1;
-            let text = Text::new().put(b"SUONO ").number(number);
+            let text = Text::new().put(if self.nouns[0] == b"PRESET " { b"SUONO " } else { self.nouns[0] }).number(number);
             for (to, from) in name.iter_mut().zip(text.get()) {
                 *to = *from;
             }
@@ -637,7 +639,7 @@ impl Bank {
         let bank = self.bank() as u32;
         let title = if bank == 0 { Text::new() } else { Text::new().put(b"B").number(bank + 1).put(b" ") };
         dialog(
-            title.put(b"PRESET ").number(n as u32 + 1).get(),
+            title.put(self.nouns[0]).number(n as u32 + 1).get(),
             if self.used(&words) { trimmed(&name) } else { b"- VUOTO -" },
         );
     }
@@ -646,8 +648,8 @@ impl Bank {
         let used = (0..COUNT).filter(|&n| self.used(&self.preset(n))).count() as u32;
         let value = match used {
             0 => Text::new().put(b"VUOTO"),
-            1 => Text::new().put(b"1 SUONO"),
-            n => Text::new().number(n).put(b" SUONI"),
+            1 => Text::new().put(self.nouns[2]),
+            n => Text::new().number(n).put(self.nouns[1]),
         };
         dialog(self.bank_title().get(), value.get());
     }

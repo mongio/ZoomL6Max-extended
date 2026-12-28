@@ -12,7 +12,7 @@
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{INSTRUMENT, grana, now, page_hold, page_look, page_mutes, page_of_mode, page_row, page_turn, show_page, turn_page};
+use super::{INSTRUMENT, ensure_task, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_row, page_tap, page_turn, seq, seq_page, show_page, somebody, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -82,7 +82,7 @@ pub fn recorder() -> bool {
 
 /// Bring encoders, rings and light to who should have them now.
 pub fn refresh() {
-    if INSTRUMENT.load(Relaxed) == 0 && ACTIVE.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
+    if !somebody() && ACTIVE.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
         if TOLD.load(Relaxed) != 0 && !others() {
             tell(0);
         }
@@ -104,14 +104,14 @@ pub fn refresh() {
     let setup = SETUP_OPEN.load(Relaxed) as usize;
     let page = if setup != 0 {
         Some(setup - 1)
-    } else if INSTRUMENT.load(Relaxed) != 0 && OWN.load(Relaxed) != 0 {
+    } else if somebody() && (seq::open() || OWN.load(Relaxed) != 0) {
         page_of_mode(mode)
     } else {
         None
     };
     tell(match page {
         Some(_) => MINE,
-        None if INSTRUMENT.load(Relaxed) != 0 && tap_takes(mode) => TAP_MINE,
+        None if somebody() && tap_takes(mode) => TAP_MINE,
         None => 0,
     });
     change(page);
@@ -150,6 +150,7 @@ fn change(page: Option<usize>) {
     }
     if (from == 0) != (to == 0) {
         unsafe { l6max_panel_led_value_store(TAP_LED, 0, if to != 0 { 0x10 } else { 0 }) };
+        BEATING.store(1, Relaxed);
         mute_lamps(to != 0);
     }
     mute_step(page);
@@ -167,6 +168,7 @@ pub unsafe fn leave_menu(setup: Option<usize>) {
     if INSTRUMENT.load(Relaxed) != 0 {
         OWN.store(1, Release);
     }
+    seq::set_open(false);
     SETUP_OPEN.store(setup.map_or(0, |page| page as u32 + 1), Release);
     unsafe {
         // As the menu's own way out does: main node, and the title widget
@@ -230,6 +232,10 @@ pub unsafe fn octo_tap() {
         dialog(b"PAGINA", b"CHIUSA");
         return hook_done();
     }
+    if active().and_then(seq_page).is_some() {
+        seq::tap_button();
+        return hook_done();
+    }
     if active().is_some() {
         OWN.store(0, Release);
         refresh();
@@ -265,8 +271,9 @@ static LIT: AtomicU32 = AtomicU32::new(0);
 static HELD_AT: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
 #[unsafe(link_section = ".data.octo")]
 static HELD_ON: AtomicU32 = AtomicU32::new(0);
-/// Long enough to read a value without muting anything.
-const HELD_MS: u32 = 1000;
+/// TAP's lamp on the sequencer's pages.
+#[unsafe(link_section = ".data.octo")]
+static BEATING: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static LIGHTING: AtomicU32 = AtomicU32::new(0);
 
@@ -310,8 +317,15 @@ fn mute_step(page: Option<usize>) {
         }
         if HELD_ON.load(Relaxed) != n as u32 {
             at.store(0, Relaxed);
-        } else if now().wrapping_sub(since) >= HELD_MS && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
+        } else if now().wrapping_sub(since) >= page_hold_ms(n) && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
             page_hold(n, ring as u32);
+        }
+    }
+    if seq_page(n).is_some() {
+        // TAP's lamp beats with the sequencer.
+        let light = u32::from(seq::beat());
+        if BEATING.swap(light, AcqRel) != light {
+            unsafe { l6max_panel_led_value_store(TAP_LED, 0, light * 0x10) };
         }
     }
     let to = page_mutes(n);
@@ -327,12 +341,20 @@ fn mute_step(page: Option<usize>) {
 #[function_entry_hook(panel_handle_main_button_event)]
 pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
     let [route, kind, key] = [0, 1, 2].map(|n| unsafe { event.add(n).read() });
+    if route == 0 && sequencer_key(kind, key) {
+        return hook_done();
+    }
     if route == 0 && kind <= 1 {
         let ring = key.wrapping_sub(FIRST_MUTE);
         if let Some(held) = HELD_AT.get(ring as usize) {
             let bit = 1 << ring;
             if kind == 1 {
-                held.store(0, Release);
+                let short = held.swap(0, AcqRel) != 0;
+                if let (true, Some(n)) = (short, active()) {
+                    if HELD_ON.load(Relaxed) == n as u32 {
+                        page_tap(n, ring);
+                    }
+                }
                 if LOOKED.fetch_and(!bit, AcqRel) & bit != 0 {
                     return hook_done();
                 }
@@ -348,13 +370,80 @@ pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
     hook_continue(event, context)
 }
 
+const KEY_LEVEL: u32 = 0x1e;
+/// Sent to the panel's own task: the sequencer opens.
+const EVENT_OPEN: u32 = 0x5345_5131;
+const LEVEL_MS: u32 = 700;
+/// LEVEL went down at this tick; 0 = it is up.
+#[unsafe(link_section = ".data.octo")]
+static LEVEL_AT: AtomicU32 = AtomicU32::new(0);
+/// SCENE A-D and PLAY pressed for the sequencer: a bit each.
+#[unsafe(link_section = ".data.octo")]
+static TAKEN: AtomicU32 = AtomicU32::new(0);
+
+/// LEVEL, and while the sequencer is open SCENE A-D and PLAY/STOP. True if the
+/// event stops here.
+fn sequencer_key(kind: u32, key: u32) -> bool {
+    if key == EVENT_OPEN {
+        if recorder() && !others() {
+            open_sequencer();
+        }
+        return true;
+    }
+    if key == KEY_LEVEL {
+        // The stock code goes to its LEVEL page all the same.
+        if kind == 0 && recorder() {
+            seq::set_open(false);
+            LEVEL_AT.store(now().max(1), Release);
+            ensure_task();
+        } else if kind == 1 {
+            LEVEL_AT.store(0, Release);
+        }
+        return false;
+    }
+    let which = if key == UI_EVENT_PLAY_STOP { 4 } else { key.wrapping_sub(UI_EVENT_SCENE_A) };
+    if which > 4 {
+        return false;
+    }
+    let bit = 1 << which;
+    if kind != 0 {
+        // A press of ours has its own release.
+        let ours = TAKEN.load(Acquire) & bit != 0;
+        if kind == 1 {
+            TAKEN.fetch_and(!bit, AcqRel);
+        }
+        return ours;
+    }
+    TAKEN.fetch_and(!bit, AcqRel);
+    if !seq::open() || !recorder() {
+        return false;
+    }
+    TAKEN.fetch_or(bit, AcqRel);
+    if which == 4 { seq::play_button() } else { seq::scene_button(which) }
+    true
+}
+
+/// From the task: LEVEL is still down.
+pub fn level_step() {
+    let since = LEVEL_AT.load(Acquire);
+    if since != 0 && now().wrapping_sub(since) >= LEVEL_MS && LEVEL_AT.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
+        unsafe { panel_ui_event_queue_send(0, 1, EVENT_OPEN, 0, 0) };
+    }
+}
+
+/// On its first page, SUB MIX.
+pub fn open_sequencer() {
+    seq::set_open(true);
+    show_first();
+}
+
 #[function_entry_hook(l6max_panel_select_parameter_mode)]
 pub unsafe fn octo_mode_button(mode: u32, event: u32) {
-    if INSTRUMENT.load(Relaxed) == 0 && SETUP_OPEN.load(Relaxed) == 0 {
+    if !somebody() && SETUP_OPEN.load(Relaxed) == 0 {
         return hook_continue(mode, event);
     }
     let mut arrived = false;
-    if event == 1 && INSTRUMENT.load(Relaxed) != 0 && page_of_mode(mode).is_some() && effect_was_open() {
+    if event == 1 && somebody() && page_of_mode(mode).is_some() && effect_was_open() {
         // From the effect's values straight to the instrument's.
         TOLD.store(0, Release);
         tell(MINE);
