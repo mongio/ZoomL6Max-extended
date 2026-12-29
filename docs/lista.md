@@ -97,6 +97,9 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 - **Sequencer, TEMPO comune o del pattern** (Mario, 29/12, in lista): voce *Tempo* di quel menu. COMUNE = come oggi, vale il tempo generale; PATTERN =
   caricando un pattern si prende il suo. Il tempo si salva con ogni pattern. Appunti: nel pattern ci sono due parole libere (`COMMON_WORDS`); quelli
   già salvati non hanno un tempo e tengono quello che c'è; con il clock esterno non cambia niente; da aggiungere anche nell'editor.
+- **Effetti a tempo col sequencer** (29/12, in lista; per ora a Mario va bene com'è): opzione nel menu *Tempo effetti*, TAP o SEQUENCER, con la figura (1/4,
+  1/8, 1/8 puntato…), per TIMELAG, SCIA e CORO DELAY. Delay ed Echo di Zoom: da guardare se si può. Oggi il sequencer dà il tempo al MIDI OUT, agli
+  LFO con SYNC e a GRANA; gli effetti seguono solo TAP.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.
