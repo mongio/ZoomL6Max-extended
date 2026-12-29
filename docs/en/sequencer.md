@@ -21,7 +21,8 @@ With the sequencer open:
 ## The display
 
 - **Top**: play or stop, step and length, tempo (EXT with an external clock), the chord that sounds. When you turn an encoder, its value.
-- **Middle**: the eight steps, one below each encoder. The dashes are the notes; on the pages of values there is a bar. The step that sounds
+- **Middle**: the eight steps, one below each encoder, with their **numbers**: you always see which steps you have in your hands, that is
+  which SCENE. The dashes are the notes; on the pages of values there is a bar. The step that sounds
   is inverted, a muted one is grey, a skipped one is an X, a dot is beyond the length.
 - **Bottom**: all 64 steps, with a line under the eight you are looking at.
 

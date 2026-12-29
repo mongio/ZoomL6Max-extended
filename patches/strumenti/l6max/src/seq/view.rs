@@ -1,5 +1,5 @@
 //! What the display shows of the sequencer: a line with how it goes, the eight
-//! steps under the encoders, and all the sixty-four below. White on black, 128
+//! steps under the encoders with their numbers, and all the sixty-four below. White on black, 128
 //! x 64; pure drawing.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
@@ -41,8 +41,9 @@ pub struct Picture<'a> {
 
 const PITCH: i32 = WIDTH as i32 / 8;
 const TOP: i32 = BAND + 1;
-/// The lines of the notes.
-const TALL: i32 = 38;
+/// The lines of the notes; under them, those of the steps' numbers.
+const TALL: i32 = 30;
+const NUMBERS: i32 = 8;
 const BOTTOM: i32 = TOP + TALL;
 const STRIP: i32 = HEIGHT as i32 - 3;
 
@@ -77,9 +78,14 @@ pub fn draw(dots: &mut Dots, picture: &Picture) {
         let step = picture.first + n;
         let state = picture.states.get(step).map_or(0, |&s| u32::from(s));
         paper.step(n as i32 * PITCH, look, state, step < picture.length, picture);
+        // Which eight they are, whatever the line on top says.
+        let number = [b'0' + ((step + 1) / 10) as u8, b'0' + ((step + 1) % 10) as u8];
+        let number = if step < 9 { number.get(1..).unwrap_or(b"") } else { &number };
+        let left = n as i32 * PITCH + (PITCH - 1 - Size::Small.width(number)) / 2;
+        paper.text(left, BOTTOM + 1, number, Size::Small, Ink::White);
         if picture.place == Some(step) {
             for x in 0..PITCH - 1 {
-                paper.line(n as i32 * PITCH + x, TOP, BOTTOM - 1, Ink::Flip);
+                paper.line(n as i32 * PITCH + x, TOP, BOTTOM + NUMBERS, Ink::Flip);
             }
         }
     }
@@ -123,10 +129,14 @@ impl Paper<'_> {
             Look::Notes(notes, len) => {
                 let [low, high] = picture.range.map(i32::from);
                 let span = (high - low).max(12);
-                for &note in notes.iter().take(len) {
-                    let up = (i32::from(note) - low) * (TALL - 3) / span;
+                let rise = |note: u8| (i32::from(note) - low) * (TALL - 3) / span;
+                let notes = notes.get(..len).unwrap_or(&[]);
+                for (n, &note) in notes.iter().enumerate() {
+                    let up = rise(note);
+                    // Thinner under a close one, to stay apart from it.
+                    let thick = if notes.get(n + 1).is_some_and(|&next| rise(next) - up <= 2) { 1 } else { 2 };
                     for x in 2..13 {
-                        for y in 0..2 {
+                        for y in 0..thick {
                             if !grey || (x + y) & 1 == 0 {
                                 self.dot(left + x, BOTTOM - 2 - up - y, Ink::White);
                             }

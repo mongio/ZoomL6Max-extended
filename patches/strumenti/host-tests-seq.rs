@@ -151,7 +151,7 @@ fn steps(v: &[(u32, Event)]) -> Vec<u32> { ons(v).iter().map(|x| x.0).collect() 
     let bars: [Look; 8] = std::array::from_fn(|n| if n == 3 { Look::Nothing } else { Look::Bar { value: [50, 80, 20, 0, 100, 5, 63, 50][n], own: n % 3 != 0 } });
     let states: [u8; 64] = std::array::from_fn(|n| s.get(n).map_or(0, |s| s.2 as u8));
     let mut dots = [0u8; 1024];
-    let mut go = |name: &str, top, looks, place, first| { draw(&mut dots, &Picture { top, states, length: 16, place, first, looks, range: [45, 76] }); assert!(dots.iter().map(|b| b.count_ones()).sum::<u32>() > 200);
+    let mut go = |name: &str, top, looks, place, first| { draw(&mut dots, &Picture { top, states, length: if first > 8 { 64 } else { 16 }, place, first, looks, range: [45, 76] }); assert!(dots.iter().map(|b| b.count_ones()).sum::<u32>() > 200);
         if let Ok(dir) = std::env::var("VISTA") { let mut out = "P1\n128 64\n".to_string(); for y in 0..64 { for x in 0..128 { out += if dots[y / 8 * 128 + x] >> (y % 8) & 1 != 0 { "0 " } else { "1 " }; } out += "\n"; } std::fs::write(format!("{dir}/{name}.pbm"), out).unwrap(); } };
     go("seq1", Top::State(true, b"5/16 120", b"LA m9"), looks, Some(4), 0);
     go("seq2", Top::Said(b"PASSO 7", b"MI 7 #9"), looks, Some(4), 0);
@@ -159,4 +159,6 @@ fn steps(v: &[(u32, Event)]) -> Vec<u32> { ons(v).iter().map(|x| x.0).collect() 
     go("seq4", Top::State(true, b"12/16 EXT", b"SOL# MAJ7 #11"), bars, Some(4), 0);
     go("seq5", Top::State(true, b"12/64 120", b"SOL# TONI INTERI"), bars, Some(11), 8);
     go("seq6", Top::Said(b"PASSO 3 VELOCITY", b"104"), bars, Some(4), 0);
+    go("seq7", Top::Said(b"NOTE", b"PASSI 57-64"), looks, Some(4), 56);
+    go("seq8", Top::State(true, b"20/64 120", b"RE m11"), looks, Some(19), 16);
 }

@@ -20,7 +20,7 @@ A sequencer aperto:
 ## Il display
 
 - **In alto**: play o stop, passo e lunghezza, tempo (EXT con il clock esterno), accordo che suona. Girando un encoder c'è il suo valore.
-- **Al centro**: gli otto passi, uno sotto ogni encoder. I trattini sono le note; sulle pagine dei valori c'è una barra. Il passo che suona
+- **Al centro**: gli otto passi, uno sotto ogni encoder, con il loro **numero**: si vede sempre quali passi hai sotto le mani, cioè quale SCENE. I trattini sono le note; sulle pagine dei valori c'è una barra. Il passo che suona
   è in negativo, quello muto è grigio, quello saltato è una X, il punto è oltre la lunghezza.
 - **In basso**: tutti i 64 passi, con una riga sotto gli otto che stai vedendo.
 
