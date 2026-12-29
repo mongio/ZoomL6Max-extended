@@ -344,7 +344,7 @@ title="Suona, muto, saltato" ⇒ title="Plays, muted, skipped"
 { name: 'Accordo', choices ⇒ { name: 'Chord', choices
 <label>Strumento del mixer < ⇒ <label>Instrument in the mixer <
 <option value="0">spento</option> ⇒ <option value="0">off</option>
-Sul mixer: LEVEL tenuto apre il sequencer, SUB MIX tenuto accende l'ultimo strumento usato. ⇒ On the mixer: hold LEVEL to open the sequencer, hold SUB MIX to turn on the instrument used last.
+Sul mixer: LEVEL tenuto apre il sequencer, SUB MIX tenuto porta allo strumento. ⇒ On the mixer: hold LEVEL to open the sequencer, hold SUB MIX to go to the instrument.
 '■ Ferma' : '▶ Avvia' ⇒ '■ Stop' : '▶ Start'
 <h2>Tastiera</h2> ⇒ <h2>Keyboard</h2>
 >Ottava −< ⇒ >Octave −<

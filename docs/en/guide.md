@@ -47,8 +47,9 @@ The eight encoders serve the mixer, the effect or the synth. The display tells y
 | OCTO or GRANA, when on | press SUB MIX, EFX, AUX 2 or AUX 1 | EDIT GRANA |
 | the SUB MIX, EFX and AUX sends while a synth is on | press **TAP** on that page | ENCODER / MIXER |
 
-- **Hold SUB MIX** (0.7 s) with no synth on: the one you used last goes on, and the display says its name. To switch it off, or to change
-  synth, use the menu.
+- **Hold SUB MIX** (0.7 s) to go to the synth, from any page: if it is off, the one you used last goes on; if it is already on, its first page
+  opens and the sound is left alone. The display says OCTO or GRANA. If you are already on its pages keep holding: at **1.5 s** it changes to the
+  other one. To switch it off use the menu.
 - From the effect to the synth, just press one of the synth's four buttons.
 - With GRANA, pressing the same button again moves to its next page.
 - The same gesture leaves the effect. It keeps sounding.
@@ -180,7 +181,7 @@ One line of up to 64 steps, a note or a chord each, for OCTO, GRANA and MIDI OUT
   the tempo, SCENE A–D choose which eight steps are under the encoders.
 - SUB MIX: notes, then chords. EFX: gate, then velocity. AUX 2: probability, then ratchet. HIGH, FREQ, MID, LOW: a CC per step. AUX 1:
   common values, swing and arpeggio, outputs, patterns.
-- With no synth on, **hold SUB MIX** to turn on the one used last without leaving the sequencer.
+- **Hold SUB MIX** to go to the synth, which goes on if it was off; the sequencer keeps playing. Hold LEVEL to go back to the sequencer.
 - It has its own tab in the editor.
 
 ## LFOs

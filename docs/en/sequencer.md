@@ -14,7 +14,8 @@ With the sequencer open:
 - **PLAY/STOP** starts it from step 1 and stops it. REC stays with the recorder.
 - **TAP** beats the tempo; its light follows it.
 - **SCENE A–D** choose the eight steps under the encoders: 1–8, 9–16, 17–24, 25–32; pressed again 33–40, 41–48, 49–56, 57–64.
-- **Hold SUB MIX** (0.7 s), if OCTO and GRANA are off, to turn on the one you used last; you stay in the sequencer.
+- **Hold SUB MIX** (0.7 s) to go to the pages of OCTO or GRANA; if they are off, the one used last goes on. The sequencer keeps playing; hold LEVEL
+  to go back to it.
 - **PAN** stays with the mixer. Everything else goes back to the mixer when you leave.
 
 ## The display

@@ -7,15 +7,16 @@
 //! first: the instrument waits until they close. One of its buttons closes the
 //! effects' editor and goes straight to its page.
 //!
-//! SUB MIX held turns on the instrument used last: only on, as the button is
-//! pressed all the time.
+//! SUB MIX held goes to the instrument, as LEVEL to the sequencer: on if it was
+//! out (the one used last), on its first page. Held longer on its own pages it
+//! gives way to the other one.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{INSTRUMENT, ensure_task, last_used, name, start, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
+use super::{GRANA, INSTRUMENT, OCTO, ensure_task, last_used, name, start, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -152,7 +153,9 @@ fn change(page: Option<usize>) {
             }
         }
     }
-    if (from == 0) != (to == 0) {
+    // The sequencer's lights are not the instrument's.
+    let steps = |n: u32| n.checked_sub(1).and_then(|n| seq_page(n as usize)).is_some();
+    if (from == 0) != (to == 0) || steps(from) != steps(to) {
         unsafe { l6max_panel_led_value_store(TAP_LED, 0, if to != 0 { 0x10 } else { 0 }) };
         BEATING.store(1, Relaxed);
         mute_lamps(to != 0);
@@ -377,16 +380,20 @@ const KEY_SUB_MIX: u32 = 0x1c;
 const KEY_LEVEL: u32 = 0x1e;
 /// Sent to the panel's own task: the sequencer opens, the instrument goes on.
 const EVENT_OPEN: u32 = 0x5345_5131;
-const EVENT_ON: u32 = 0x5345_5132;
+const EVENT_ENTER: u32 = 0x5345_5132;
+const EVENT_OTHER: u32 = 0x5345_5133;
 const LONG_MS: u32 = 700;
+/// To the other instrument: the sound changes, so not by mistake.
+const LONGER_MS: u32 = 1500;
 /// LEVEL, SUB MIX went down at this tick; 0 = it is up.
 #[unsafe(link_section = ".data.octo")]
 static LEVEL_AT: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static SUB_MIX_AT: AtomicU32 = AtomicU32::new(0);
-/// This press of SUB MIX turned the sequencer's page.
+/// The same press, for the other instrument: it began on the pages of the one
+/// that is on.
 #[unsafe(link_section = ".data.octo")]
-static TURNED: AtomicU32 = AtomicU32::new(0);
+static OTHER_AT: AtomicU32 = AtomicU32::new(0);
 /// SCENE A-D and PLAY pressed for the sequencer: a bit each.
 #[unsafe(link_section = ".data.octo")]
 static TAKEN: AtomicU32 = AtomicU32::new(0);
@@ -400,19 +407,23 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
         }
         return true;
     }
-    if key == EVENT_ON {
-        if recorder() && !others() && INSTRUMENT.load(Acquire) == 0 {
-            turn_on_last();
+    if key == EVENT_ENTER || key == EVENT_OTHER {
+        if recorder() && !others() {
+            enter_instrument(key == EVENT_OTHER);
         }
         return true;
     }
     if key == KEY_SUB_MIX {
-        if kind == 0 && recorder() && INSTRUMENT.load(Relaxed) == 0 {
-            TURNED.store(u32::from(active().is_some() && unsafe { mixer_parameter_mode() } == SUB_MIX), Relaxed);
-            SUB_MIX_AT.store(now().max(1), Release);
+        // The page turns at once, as with a short press.
+        if kind == 0 && recorder() {
+            let at = now().max(1);
+            let inside = active().is_some_and(|n| seq_page(n).is_none()) && INSTRUMENT.load(Relaxed) != 0;
+            OTHER_AT.store(if inside { at } else { 0 }, Relaxed);
+            SUB_MIX_AT.store(at, Release);
             ensure_task();
         } else if kind == 1 {
             SUB_MIX_AT.store(0, Release);
+            OTHER_AT.store(0, Release);
         }
         return false;
     }
@@ -451,27 +462,31 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
 
 /// From the task: LEVEL or SUB MIX is still down.
 pub fn long_step() {
-    for (at, event) in [(&LEVEL_AT, EVENT_OPEN), (&SUB_MIX_AT, EVENT_ON)] {
+    let held = [(&LEVEL_AT, LONG_MS, EVENT_OPEN), (&SUB_MIX_AT, LONG_MS, EVENT_ENTER), (&OTHER_AT, LONGER_MS, EVENT_OTHER)];
+    for (at, long, event) in held {
         let since = at.load(Acquire);
-        if since != 0 && now().wrapping_sub(since) >= LONG_MS && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
+        if since != 0 && now().wrapping_sub(since) >= long && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
             unsafe { panel_ui_event_queue_send(0, 1, event, 0, 0) };
         }
     }
 }
 
-/// The sequencer stays where it is, on the page it was on.
-fn turn_on_last() {
-    start(last_used());
-    OWN.store(1, Release);
-    if seq::open() {
-        if TURNED.swap(0, AcqRel) != 0 {
-            turn_page(SUB_MIX, true);
-            stale();
-            refresh();
-        }
-    } else {
-        show_first();
+/// The sequencer goes on playing.
+fn enter_instrument(other: bool) {
+    let on = INSTRUMENT.load(Acquire);
+    if other || on == 0 {
+        start(match on {
+            0 => last_used(),
+            OCTO => GRANA,
+            _ => OCTO,
+        });
     }
+    if seq::open() {
+        seq::set_open(false);
+    }
+    SETUP_OPEN.store(0, Release);
+    OWN.store(1, Release);
+    show_first();
     // In place of the page's name.
     quiet(1500);
     dialog(b" ", name());

@@ -32,7 +32,7 @@ From 1.7 the firmware can be built with its menus and display in **English** or 
 
 - The **[sequencer](docs/en/sequencer.md)**: hold LEVEL to open it. It drives OCTO, GRANA and MIDI OUT, follows an external clock or sends its own, and
   the display shows it while it plays.
-- **Hold SUB MIX** to turn on the synth you used last, OCTO or GRANA, without going through the menu.
+- **Hold SUB MIX** to go to OCTO or GRANA, turning on the one used last; held longer, it changes from one to the other.
 - The sequencer in the **editor**: draw the steps, copy patterns, export and import banks.
 - The firmware **in English** too.
 - The sequencer was tried on the real mixer; holding SUB MIX, the editor's tab and the English texts in the emulator, with the real firmware.

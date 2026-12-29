@@ -14,7 +14,7 @@ A sequencer aperto:
 - **PLAY/STOP** lo avvia dal passo 1 e lo ferma. REC resta al registratore.
 - **TAP** batte il tempo; la sua spia lo segue.
 - **SCENE A–D** scelgono gli otto passi sotto gli encoder: 1–8, 9–16, 17–24, 25–32; premute di nuovo 33–40, 41–48, 49–56, 57–64.
-- **SUB MIX tenuto** (0,7 s), se OCTO e GRANA sono spenti, accende l'ultimo che hai usato e resti nel sequencer.
+- **SUB MIX tenuto** (0,7 s) porta alle pagine di OCTO o GRANA, e accende l'ultimo usato se sono spenti. Il sequencer continua; LEVEL tenuto ci torna.
 - **PAN** resta al mixer. Tutto il resto torna al mixer quando esci.
 
 ## Il display

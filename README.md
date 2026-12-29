@@ -11,7 +11,7 @@ partendo dal tuo `L6max.bin` 1.10.
 ## Cosa c'è (versione 1.7, firmware 1.41)
 
 **Novità della 1.7**: il **[sequencer](docs/sequencer.md)**, fino a 64 passi con una nota o uno di 43 accordi ciascuno, per OCTO, GRANA e MIDI OUT (LEVEL tenuto lo apre), con la sua vista sul
-display e la sua scheda nell'editor; **SUB MIX tenuto** accende l'ultimo strumento usato, OCTO o GRANA; il firmware si costruisce anche **in inglese**.
+display e la sua scheda nell'editor; **SUB MIX tenuto** porta a OCTO o GRANA, accendendo l'ultimo usato, e tenuto più a lungo passa dall'uno all'altro; il firmware si costruisce anche **in inglese**.
 
 **Novità della 1.6**: il pulsante dell'effetto può passare per tutti gli effetti di Room e di Spring, originali compresi; TAP batte il tempo di TIMELAG, SCIA e CORO DELAY, con i BPM sul display; i
 valori degli effetti restano anche spegnendo e si salvano con la scena; ogni registrazione ricorda quale dei nostri effetti aveva; quello che cambi dall'editor si legge sul display del mixer; l'LFO fa girare un canale su **sei casse** (ESA) e i quattro strati di

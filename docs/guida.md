@@ -43,8 +43,9 @@ Gli otto encoder servono il mixer, l'effetto o il synth. Il display lo scrive qu
 | OCTO o GRANA accesi | premi SUB MIX, EFX, AUX 2 o AUX 1 | EDIT GRANA |
 | le mandate SUB MIX, EFX e AUX con un synth acceso | su quella pagina premi **TAP** | ENCODER / MIXER |
 
-- **SUB MIX tenuto** (0,7 s) a synth spento accende l'ultimo che hai usato, e il display ne scrive il nome. Per spegnerlo o cambiare synth si
-  passa dal menu.
+- **SUB MIX tenuto** (0,7 s) porta al synth, da qualsiasi pagina: se è spento accende l'ultimo che hai usato, se è già acceso apre la sua prima pagina
+  senza toccare il suono. Il display scrive OCTO o GRANA. Se sei già sulle sue pagine, continua a tenere: a **1,5 s** passa all'altro. Per spegnere si
+  usa il menu.
 - Dall'effetto al synth basta premere uno dei suoi quattro pulsanti.
 - Con GRANA, premendo di nuovo lo stesso pulsante si passa alla sua pagina successiva.
 - Per uscire dall'effetto si fa lo stesso gesto. L'effetto continua a suonare.
@@ -176,7 +177,7 @@ Una linea fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MI
   il tempo, SCENE A–D scelgono gli otto passi sotto gli encoder.
 - SUB MIX: note, poi accordi. EFX: durata, poi velocity. AUX 2: probabilità, poi ratchet. HIGH, FREQ, MID, LOW: un CC per passo. AUX 1:
   generali, swing e arpeggio, uscite, pattern.
-- A synth spento, **SUB MIX tenuto** accende l'ultimo usato senza uscire dal sequencer.
+- **SUB MIX tenuto** ti porta al synth, e lo accende se è spento; il sequencer continua. LEVEL tenuto ti riporta al sequencer.
 - Ha la sua scheda anche nell'editor.
 
 ## LFO

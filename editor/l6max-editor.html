@@ -2040,7 +2040,7 @@ function buildSeqBar(inst) {
   const bar = $(`[data-bar="${inst.id}"]`);
   bar.innerHTML = `<button class="play primary"></button><span class="status where"></span>
     <label>Strumento del mixer <select class="which"><option value="0">spento</option><option value="1">OCTO</option><option value="2">GRANA</option></select></label>
-    <span class="status">Sul mixer: LEVEL tenuto apre il sequencer, SUB MIX tenuto accende l'ultimo strumento usato.</span>`;
+    <span class="status">Sul mixer: LEVEL tenuto apre il sequencer, SUB MIX tenuto porta allo strumento.</span>`;
   $('.play', bar).addEventListener('click', e => { e.target.blur(); if (inst.s) order(inst, 1, seq.playing ? 0 : 1); });
   $('.which', bar).addEventListener('change', e => {
     const to = +e.target.value;
