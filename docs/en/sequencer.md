@@ -6,13 +6,13 @@ From 1.7. One line of up to 64 steps, a note or a chord each, for OCTO, GRANA an
 
 ## In and out
 
-- **To open it: hold LEVEL** (about 0.7 s), or Menu → Sequencer.
+- **To open it: hold LEVEL** (about 0.7 s), or Menu → Sequencer → Open.
 - **To leave: press LEVEL.** If it is playing, it goes on. To stop it press PLAY/STOP before you leave, or go back in.
 
 With the sequencer open:
 
 - **PLAY/STOP** starts it from step 1 and stops it. REC stays with the recorder.
-- **TAP** beats the tempo; its light follows it.
+- **TAP** beats the tempo; its light follows it. It can be left to the effect: see [the menu](#the-menu).
 - **SCENE A–D** choose the eight steps under the encoders: 1–8, 9–16, 17–24, 25–32; pressed again 33–40, 41–48, 49–56, 57–64.
 - **Hold SUB MIX** (0.7 s) to go to the pages of OCTO or GRANA; if they are off, the one used last goes on. The sequencer keeps playing; hold LEVEL
   to go back to it.
@@ -44,21 +44,46 @@ An encoder per step. Pressing the same button again opens its second page.
 
 ## AUX 1
 
-| Encoder | COMMON | ARP, CC | OUTPUTS | PATTERN |
-|---|---|---|---|---|
-| 1 | length, 1–64 | swing, straight or 51–75 % | output: internal, MIDI OUT, both | choose |
-| 2 | division, 1/1 to 1/32 with triplets | arpeggio: off, up, down, up and down, random | MIDI OUT channel | load |
-| 3 | tempo, 30–300 BPM | arpeggio rate | clock: internal or external | save (5 clicks) |
-| 4 | scale (16) | CCs stepped or smooth | send clock | clear (5 clicks) |
-| 5 | root | CC number of HIGH | MIDI notes: 4 at most, or all | name: position |
-| 6 | inversions: fixed or auto | CC number of FREQ | common velocity | name: letter |
-| 7 | common gate | CC number of MID | | bank |
-| 8 | transpose, ±24 semitones | CC number of LOW | | |
+| Encoder | COMMON | ARP, CC | PATTERN |
+|---|---|---|---|
+| 1 | length, 1–64 | swing, straight or 51–75 % | choose |
+| 2 | division, 1/1 to 1/32 with triplets | arpeggio: off, up, down, up and down, random | load |
+| 3 | tempo, 30–300 BPM | arpeggio rate | save (5 clicks) |
+| 4 | scale (16) | common velocity | clear (5 clicks) |
+| 5 | root | CC number of HIGH | name: position |
+| 6 | inversions: fixed or auto | CC number of FREQ | name: letter |
+| 7 | common gate | CC number of MID | bank |
+| 8 | transpose, ±24 semitones | CC number of LOW | |
 
 - **Arpeggio**: the notes of the chord one at a time. IN THE STEP fits them all in the step; with 1/8 … 1/64 they go round at that rate as
   long as the step lasts. Ratchet doubles it, triples it and so on.
-- **Smooth CCs**: the value slides to the one of the next step.
+- **Smooth CCs** (in the menu): the value slides to the one of the next step.
 - **Swing**: how late the second step of every pair comes.
+
+## The menu
+
+What you choose once is in **Menu → Sequencer**, not under the encoders.
+
+| Item | Choices |
+|---|---|
+| Open | as holding LEVEL |
+| Tempo | **Common**: the general one, whatever pattern you load. **Pattern's**: loading a pattern brings its own |
+| TAP | **On**: on the sequencer's pages it beats the sequencer's tempo. **Off**: there it beats the effect's time, as on the rest of the mixer |
+| Delays in time | **Off**, or 1/16 to 1/2 with triplets and dotted ones: TIMELAG, SCIA and CORO DELAY take their time from the sequencer |
+| Follow steps | **Yes**: the eight steps under the encoders are always the ones that sound |
+| Output | internal, MIDI OUT, both |
+| MIDI channel | 1–16 |
+| Clock | internal, external |
+| Send clock | yes, no |
+| MIDI notes | 4 at most, all |
+| CC | stepped, smooth; saved with the pattern |
+
+- **The tempo is always saved with the pattern**, with Common too. Patterns saved before 1.43 have none and keep the one there is.
+- **Nobody changes the sequencer's tempo** but you and the external clock. The delays follow it, never the other way round.
+- **Delays in time** also works while the sequencer is stopped, and with the external clock. A time too long for the effect is halved (1/2 at 40 BPM
+  becomes 1/4 on SCIA). The effect's TIME no longer turns, and TAP only shows it. After power-on it starts when you open the sequencer or a synth.
+  Zoom's Delay and Echo stay as they are.
+- **Follow steps**: while you turn an encoder, or after SCENE, the page waits a second and a half before it moves.
 
 ## CCs inside the mixer
 
@@ -92,7 +117,7 @@ The notes leave from the MIDI OUT jack, not over USB. During a long SysEx from t
 ## Patterns
 
 Sixteen banks of 32 on the microSD card: `SEQ.BIN`, `SEQ02.BIN`… with a `.BAK` copy. The first five are examples: INIZIO, QUATTRO, NEBBIA, PENTA,
-IN SCALA. Tempo, clock, output and channel are the same for all patterns.
+IN SCALA. The items of the menu are the same for all patterns, but *CC*.
 
 ## The editor
 

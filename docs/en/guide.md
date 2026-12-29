@@ -2,7 +2,7 @@
 
 [Italiano](../guida.md) · **English**
 
-Everything L6max Extended 1.7 adds to the mixer, in the order you will need it. The guides to [OCTO](octo.md),
+Everything L6max Extended 1.8 adds to the mixer, in the order you will need it. The guides to [OCTO](octo.md),
 [GRANA](grana.md), the [sequencer](sequencer.md) and the [editor](editor.md) have the details.
 
 From 1.7 the firmware comes in **two languages**. This guide uses the names of the English one. If your mixer runs the Italian
@@ -23,7 +23,7 @@ language just install the other one.
 3. GRANA's presets need eight samples: `python3 scripts/campioni-grana.py FOLDER` makes them, then copy them into
    `SOUND_PAD/COMUNE`.
 4. On the mixer: **Menu → System → Firmware → Firmware Update → Execute**, then switch off and on again. REC blinks for about
-   a minute. When it is done the mixer shows **1.41**.
+   a minute. When it is done the mixer shows **1.43**.
 
 To go back, do the same with Zoom's own 1.10 `L6max.bin`.
 
@@ -177,10 +177,11 @@ way, 5 and 6 write the name, 7 changes bank. Every bank is a file on the card: s
 
 One line of up to 64 steps, a note or a chord each, for OCTO, GRANA and MIDI OUT. **[Full guide](sequencer.md)**
 
-- **Hold LEVEL** to open it (or Menu → Sequencer), **press LEVEL** to leave: it goes on playing. PLAY/STOP starts and stops it, TAP beats
+- **Hold LEVEL** to open it (or Menu → Sequencer → Open), **press LEVEL** to leave: it goes on playing. PLAY/STOP starts and stops it, TAP beats
   the tempo, SCENE A–D choose which eight steps are under the encoders.
 - SUB MIX: notes, then chords. EFX: gate, then velocity. AUX 2: probability, then ratchet. HIGH, FREQ, MID, LOW: a CC per step. AUX 1:
-  common values, swing and arpeggio, outputs, patterns.
+  common values, swing and arpeggio, patterns.
+- **Menu → Sequencer**: outputs, clock, common or pattern's tempo, TAP, **delays in time**, follow steps.
 - **Hold SUB MIX** to go to the synth, which goes on if it was off; the sequencer keeps playing. Hold LEVEL to go back to the sequencer.
 - It has its own tab in the editor.
 

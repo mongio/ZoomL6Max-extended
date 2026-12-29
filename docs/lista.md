@@ -86,24 +86,12 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 ## Mixer e MIDI
 - **Sequencer** (Mario, 27–29/12): fatto nella 1.7, vedi [sequencer.md](sequencer.md). Più avanti: un accordo preso dalla tastiera MIDI, tracce
   separate.
-- **Sequencer, quali passi sono sotto gli encoder** (Mario, 29/12, solo in lista per ora): il display lo dice premendo SCENE o cambiando pagina, poi
-  sparisce. Serve un modo poco invasivo di vederlo sempre. Prima idea, già disegnata nel ramo locale `idea/numeri-passi`: il numero di ogni passo,
-  piccolo, sotto la sua colonna; toglie 8 punti d'altezza alle note.
 - **Regola di Mario (29/12)**: le opzioni generali stanno nel menu, non sotto gli encoder, dove si girano per sbaglio. Sugli encoder solo quello che si
   tocca suonando.
-- **Sequencer, opzioni nel menu** (Mario, 29/12, in lista): Menu → Sequencer diventa un elenco: Apri, Uscita (interno, MIDI OUT, tutti e due), Canale MIDI,
-  Clock, Invia clock, Note MIDI, **Tempo**. La pagina USCITE di AUX 1 sparisce: restano GENERALI, ARP E CC, PATTERN. Proposta da confermare: CC a
-  scatti o morbidi va nel menu e la velocity generale prende il suo encoder, il 4 di ARP E CC.
-- **Sequencer, TEMPO comune o del pattern** (Mario, 29/12, in lista): voce *Tempo* di quel menu. COMUNE = come oggi, vale il tempo generale; PATTERN =
-  caricando un pattern si prende il suo. Il tempo si salva con ogni pattern. Appunti: nel pattern ci sono due parole libere (`COMMON_WORDS`); quelli
-  già salvati non hanno un tempo e tengono quello che c'è; con il clock esterno non cambia niente; da aggiungere anche nell'editor.
-- **Regola di Mario (29/12)**: il tempo del sequencer lo cambia solo chi lo comanda apposta (encoder, TAP sulle sue pagine, editor) o il clock esterno.
-  Gli effetti possono seguire il sequencer, mai il contrario; il TAP degli effetti resta separato.
-- **Sequencer, TAP escludibile** (Mario, 29/12, in lista): voce *TAP* in Menu → Sequencer, acceso o spento, perché il tempo c'è già sull'encoder. Proposta: da
-  spento, sulle pagine del sequencer TAP batte il tempo dell'effetto, come nel resto del mixer.
-- **Effetti a tempo col sequencer** (29/12, in lista; per ora a Mario va bene com'è): opzione nel menu *Tempo effetti*, TAP o SEQUENCER, con la figura (1/4,
-  1/8, 1/8 puntato…), per TIMELAG, SCIA e CORO DELAY. Delay ed Echo di Zoom: da guardare se si può. Oggi il sequencer dà il tempo al MIDI OUT, agli
-  LFO con SYNC e a GRANA; gli effetti seguono solo TAP.
+- **Regola di Mario (29/12)**: il tempo del sequencer lo cambia solo chi lo comanda apposta o il clock esterno. Gli effetti possono seguirlo, mai il
+  contrario; il TAP degli effetti resta separato.
+- In prova nella 1.43: menu del sequencer, tempo comune o del pattern, TAP escludibile, delay a tempo, segui i passi, numeri dei passi sul display.
+- Delay ed Echo di Zoom a tempo col sequencer: da studiare. Hanno già un aggancio al clock MIDI, con la figura (0x80052e50, tempo da 0x8000b1e8).
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.

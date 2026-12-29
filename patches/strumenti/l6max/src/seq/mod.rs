@@ -99,6 +99,9 @@ cells! {
     DELAY = 0;
     /// The time they were last told, ms.
     DELAY_TOLD = 0;
+    /// The clock from outside, a quarter at a time: clocks and tick it began with.
+    QUARTER_FROM = 0;
+    QUARTER_AT = 0;
 }
 
 const START_NOTE: u32 = 60;
@@ -476,7 +479,8 @@ fn chase() {
 const FIGURES: [u32; 8] = [24, 32, 48, 72, 64, 96, 144, 192];
 
 /// The delays follow the sequencer, never the other way round. A clock from
-/// outside is never still: what moves by less than a hundredth stays.
+/// outside is never still: it is measured over a quarter, and what moves by less
+/// than half a hundredth stays.
 fn tell_delays() {
     let told = DELAY_TOLD.load(Relaxed);
     let ticks = DELAY.load(Relaxed).checked_sub(1).and_then(|n| FIGURES.get(n as usize));
@@ -484,12 +488,21 @@ fn tell_delays() {
         None => 0,
         Some(ticks) if FOLLOW.load(Relaxed) != 0 => {
             let heard = hear();
-            if heard.since >= LOST_MS || heard.period <= 1.0 {
+            let at = now().wrapping_sub(heard.since);
+            let clocks = heard.clocks.wrapping_sub(QUARTER_FROM.load(Relaxed));
+            let ms = at.wrapping_sub(QUARTER_AT.load(Relaxed)).min(10_000);
+            if heard.since < LOST_MS && clocks < 24 {
+                return;
+            }
+            QUARTER_FROM.store(heard.clocks, Relaxed);
+            QUARTER_AT.store(at, Relaxed);
+            // The first quarter after a silence is not one.
+            if heard.since >= LOST_MS || !(100..=3000).contains(&(ms * 24 / clocks.max(1))) || clocks > 48 {
                 return;
             }
             // Four ticks a clock.
-            let ms = (heard.period * *ticks as f32 / 4.0 + 0.5) as u32;
-            if told != 0 && ms.abs_diff(told) * 100 <= told { told } else { ms }
+            let ms = (ms * ticks + clocks * 2) / (clocks * 4);
+            if told != 0 && ms.abs_diff(told) * 200 <= told { told } else { ms }
         }
         Some(ticks) => (60_000 * ticks / 96 + TEMPO.load(Relaxed) / 2) / TEMPO.load(Relaxed).max(1),
     };

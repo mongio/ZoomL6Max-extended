@@ -2,7 +2,7 @@
 
 **Italiano** · [English](en/guide.md)
 
-Tutto quello che L6max Extended 1.7 aggiunge al mixer, in ordine d'uso. Per i dettagli ci sono le guide di
+Tutto quello che L6max Extended 1.8 aggiunge al mixer, in ordine d'uso. Per i dettagli ci sono le guide di
 [OCTO](octo.md), [GRANA](grana.md), del [sequencer](sequencer.md) e dell'[editor](editor.md).
 
 1. [Installare](#installare) · 2. [Primi cinque minuti](#primi-cinque-minuti) · 3. [Di chi sono gli encoder](#di-chi-sono-gli-encoder)
@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.7 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.41**. C'è anche il firmware in inglese: suona uguale e legge gli stessi file.
+   un minuto. Alla fine il mixer mostra **1.43**. C'è anche il firmware in inglese: suona uguale e legge gli stessi file.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
@@ -173,10 +173,11 @@ svuota, 5 e 6 scrivono il nome, 7 cambia banco. Ogni banco è un file della micr
 
 Una linea fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MIDI OUT. **[Guida completa](sequencer.md)**
 
-- **LEVEL tenuto** lo apre (o Menu → Sequencer), **LEVEL premuto** lo chiude e lui continua a suonare. PLAY/STOP lo avvia e lo ferma, TAP batte
+- **LEVEL tenuto** lo apre (o Menu → Sequencer → Apri), **LEVEL premuto** lo chiude e lui continua a suonare. PLAY/STOP lo avvia e lo ferma, TAP batte
   il tempo, SCENE A–D scelgono gli otto passi sotto gli encoder.
 - SUB MIX: note, poi accordi. EFX: durata, poi velocity. AUX 2: probabilità, poi ratchet. HIGH, FREQ, MID, LOW: un CC per passo. AUX 1:
-  generali, swing e arpeggio, uscite, pattern.
+  generali, swing e arpeggio, pattern.
+- **Menu → Sequencer**: uscite, clock, tempo comune o del pattern, TAP, **delay a tempo**, segui i passi.
 - **SUB MIX tenuto** ti porta al synth, e lo accende se è spento; il sequencer continua. LEVEL tenuto ti riporta al sequencer.
 - Ha la sua scheda anche nell'editor.
 

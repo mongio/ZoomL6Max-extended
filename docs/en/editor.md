@@ -3,7 +3,7 @@
 [Italiano](../editor.md) · **English**
 
 A single file, `editor/l6max-editor-en.html`, with no external libraries. It works in Chrome and Edge with WebMIDI (it needs the
-SysEx permission), on Android too. It is made for 1.7 (the mixer shows 1.41) and also works with older versions; with 1.3
+SysEx permission), on Android too. It is made for 1.8 (the mixer shows 1.43) and also works with older versions; with 1.3
 the OCTO and GRANA pages stay off.
 
 If your mixer runs the Italian firmware, hover over a knob to see what the mixer calls it.
@@ -56,7 +56,7 @@ From firmware 1.7, in either language. Changes work both ways, as for the synths
 
 - **Steps**: choose what to see (note, chord, gate, velocity, probability, ratchet, the four CCs), then drag notes and chords up or down, or
   draw the bars, across several steps too. The right mouse button puts a value back to its start. The number at the top of a step plays, mutes or skips it.
-- Below there is the chosen step with everything it has, then the values of AUX 1.
+- Below there is the chosen step with everything it has, then the values of AUX 1 and the options of Menu → Sequencer (from firmware 1.43).
 - **Shift**, **Double**, **Clear the steps** and **Undo**. Keyboard: arrows, space bar for start and stop, Ctrl+Z.
 - **Patterns**: the same panel as the presets, with banks exported and imported as `SEQ….BIN` files.
 - Start and stop, and which synth is on.

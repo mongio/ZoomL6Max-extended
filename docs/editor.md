@@ -3,7 +3,7 @@
 **Italiano** · [English](en/editor.md)
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per la 1.7 (il mixer mostra 1.41) e va anche con le precedenti; con la 1.3 le
+permesso SysEx), anche su Android. È fatto per la 1.8 (il mixer mostra 1.43) e va anche con le precedenti; con la 1.3 le
 pagine OCTO e GRANA restano spente.
 
 La versione inglese, `editor/l6max-editor-en.html`, si genera da quella italiana con `python3 scripts/editor-inglese.py`.
@@ -69,7 +69,7 @@ Dal firmware 1.7. Come per gli strumenti, quello che cambi qui si muove sul mixe
 - **Passi**: scegli che cosa vedere (nota, accordo, durata, velocity, probabilità, ratchet, i quattro CC), poi trascina note e accordi in su e
   in giù, o disegna le barre, anche su più passi di seguito. Il tasto destro rimette il valore di partenza. Il numero in alto fa suonare, silenzia o
   salta il passo.
-- Sotto c'è il passo scelto con tutto quello che ha, poi i valori di AUX 1.
+- Sotto c'è il passo scelto con tutto quello che ha, poi i valori di AUX 1 e le opzioni di Menu → Sequencer (dal firmware 1.43).
 - **Sposta**, **Raddoppia**, **Svuota i passi** e **Annulla**. Da tastiera: frecce, barra spaziatrice per avviare e fermare, Ctrl+Z.
 - **Pattern**: lo stesso riquadro dei preset, con i banchi da esportare e importare come file `SEQ….BIN`.
 - Avvio e arresto, e quale strumento è acceso.

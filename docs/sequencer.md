@@ -6,13 +6,13 @@ Dalla 1.7. Una sequenza fino a 64 passi, una nota o un accordo per passo, per OC
 
 ## Entrare e uscire
 
-- **Entrare: tieni premuto LEVEL** (circa 0,7 s), oppure Menu → Sequencer.
+- **Entrare: tieni premuto LEVEL** (circa 0,7 s), oppure Menu → Sequencer → Apri.
 - **Uscire: premi LEVEL.** Se sta suonando, continua. Per fermarlo premi PLAY/STOP prima di uscire, o rientra.
 
 A sequencer aperto:
 
 - **PLAY/STOP** lo avvia dal passo 1 e lo ferma. REC resta al registratore.
-- **TAP** batte il tempo; la sua spia lo segue.
+- **TAP** batte il tempo; la sua spia lo segue. Si può lasciare all'effetto: vedi [il menu](#il-menu).
 - **SCENE A–D** scelgono gli otto passi sotto gli encoder: 1–8, 9–16, 17–24, 25–32; premute di nuovo 33–40, 41–48, 49–56, 57–64.
 - **SUB MIX tenuto** (0,7 s) porta alle pagine di OCTO o GRANA, e accende l'ultimo usato se sono spenti. Il sequencer continua; LEVEL tenuto ci torna.
 - **PAN** resta al mixer. Tutto il resto torna al mixer quando esci.
@@ -42,21 +42,46 @@ Un encoder per passo. Lo stesso pulsante premuto di nuovo apre la seconda pagina
 
 ## AUX 1
 
-| Encoder | GENERALI | ARP E CC | USCITE | PATTERN |
-|---|---|---|---|---|
-| 1 | lunghezza, 1–64 | swing, dritto o 51–75 % | uscita: interno, MIDI OUT, tutti e due | scegli |
-| 2 | divisione, da 1/1 a 1/32 con terzine | arpeggio: spento, su, giù, su e giù, a caso | canale MIDI OUT | carica |
-| 3 | tempo, 30–300 BPM | velocità dell'arpeggio | clock: interno o esterno | salva (5 scatti) |
-| 4 | scala (16) | CC a scatti o morbidi | invia clock | svuota (5 scatti) |
-| 5 | tonica | numero del CC di HIGH | note MIDI: massimo 4 o tutte | posto nel nome |
-| 6 | rivolti: fermi o auto | numero del CC di FREQ | velocity generale | lettera |
-| 7 | durata generale | numero del CC di MID | | banco |
-| 8 | trasposta, ±24 semitoni | numero del CC di LOW | | |
+| Encoder | GENERALI | ARP E CC | PATTERN |
+|---|---|---|---|
+| 1 | lunghezza, 1–64 | swing, dritto o 51–75 % | scegli |
+| 2 | divisione, da 1/1 a 1/32 con terzine | arpeggio: spento, su, giù, su e giù, a caso | carica |
+| 3 | tempo, 30–300 BPM | velocità dell'arpeggio | salva (5 scatti) |
+| 4 | scala (16) | velocity generale | svuota (5 scatti) |
+| 5 | tonica | numero del CC di HIGH | posto nel nome |
+| 6 | rivolti: fermi o auto | numero del CC di FREQ | lettera |
+| 7 | durata generale | numero del CC di MID | banco |
+| 8 | trasposta, ±24 semitoni | numero del CC di LOW | |
 
 - **Arpeggio**: le note dell'accordo una alla volta. NEL PASSO le fa stare tutte nel passo; con 1/8 … 1/64 girano a quella velocità finché il
   passo dura. Il ratchet lo raddoppia, triplica e così via.
-- **CC morbidi**: il valore scivola fino a quello del passo dopo.
+- **CC morbidi** (nel menu): il valore scivola fino a quello del passo dopo.
 - **Swing**: quanto arriva tardi il secondo di ogni coppia di passi.
+
+## Il menu
+
+Quello che si sceglie una volta sta in **Menu → Sequencer**, non sotto gli encoder.
+
+| Voce | Scelte |
+|---|---|
+| Apri | come LEVEL tenuto |
+| Tempo | **Comune**: vale quello generale, qualunque pattern carichi. **Del pattern**: caricandolo prendi il suo |
+| TAP | **Acceso**: sulle pagine del sequencer batte il suo tempo. **Spento**: lì batte il tempo dell'effetto, come sul resto del mixer |
+| Delay a tempo | **Spento**, o da 1/16 a 1/2 con terzine e puntati: TIMELAG, SCIA e CORO DELAY prendono il tempo dal sequencer |
+| Segui i passi | **Sì**: gli otto passi sotto gli encoder sono sempre quelli che suonano |
+| Uscita | interno, MIDI OUT, tutti e due |
+| Canale MIDI | 1–16 |
+| Clock | interno, esterno |
+| Invia clock | sì, no |
+| Note MIDI | massimo 4, tutte |
+| CC | a scatti, morbidi; si salva con il pattern |
+
+- **Il tempo si salva sempre con il pattern**, anche con Comune. Quelli salvati prima della 1.43 non ne hanno uno e tengono quello che c'è.
+- **Nessuno cambia il tempo del sequencer** tranne te e il clock esterno. I delay lo seguono, mai il contrario.
+- **Delay a tempo**: vale anche a sequencer fermo, e con il clock esterno. Se il tempo è troppo lungo per l'effetto si dimezza (1/2 a 40 BPM su SCIA
+  diventa 1/4). Il TEMPO dell'effetto non si gira più e TAP lo mostra soltanto. Dopo l'accensione parte quando apri il sequencer o uno strumento.
+  Delay ed Echo di Zoom restano come sono.
+- **Segui i passi**: mentre giri una manopola o dopo SCENE la pagina aspetta un secondo e mezzo prima di muoversi.
 
 ## CC dentro il mixer
 
@@ -90,7 +115,7 @@ Le note escono dalla presa MIDI OUT, non via USB. Durante un SysEx lungo dal com
 ## Pattern
 
 Sedici banchi da 32 sulla microSD: `SEQ.BIN`, `SEQ02.BIN`… con copia `.BAK`. I primi cinque sono esempi: INIZIO, QUATTRO, NEBBIA, PENTA, IN
-SCALA. Tempo, clock, uscita e canale valgono per tutti i pattern. Quelli salvati con le prove 1.39 e 1.40 si leggono.
+SCALA. Le voci del menu valgono per tutti i pattern, tranne *CC*. Quelli salvati con le prove 1.39 e 1.40 si leggono.
 
 ## Provato e no
 
