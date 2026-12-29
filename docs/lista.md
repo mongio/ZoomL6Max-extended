@@ -86,6 +86,9 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 ## Mixer e MIDI
 - **Sequencer** (Mario, 27–29/12): fatto nella 1.7, vedi [sequencer.md](sequencer.md). Più avanti: un accordo preso dalla tastiera MIDI, tracce
   separate.
+- **Sequencer, quali passi sono sotto gli encoder** (Mario, 29/12, solo in lista per ora): il display lo dice premendo SCENE o cambiando pagina, poi
+  sparisce. Serve un modo poco invasivo di vederlo sempre. Prima idea, già disegnata nel ramo locale `idea/numeri-passi`: il numero di ogni passo,
+  piccolo, sotto la sua colonna; toglie 8 punti d'altezza alle note.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.
