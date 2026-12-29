@@ -97,6 +97,10 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 - **Sequencer, TEMPO comune o del pattern** (Mario, 29/12, in lista): voce *Tempo* di quel menu. COMUNE = come oggi, vale il tempo generale; PATTERN =
   caricando un pattern si prende il suo. Il tempo si salva con ogni pattern. Appunti: nel pattern ci sono due parole libere (`COMMON_WORDS`); quelli
   già salvati non hanno un tempo e tengono quello che c'è; con il clock esterno non cambia niente; da aggiungere anche nell'editor.
+- **Regola di Mario (29/12)**: il tempo del sequencer lo cambia solo chi lo comanda apposta (encoder, TAP sulle sue pagine, editor) o il clock esterno.
+  Gli effetti possono seguire il sequencer, mai il contrario; il TAP degli effetti resta separato.
+- **Sequencer, TAP escludibile** (Mario, 29/12, in lista): voce *TAP* in Menu → Sequencer, acceso o spento, perché il tempo c'è già sull'encoder. Proposta: da
+  spento, sulle pagine del sequencer TAP batte il tempo dell'effetto, come nel resto del mixer.
 - **Effetti a tempo col sequencer** (29/12, in lista; per ora a Mario va bene com'è): opzione nel menu *Tempo effetti*, TAP o SEQUENCER, con la figura (1/4,
   1/8, 1/8 puntato…), per TIMELAG, SCIA e CORO DELAY. Delay ed Echo di Zoom: da guardare se si può. Oggi il sequencer dà il tempo al MIDI OUT, agli
   LFO con SYNC e a GRANA; gli effetti seguono solo TAP.
