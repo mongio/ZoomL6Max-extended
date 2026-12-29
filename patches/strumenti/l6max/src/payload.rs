@@ -40,6 +40,8 @@ mod midi;
 mod octo;
 #[path = "presets.rs"]
 mod presets;
+#[path = "paper.rs"]
+mod paper;
 #[path = "seq/mod.rs"]
 mod seq;
 #[path = "text.rs"]
@@ -357,6 +359,7 @@ unsafe extern "C" fn task(_: *mut u8) {
     find_effect();
     let mut keeper = grana::Keeper::NEW;
     let mut viewer = grana::Viewer::NEW;
+    let mut sequencer = seq::screen::Viewer::NEW;
     let mut link = link::Link::NEW;
     let mut shown_at = 0u32;
     let mut was_out = false;
@@ -415,6 +418,11 @@ unsafe extern "C" fn task(_: *mut u8) {
         let page = edit::active().and_then(grana_page);
         // Out, the meter's page has nothing to draw: it is there to measure.
         let page = page.filter(|&page| page != grana::SETUP || grana::on());
+        let steps = edit::active().and_then(seq_page);
+        if page.is_none() && steps.is_none() {
+            grana::nothing();
+        }
+        unsafe { sequencer.step(steps) };
         unsafe { viewer.step(page, grana::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).grana)) };
         let free = (now().wrapping_sub(QUIET_UNTIL.load(Relaxed)) as i32) >= 0;
         if grana::on() && edit::recorder() && free && grana::follow_take() {

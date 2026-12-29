@@ -1,7 +1,8 @@
 //! GRANA's picture on the mixer's display, while GRANA has the encoders. The
 //! instruments' task draws it ten times a second (`view.rs`); the knob dialog
 //! (knob-dialog, changed by toolkit.patch) keeps it on its own layer, in place of its
-//! big values. What GRANA has to say goes into the picture's band.
+//! big values. What GRANA has to say goes into the picture's band. The sequencer
+//! (`seq/screen.rs`) shows its own through the same functions.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
@@ -10,7 +11,8 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 use super::super::text::{DIALOG_MAGIC, Text};
 use super::super::{LOAD, PERIOD, now};
 use super::engine::{self, LAYERS, Sight};
-use super::view::{Band, COLUMNS, Dots, HEIGHT, Picture, Shape, Slot, State, WIDTH, column, draw};
+use super::paper::{Dots, HEIGHT, WIDTH};
+use super::view::{Band, COLUMNS, Picture, Shape, Slot, State, column, draw};
 use super::{BANK, SAMPLER, chosen, muted, page_title, show, slots, value};
 use crate::rust::prelude::*;
 
@@ -81,7 +83,7 @@ pub fn say(name: &[u8], value: &[u8]) {
 }
 
 /// What was said, if it is still time.
-fn said(name: &mut [u8; 24], value: &mut [u8; 24]) -> bool {
+pub fn said(name: &mut [u8; 24], value: &mut [u8; 24]) -> bool {
     let turn = TURN.load(Acquire);
     let at = SAID_AT.load(Relaxed);
     if turn & 1 != 0 || at == 0 || now().wrapping_sub(at) >= SAID_MS {
@@ -97,9 +99,44 @@ fn said(name: &mut [u8; 24], value: &mut [u8; 24]) -> bool {
     TURN.load(Acquire) == turn
 }
 
-fn ended(text: &[u8; 24]) -> &[u8] {
+pub fn ended(text: &[u8; 24]) -> &[u8] {
     let end = text.iter().position(|&c| c == 0).unwrap_or(0);
     text.get(..end).unwrap_or(b"")
+}
+
+/// Nobody has a picture.
+pub fn nothing() {
+    WANTED.store(0, Release);
+    NEWS.store(0, Relaxed);
+}
+
+/// Somebody has: the dialog is told who draws, if it does not ask.
+pub unsafe fn wanted(told_at: &mut u32) {
+    let at = now();
+    WANTED.store(1, Release);
+    if at.wrapping_sub(ASKED_AT.load(Relaxed)) > 1000 && at.wrapping_sub(*told_at) > 300 {
+        *told_at = at;
+        unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, MESSAGE, 0, painter as *const () as usize as i32, 0) };
+    }
+}
+
+/// Draw a new one, unless the last is just on its way to the display.
+pub unsafe fn publish(draw: impl FnOnce(&mut Dots)) -> bool {
+    let ready = READY.load(Acquire);
+    if ready == GOING || READY.compare_exchange(ready, DRAWING, AcqRel, Acquire).is_err() {
+        return false;
+    }
+    let dots = unsafe { &mut *core::ptr::addr_of_mut!(DOTS) };
+    draw(dots);
+    let mut new = ready == NEW;
+    let screen = unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) };
+    for (to, from) in screen.iter_mut().zip(dots.iter()) {
+        let word = 0xff00 | u16::from(!from);
+        new |= *to != word;
+        *to = word;
+    }
+    READY.store(if new { NEW } else { SHOWN }, Release);
+    true
 }
 
 /// What a layer's columns were made from.
@@ -135,11 +172,10 @@ impl Viewer {
         live: [0; LAYERS],
     };
 
-    /// Every 20 ms: `page` is the one of GRANA that has the encoders.
+    /// Every 20 ms: `page` is the one of GRANA that has the encoders, if it is
+    /// GRANA that shows itself.
     pub unsafe fn step(&mut self, page: Option<usize>, sight: Sight) {
         let Some(page) = page else {
-            WANTED.store(0, Release);
-            NEWS.store(0, Relaxed);
             self.hidden = true;
             return;
         };
@@ -149,12 +185,7 @@ impl Viewer {
             self.hidden = false;
             self.made = [None; LAYERS];
         }
-        WANTED.store(1, Release);
-        if at.wrapping_sub(ASKED_AT.load(Relaxed)) > 1000 && at.wrapping_sub(self.told_at) > 300 {
-            // The dialog does not know who draws yet.
-            self.told_at = at;
-            unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, MESSAGE, 0, painter as *const () as usize as i32, 0) };
-        }
+        unsafe { wanted(&mut self.told_at) };
         let shapes = unsafe { &mut *core::ptr::addr_of_mut!(SHAPES) };
         let mut left = COLUMNS_A_STEP;
         for (n, shape) in shapes.iter_mut().enumerate() {
@@ -163,8 +194,7 @@ impl Viewer {
         if at.wrapping_sub(self.drawn_at) < 90 {
             return;
         }
-        let ready = READY.load(Acquire);
-        if ready == GOING || READY.compare_exchange(ready, DRAWING, AcqRel, Acquire).is_err() {
+        if READY.load(Acquire) == GOING {
             return;
         }
         self.drawn_at = at;
@@ -210,16 +240,7 @@ impl Viewer {
             };
             Band::Still([[page_title(page), show::engine_name(value(engine::ENGINE))], [preset.get(), right]])
         };
-        let dots = unsafe { &mut *core::ptr::addr_of_mut!(DOTS) };
-        draw(dots, &picture, shapes, &band, loading.get());
-        let mut new = ready == NEW;
-        let screen = unsafe { &mut *core::ptr::addr_of_mut!(SCREEN) };
-        for (to, from) in screen.iter_mut().zip(dots.iter()) {
-            let word = 0xff00 | u16::from(!from);
-            new |= *to != word;
-            *to = word;
-        }
-        READY.store(if new { NEW } else { SHOWN }, Release);
+        unsafe { publish(|dots| draw(dots, &picture, shapes, &band, loading.get())) };
     }
 
     /// Bring a layer's columns up to date, a few at a time.

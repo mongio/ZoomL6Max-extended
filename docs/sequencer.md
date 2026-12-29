@@ -1,33 +1,64 @@
 # Sequencer
 
-In prova (il mixer mostra 1.39). Una sequenza fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MIDI OUT.
+In prova (il mixer mostra 1.40). Una sequenza fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MIDI OUT.
 
-## Aprire, chiudere, suonare
+## Entrare e uscire
 
-- **LEVEL tenuto** (0,7 s) o Menu → Sequencer: si apre. **LEVEL breve**: si chiude, e se sta suonando continua.
-- **PLAY/STOP**, a sequencer aperto, lo avvia dal passo 1 e lo ferma. REC resta al registratore. A sequencer chiuso PLAY è del registratore.
-- **TAP** batte il tempo sulle pagine del sequencer; la sua spia segue il tempo.
-- A sequencer aperto **SCENE A–D** scelgono i passi 1–8, 9–16, 17–24, 25–32; premute di nuovo 33–40, 41–48, 49–56, 57–64. Le scene
-  tornano quando lo chiudi.
-- PAN, EFX, AUX 2 e l'EQ restano al mixer.
+- **Entrare: tieni premuto LEVEL** (circa 0,7 s), oppure Menu → Sequencer.
+- **Uscire: premi LEVEL.** Se sta suonando, continua. Per fermarlo premi PLAY/STOP prima di uscire, o rientra.
 
-## Pagine
+A sequencer aperto:
 
-**SUB MIX: i passi.** Prima pressione le note, seconda gli accordi. **MUTE breve** = passo muto (spia accesa), **tenuto** = passo saltato
-(spia lampeggiante); di nuovo, suona. La spia del passo che suona si inverte.
+- **PLAY/STOP** lo avvia dal passo 1 e lo ferma. REC resta al registratore.
+- **TAP** batte il tempo; la sua spia lo segue.
+- **SCENE A–D** scelgono gli otto passi sotto gli encoder: 1–8, 9–16, 17–24, 25–32; premute di nuovo 33–40, 41–48, 49–56, 57–64.
+- **PAN** resta al mixer. Tutto il resto torna al mixer quando esci.
 
-**AUX 1**, tre pagine:
+## Il display
 
-| Encoder | GENERALI | USCITE | PATTERN |
-|---|---|---|---|
-| 1 | lunghezza, 1–64 | uscita: interno, MIDI OUT, tutti e due | scegli |
-| 2 | divisione, da 1/1 a 1/32 con terzine | canale MIDI OUT | carica |
-| 3 | tempo, 30–300 BPM | clock: interno o esterno | salva (5 scatti) |
-| 4 | scala (16) | invia clock | svuota (5 scatti) |
-| 5 | tonica | note MIDI: massimo 4 o tutte | posto nel nome |
-| 6 | rivolti: fermi o auto | velocity | lettera |
-| 7 | durata; al massimo LEGATO | | banco |
-| 8 | trasposta, ±24 semitoni | | |
+- **In alto**: play o stop, passo e lunghezza, tempo (EXT con il clock esterno), accordo che suona. Girando un encoder c'è il suo valore.
+- **Al centro**: gli otto passi, uno sotto ogni encoder. I trattini sono le note; sulle pagine dei valori c'è una barra. Il passo che suona
+  è in negativo, quello muto è grigio, quello saltato è una X, il punto è oltre la lunghezza.
+- **In basso**: tutti i 64 passi, con una riga sotto gli otto che stai vedendo.
+
+## I passi
+
+Un encoder per passo. Lo stesso pulsante premuto di nuovo apre la seconda pagina.
+
+| Pulsante | Prima | Di nuovo |
+|---|---|---|
+| SUB MIX | nota | accordo |
+| EFX | durata, 5–99 % o LEGATO | velocity |
+| AUX 2 | probabilità | ratchet, da 1 a 8 colpi |
+| HIGH, FREQ, MID, LOW | un CC ciascuno | |
+
+- **Durata e velocity**: finché non le tocchi seguono il valore generale (barra vuota, `*` accanto al numero). Girando fino in fondo a
+  sinistra tornano a seguirlo.
+- **CC**: `---` = il passo non manda niente. Di partenza sono 74 cutoff, 71 risonanza, 73 attacco, 72 rilascio.
+- **MUTE breve** = passo muto (spia accesa), **tenuto** = saltato (spia lampeggiante); di nuovo, suona. Il passo muto manda comunque i CC.
+
+## AUX 1
+
+| Encoder | GENERALI | ARP E CC | USCITE | PATTERN |
+|---|---|---|---|---|
+| 1 | lunghezza, 1–64 | swing, dritto o 51–75 % | uscita: interno, MIDI OUT, tutti e due | scegli |
+| 2 | divisione, da 1/1 a 1/32 con terzine | arpeggio: spento, su, giù, su e giù, a caso | canale MIDI OUT | carica |
+| 3 | tempo, 30–300 BPM | velocità dell'arpeggio | clock: interno o esterno | salva (5 scatti) |
+| 4 | scala (16) | CC a scatti o morbidi | invia clock | svuota (5 scatti) |
+| 5 | tonica | numero del CC di HIGH | note MIDI: massimo 4 o tutte | posto nel nome |
+| 6 | rivolti: fermi o auto | numero del CC di FREQ | velocity generale | lettera |
+| 7 | durata generale | numero del CC di MID | | banco |
+| 8 | trasposta, ±24 semitoni | numero del CC di LOW | | |
+
+- **Arpeggio**: le note dell'accordo una alla volta. NEL PASSO le fa stare tutte nel passo; con 1/8 … 1/64 girano a quella velocità finché il
+  passo dura. Il ratchet lo raddoppia, triplica e così via.
+- **CC morbidi**: il valore scivola fino a quello del passo dopo.
+- **Swing**: quanto arriva tardi il secondo di ogni coppia di passi.
+
+## CC dentro il mixer
+
+OCTO e GRANA ricevono gli stessi CC, senza guardare il canale. 74, 71, 73 e 72 muovono filtro, risonanza, attacco e rilascio; gli altri sono
+quelli elencati in [octo.md](octo.md) e [grana.md](grana.md). Il suono resta com'è all'ultimo valore: ricarica il preset per tornare indietro.
 
 ## Accordi
 
@@ -56,11 +87,11 @@ Le note escono dalla presa MIDI OUT, non via USB. Durante un SysEx lungo dal com
 ## Pattern
 
 Sedici banchi da 32 sulla microSD: `SEQ.BIN`, `SEQ02.BIN`… con copia `.BAK`. I primi cinque sono esempi: INIZIO, QUATTRO, NEBBIA, PENTA, IN
-SCALA. Tempo, clock, uscita e canale valgono per tutti i pattern.
+SCALA. Tempo, clock, uscita e canale valgono per tutti i pattern. Quelli salvati con la prova 1.39 si leggono.
 
 ## Provato e no
 
-- **Nell'emulatore**: note e clock letti byte per byte sul MIDI OUT, accordi dentro OCTO e GRANA, clock esterno, SysEx di 4000 byte interi
-  mentre suona, salvataggio e riavvio, 380 comandi a caso.
-- **Sul mixer vero**: ancora niente.
-- **Da fare**: CC, durata, velocity, probabilità, ratchet e swing per passo, arpeggio, editor.
+- **Sul mixer vero** (1.39): note, accordi, clock e MIDI OUT.
+- **Solo nell'emulatore** (1.40): il display, durata, velocity, probabilità, ratchet, swing, arpeggio e CC, letti sul MIDI OUT e dentro OCTO e
+  GRANA; SysEx di 4000 byte interi mentre suona; salvataggio e riavvio; comandi a caso.
+- **Da fare**: editor, un accordo preso dalla tastiera MIDI, tracce separate.

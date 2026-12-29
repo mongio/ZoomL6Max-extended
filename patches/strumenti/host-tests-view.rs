@@ -1,9 +1,12 @@
 //! Il display di GRANA disegnato sul computer (VISTA = la cartella dove scriverlo).
 pub mod engine { pub use crate::grana::*; }
+#[path = "l6max/src/paper.rs"]
+mod paper;
 #[path = "l6max/src/grana/view.rs"]
 mod view;
 use crate::grana::*;
 use crate::grana_tests::*;
+use paper::*;
 use view::*;
 
 fn scrivi(name: &str, dots: &Dots) {

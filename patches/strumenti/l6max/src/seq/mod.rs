@@ -1,7 +1,9 @@
 //! The sequencer: one line of up to 64 steps, a note or a chord each, for OCTO,
 //! GRANA and MIDI OUT. LEVEL held opens it, LEVEL pressed closes it, and it goes
-//! on playing. Open, SUB MIX has the steps' notes and, pressed again, their
-//! chords; AUX 1 what the steps have in common, the outputs, the patterns.
+//! on playing. Open, it has all the mixer's buttons but PAN. The steps: SUB MIX
+//! notes and chords, EFX how long and how loud, AUX 2 how often and how many
+//! times, HIGH FREQ MID LOW a control each. AUX 1: what they have in common,
+//! swing and arpeggio, the outputs, the patterns.
 //! A mute button silences its step, held it skips it. SCENE A-D are steps 1-32,
 //! pressed again 33-64. PLAY/STOP starts and stops, TAP beats the tempo.
 //!
@@ -15,16 +17,22 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::presets::{Bank, COUNT, State, WORDS as LONGEST};
 use super::text::{self, DIALOG_MAGIC, Text, dialog, row};
-use super::{GRANA, INSTRUMENT, OCTO, edit, grana, now, octo, quiet};
+use super::{GRANA, INSTRUMENT, OCTO, edit, grana, now, octo, paper, quiet};
 use crate::rust::prelude::*;
 
 #[path = "chords.rs"]
 mod chords;
 #[path = "player.rs"]
 mod player;
+#[path = "screen.rs"]
+pub mod screen;
+#[path = "view.rs"]
+mod view;
 
 use chords::{CHORDS, Key, SCALES};
-use player::{CLOCK, Common, DIVISIONS, Event, Follower, MUTED, Metronome, PLAYS, Player, SKIPPED, STEPS, Step, written};
+use player::{
+    CLOCK, Common, DIVISIONS, Event, Extra, Follower, LANES, Line, MUTED, Metronome, PLAYS, Player, RATES, SKIPPED, STEPS, Step, written,
+};
 
 macro_rules! cells {
     ($($(#[$note:meta])* $name:ident = $value:expr;)*) => {$(
@@ -38,9 +46,12 @@ cells! {
     TASK = 0;
     /// The panel is the sequencer's.
     OPEN = 0;
-    /// Which eight steps, and which page of SUB MIX (0-1) and AUX 1 (0-2).
+    /// Which eight steps, and which page of SUB MIX, EFX, AUX 2 (0-1) and AUX 1
+    /// (0-3).
     EIGHT = 0;
     STEP_SIDE = 0;
+    FORCE_SIDE = 0;
+    CHANCE_SIDE = 0;
     COMMON_SIDE = 0;
     /// What PLAY asks: 1 = go, 2 = stop.
     ASKED = 0;
@@ -61,6 +72,10 @@ cells! {
     /// Semitones, 24 = none.
     TRANSPOSE = 24;
     VELOCITY = 100;
+    SWING = 50;
+    ARPEGGIO = 0;
+    RATE = 0;
+    SMOOTH = 0;
 
     // For all of them.
     TEMPO = 120;
@@ -94,6 +109,41 @@ fn set_step(n: u32, to: Step) {
     }
 }
 
+/// How long, how loud, how often, how many times: a byte each.
+#[unsafe(link_section = ".data.octo")]
+static EXTRA: [AtomicU32; STEPS] = [const { AtomicU32::new(0) }; STEPS];
+/// The four controls of a step, a byte each: value plus one, 0 = none.
+#[unsafe(link_section = ".data.octo")]
+static CONTROLS: [AtomicU32; STEPS] = [const { AtomicU32::new(0) }; STEPS];
+/// Which controls they are: the filter, its peak, attack, release.
+#[unsafe(link_section = ".data.octo")]
+static NUMBERS: [AtomicU32; LANES] = [AtomicU32::new(74), AtomicU32::new(71), AtomicU32::new(73), AtomicU32::new(72)];
+
+fn line(n: u32) -> Line {
+    let word = |of: &[AtomicU32]| of.get(n as usize).map_or(0, |w| w.load(Relaxed));
+    Line { step: step(n), extra: Extra::unpack(word(&EXTRA)), controls: word(&CONTROLS).to_le_bytes() }
+}
+
+fn set_extra(n: u32, to: Extra) {
+    if let Some(word) = EXTRA.get(n as usize) {
+        word.store(to.pack(), Relaxed);
+    }
+}
+
+fn set_control(n: u32, lane: usize, to: u8) {
+    if let Some(word) = CONTROLS.get(n as usize) {
+        let mut bytes = word.load(Relaxed).to_le_bytes();
+        if let Some(byte) = bytes.get_mut(lane) {
+            *byte = to;
+        }
+        word.store(u32::from_le_bytes(bytes), Relaxed);
+    }
+}
+
+fn number_of(lane: usize) -> u32 {
+    NUMBERS.get(lane).map_or(1, |n| n.load(Relaxed))
+}
+
 fn key() -> Key {
     Key { scale: SCALE.load(Relaxed), tonic: TONIC.load(Relaxed) }
 }
@@ -107,6 +157,10 @@ fn common() -> Common {
         gate: GATE.load(Relaxed),
         transpose: TRANSPOSE.load(Relaxed) as i32 - 24,
         velocity: VELOCITY.load(Relaxed),
+        swing: SWING.load(Relaxed),
+        arpeggio: ARPEGGIO.load(Relaxed),
+        rate: RATES.get(RATE.load(Relaxed) as usize).map_or(0, |r| r.1),
+        smooth: SMOOTH.load(Relaxed) != 0,
     }
 }
 
@@ -193,6 +247,15 @@ impl Where {
         let (note, velocity) = match event {
             Event::On(note, velocity) => (note, velocity),
             Event::Off(note) => (note, 0),
+            Event::Control(lane, value) => {
+                let number = number_of(lane as usize);
+                match self.instrument {
+                    OCTO => octo::keys::turn(number, value),
+                    GRANA => grana::keys::turn(number, value),
+                    _ => {}
+                }
+                return;
+            }
         };
         match self.instrument {
             OCTO => octo::keys::play(note, velocity),
@@ -209,6 +272,7 @@ impl Where {
         match event {
             Event::On(note, velocity) => out.put(&[0x90 | channel, note as u8, velocity as u8]),
             Event::Off(note) => out.put(&[0x80 | channel, note as u8, 0]),
+            Event::Control(lane, value) => out.put(&[0xb0 | channel, number_of(lane as usize) as u8, value as u8]),
         }
     }
 }
@@ -303,8 +367,8 @@ unsafe extern "C" fn task(_: *mut u8) {
             running = false;
         }
         if go {
-            inside.rewind();
-            outside.rewind();
+            inside.rewind(at);
+            outside.rewind(at);
             metronome.rewind();
             count = 0;
             running = true;
@@ -336,8 +400,8 @@ unsafe extern "C" fn task(_: *mut u8) {
                     }
                     tell_clock(0xf8);
                 }
-                let place = inside.tick(&common, step, |e| places.inside(e));
-                outside.tick(&common, step, |e| places.outside(&mut out, e));
+                let place = inside.tick(&common, line, |e| places.inside(e));
+                outside.tick(&common, line, |e| places.outside(&mut out, e));
                 if let Some(place) = place {
                     PLACE.store(place + 1, Relaxed);
                 }
@@ -358,8 +422,11 @@ unsafe extern "C" fn task(_: *mut u8) {
 pub fn play_button() {
     let go = !running();
     ASKED.store(if go { 1 } else { 2 }, Release);
-    quiet(1500);
-    dialog(b"SEQUENCER", if go { b"PLAY" } else { b"STOP" });
+    // On its pages the picture says it.
+    if edit::active().is_none() {
+        quiet(1500);
+        dialog(b"SEQUENCER", if go { b"PLAY" } else { b"STOP" });
+    }
 }
 
 /// The lamp of PLAY: the sequencer's while it is open.
@@ -419,37 +486,92 @@ pub fn beat() -> bool {
 
 const NOTES_PAGE: usize = 0;
 const CHORDS_PAGE: usize = 1;
-const COMMON_PAGE: usize = 2;
-const OUTPUTS_PAGE: usize = 3;
-const PATTERNS_PAGE: usize = 4;
+const GATE_PAGE: usize = 2;
+const VELOCITY_PAGE: usize = 3;
+const CHANCE_PAGE: usize = 4;
+const REPEATS_PAGE: usize = 5;
+/// The first control's; then the other three.
+const CONTROLS_PAGE: usize = 6;
+const COMMON_PAGE: usize = 10;
+const GROOVE_PAGE: usize = 11;
+const OUTPUTS_PAGE: usize = 12;
 
-const SUB_MIX: u32 = 7;
+/// The pages of the steps, an encoder each.
+fn of_steps(page: usize) -> bool {
+    page < COMMON_PAGE
+}
+
+// `mixer_parameter_mode`.
+const HIGH: u32 = 0;
+const LOW: u32 = 3;
 const AUX_1: u32 = 4;
+const AUX_2: u32 = 5;
+const EFX: u32 = 6;
+const SUB_MIX: u32 = 7;
+
+/// A button's first page, which one is open and how many there are.
+fn pages_of(mode: u32) -> Option<(usize, Option<&'static AtomicU32>, u32)> {
+    Some(match mode {
+        SUB_MIX => (NOTES_PAGE, Some(&STEP_SIDE), 2),
+        EFX => (GATE_PAGE, Some(&FORCE_SIDE), 2),
+        AUX_2 => (CHANCE_PAGE, Some(&CHANCE_SIDE), 2),
+        AUX_1 => (COMMON_PAGE, Some(&COMMON_SIDE), 4),
+        HIGH..=LOW => (CONTROLS_PAGE + mode as usize, None, 1),
+        _ => return None,
+    })
+}
 
 pub fn page_of_mode(mode: u32) -> Option<usize> {
-    match mode {
-        SUB_MIX => Some(NOTES_PAGE + STEP_SIDE.load(Relaxed) as usize % 2),
-        AUX_1 => Some(COMMON_PAGE + COMMON_SIDE.load(Relaxed) as usize % 3),
-        _ => None,
-    }
+    let (first, side, count) = pages_of(mode)?;
+    Some(first + side.map_or(0, |s| s.load(Relaxed) % count) as usize)
 }
 
 /// `again`: the button of the page already open.
 pub fn turn_page(mode: u32, again: bool) {
-    let (side, count) = match mode {
-        SUB_MIX => (&STEP_SIDE, 2),
-        AUX_1 => (&COMMON_SIDE, 3),
-        _ => return,
-    };
-    side.store(if again { (side.load(Relaxed) + 1) % count } else { 0 }, Relaxed);
+    if let Some((_, Some(side), count)) = pages_of(mode) {
+        side.store(if again { (side.load(Relaxed) + 1) % count } else { 0 }, Relaxed);
+    }
+}
+
+/// Some of the numbers have a name everybody knows.
+fn control_name(number: u32) -> &'static [u8] {
+    match number {
+        1 => b"MODULAZIONE",
+        2 => b"FIATO",
+        5 => b"GLIDE",
+        7 => b"VOLUME",
+        10 => b"PAN",
+        11 => b"ESPRESSIONE",
+        64 => b"PEDALE",
+        71 => b"RISONANZA",
+        72 => b"RILASCIO",
+        73 => b"ATTACCO",
+        74 => b"CUTOFF",
+        75 => b"DECADIMENTO",
+        91 => b"RIVERBERO",
+        93 => b"CHORUS",
+        _ => b"",
+    }
 }
 
 pub fn show_page(page: usize) {
+    let steps = steps_shown();
     match page {
-        NOTES_PAGE => dialog(b"SEQ NOTE", steps_shown().get()),
-        CHORDS_PAGE => dialog(b"SEQ ACCORDI", steps_shown().get()),
-        COMMON_PAGE => dialog(b"SEQUENCER", b"GENERALI"),
-        OUTPUTS_PAGE => dialog(b"SEQUENCER", b"USCITE"),
+        NOTES_PAGE => dialog(b"NOTE", steps.get()),
+        CHORDS_PAGE => dialog(b"ACCORDI", steps.get()),
+        GATE_PAGE => dialog(b"DURATA", steps.get()),
+        VELOCITY_PAGE => dialog(b"VELOCITY", steps.get()),
+        CHANCE_PAGE => dialog(b"PROBABILITA'", steps.get()),
+        REPEATS_PAGE => dialog(b"RATCHET", steps.get()),
+        COMMON_PAGE => dialog(b"AUX 1:", b"GENERALI"),
+        GROOVE_PAGE => dialog(b"AUX 1:", b"ARP E CC"),
+        OUTPUTS_PAGE => dialog(b"AUX 1:", b"USCITE"),
+        _ if of_steps(page) => {
+            let number = number_of(page - CONTROLS_PAGE);
+            let name = control_name(number);
+            let title = Text::new().put(b"CC ").number(number);
+            dialog(title.get(), if name.is_empty() { steps.get() } else { name });
+        }
         _ => BANK.show(),
     }
 }
@@ -487,13 +609,92 @@ fn show_note(n: u32) {
 fn show_chord(n: u32) {
     let step = step(n);
     let notes = written(step, &common(), false);
-    let mut title = Text::new().number(n + 1).put(b":");
-    for &note in notes.get() {
-        title = title.put(b" ").put(name(note));
+    // The step's number, and under it the notes.
+    let mut title = Text::new().number(n + 1).put(b"\n");
+    for (i, &note) in notes.get().iter().enumerate() {
+        title = title.put(if i == 0 { b"" } else { b" " }).put(name(note));
     }
     let (root, chord) = (name(key().nearest(step.note as i32)), chord_name(step));
     let value = if root.len() + 1 + chord.len() <= FITS { Text::new().put(root).put(b" ") } else { Text::new() };
     dialog(title.get(), value.put(chord).get());
+}
+
+/// A step's own value on the pages after the chords.
+fn show_value(page: usize, n: u32) {
+    let line = line(n);
+    let title = Text::new().put(b"PASSO ").number(n + 1);
+    let Extra { gate, velocity, repeats, .. } = line.extra;
+    let value = match page {
+        // As the pattern: AUX 1 has it.
+        GATE_PAGE if gate == 0 => gate_text(GATE.load(Relaxed)).put(b" *"),
+        GATE_PAGE => gate_text(gate),
+        VELOCITY_PAGE if velocity == 0 => Text::new().number(VELOCITY.load(Relaxed)).put(b" *"),
+        VELOCITY_PAGE => Text::new().number(velocity),
+        CHANCE_PAGE => Text::new().number(line.extra.percent()).put(b" %"),
+        REPEATS_PAGE => Text::new().put(b"X ").number(repeats.max(1)),
+        _ => {
+            let lane = page - CONTROLS_PAGE;
+            let title = title.put(b" CC ").number(number_of(lane));
+            let value = match line.controls.get(lane) {
+                Some(&v) if v != 0 => Text::new().number(u32::from(v) - 1),
+                _ => Text::new().put(b"---"),
+            };
+            return dialog(title.get(), value.get());
+        }
+    };
+    dialog(title.get(), value.get());
+}
+
+fn gate_text(v: u32) -> Text {
+    if v >= 100 { Text::new().put(b"LEGATO") } else { Text::new().number(v).put(b" %") }
+}
+
+/// What the encoder of step `n` shows on those pages: value, last, and whether
+/// it is the step's own.
+fn measure(page: usize, n: u32) -> Option<(u32, u32, bool)> {
+    let line = line(n);
+    let Extra { gate, velocity, repeats, .. } = line.extra;
+    Some(match page {
+        GATE_PAGE => (if gate == 0 { GATE.load(Relaxed) } else { gate }, 100, gate != 0),
+        VELOCITY_PAGE => (if velocity == 0 { VELOCITY.load(Relaxed) } else { velocity }, 127, velocity != 0),
+        CHANCE_PAGE => (line.extra.percent(), 100, true),
+        REPEATS_PAGE => (repeats.max(1), REPEATS, true),
+        _ => {
+            let v = line.controls.get(page.wrapping_sub(CONTROLS_PAGE)).copied().filter(|&v| v != 0)?;
+            (u32::from(v) - 1, 127, true)
+        }
+    })
+}
+
+const REPEATS: u32 = 8;
+
+fn turn_value(page: usize, n: u32, delta: i32) {
+    let mut line = line(n);
+    let extra = &mut line.extra;
+    match page {
+        // Under the lowest there is the pattern's own.
+        GATE_PAGE => {
+            let from = if extra.gate == 0 { GATE.load(Relaxed) } else { extra.gate };
+            let to = text::slide(from.saturating_sub(4), text::hurry(delta, 100), 96);
+            extra.gate = if to == 0 { 0 } else { to + 4 };
+        }
+        VELOCITY_PAGE => {
+            let from = if extra.velocity == 0 { VELOCITY.load(Relaxed) } else { extra.velocity };
+            extra.velocity = text::slide(from, text::hurry(delta, 127), 127);
+        }
+        CHANCE_PAGE => {
+            let to = text::slide(extra.percent() / 5, delta, 20) * 5;
+            extra.chance = if to == 100 { 0 } else { to + 1 };
+        }
+        REPEATS_PAGE => extra.repeats = text::slide(extra.repeats.max(1) - 1, delta.max(-1).min(1), REPEATS as i32 - 1) + 1,
+        _ => {
+            let lane = page - CONTROLS_PAGE;
+            let was = line.controls.get(lane).map_or(0, |&v| u32::from(v));
+            set_control(n, lane, text::slide(was, text::hurry(delta, 127), 128) as u8);
+        }
+    }
+    set_extra(n, line.extra);
+    show_value(page, n);
 }
 
 fn show_state(n: u32) {
@@ -505,7 +706,7 @@ fn show_state(n: u32) {
     dialog(Text::new().put(b"PASSO ").number(n + 1).get(), value);
 }
 
-/// The places of AUX 1: eight in common, then the outputs.
+/// The places of AUX 1, eight a page: in common, groove, outputs.
 const LENGTH_AT: usize = 0;
 const DIVISION_AT: usize = 1;
 const TEMPO_AT: usize = 2;
@@ -514,12 +715,18 @@ const TONIC_AT: usize = 4;
 const NEAR_AT: usize = 5;
 const GATE_AT: usize = 6;
 const TRANSPOSE_AT: usize = 7;
-const OUTPUT_AT: usize = 8;
-const CHANNEL_AT: usize = 9;
-const FOLLOW_AT: usize = 10;
-const SEND_AT: usize = 11;
-const WHOLE_AT: usize = 12;
-const VELOCITY_AT: usize = 13;
+const SWING_AT: usize = 8;
+const ARPEGGIO_AT: usize = 9;
+const RATE_AT: usize = 10;
+const SMOOTH_AT: usize = 11;
+/// Four of them.
+const NUMBER_AT: usize = 12;
+const OUTPUT_AT: usize = 16;
+const CHANNEL_AT: usize = 17;
+const FOLLOW_AT: usize = 18;
+const SEND_AT: usize = 19;
+const WHOLE_AT: usize = 20;
+const VELOCITY_AT: usize = 21;
 
 const TEMPO_LOW: u32 = 30;
 const TEMPO_HIGH: u32 = 300;
@@ -535,6 +742,14 @@ fn place(at: usize) -> Option<(&'static AtomicU32, &'static [u8], u32, u32)> {
         NEAR_AT => (&NEAR, b"RIVOLTI", 0, 1),
         GATE_AT => (&GATE, b"DURATA", 5, 100),
         TRANSPOSE_AT => (&TRANSPOSE, b"TRASPOSTA", 0, 48),
+        SWING_AT => (&SWING, b"SWING", 50, 75),
+        ARPEGGIO_AT => (&ARPEGGIO, b"ARPEGGIO", 0, 4),
+        RATE_AT => (&RATE, b"VELOCITA' ARP", 0, RATES.len() as u32 - 1),
+        SMOOTH_AT => (&SMOOTH, b"CC", 0, 1),
+        NUMBER_AT..OUTPUT_AT => {
+            let titles: [&[u8]; LANES] = [b"HIGH", b"FREQ", b"MID", b"LOW"];
+            (NUMBERS.get(at - NUMBER_AT)?, titles.get(at - NUMBER_AT)?, 1, 119)
+        }
         OUTPUT_AT => (&OUTPUT, b"USCITA", 0, 2),
         CHANNEL_AT => (&CHANNEL, b"CANALE MIDI OUT", 1, 16),
         FOLLOW_AT => (&FOLLOW, b"CLOCK", 0, 1),
@@ -564,8 +779,20 @@ fn show_common(at: usize) {
         SCALE_AT => Text::new().put(SCALES.get(v as usize).map_or(b"", |s| s.name)),
         TONIC_AT => Text::new().put(name(v as i32)),
         NEAR_AT => two(b"FERMI", b"AUTO"),
-        GATE_AT if v >= 100 => Text::new().put(b"LEGATO"),
-        GATE_AT => Text::new().number(v).put(b" %"),
+        GATE_AT => gate_text(v),
+        SWING_AT if v <= 50 => Text::new().put(b"DRITTO"),
+        SWING_AT => Text::new().number(v).put(b" %"),
+        ARPEGGIO_AT => {
+            let names: [&[u8]; 5] = [b"SPENTO", b"SU", b"GIU'", b"SU E GIU'", b"A CASO"];
+            Text::new().put(names.get(v as usize).copied().unwrap_or(b""))
+        }
+        RATE_AT => Text::new().put(RATES.get(v as usize).map_or(b"", |r| r.0)),
+        SMOOTH_AT => two(b"A SCATTI", b"MORBIDI"),
+        NUMBER_AT..OUTPUT_AT => {
+            let text = Text::new().put(b"CC ").number(v);
+            let name = control_name(v);
+            if name.is_empty() || name.len() > 9 { text } else { text.put(b" ").put(name) }
+        }
         TRANSPOSE_AT => Text::new().signed(v as i32 - 24),
         OUTPUT_AT => Text::new().put([&b"INTERNO"[..], b"MIDI OUT", b"TUTTI E DUE"].get(v as usize).copied().unwrap_or(b"")),
         FOLLOW_AT => two(b"INTERNO", b"ESTERNO"),
@@ -581,7 +808,7 @@ fn turn_common(at: usize, delta: i32) {
     let v = cell.load(Relaxed);
     let to = match at {
         TEMPO_AT if FOLLOW.load(Relaxed) != 0 => v,
-        LENGTH_AT | TEMPO_AT | GATE_AT | VELOCITY_AT => {
+        LENGTH_AT | TEMPO_AT | GATE_AT | VELOCITY_AT | SWING_AT | NUMBER_AT..OUTPUT_AT => {
             low + text::slide(v.saturating_sub(low), text::hurry(delta, high - low), (high - low) as i32)
         }
         _ => low + text::choose(v.saturating_sub(low), delta, high - low + 1),
@@ -598,8 +825,9 @@ pub fn page_row(page: usize, encoder: u32) -> u32 {
     match page {
         NOTES_PAGE => row((key().nearest(step(n).note as i32) - NOTE_LOW).max(0) as u32, (NOTE_HIGH - NOTE_LOW) as u32),
         CHORDS_PAGE => row(step(n).chord, CHORDS.len() as u32 - 1),
-        COMMON_PAGE | OUTPUTS_PAGE => {
-            let at = encoder as usize + if page == OUTPUTS_PAGE { 8 } else { 0 };
+        _ if of_steps(page) => measure(page, n).map_or(0, |(value, last, _)| row(value, last)),
+        COMMON_PAGE..=OUTPUTS_PAGE => {
+            let at = encoder as usize + 8 * (page - COMMON_PAGE);
             place(at).map_or(0, |(cell, _, low, high)| row(cell.load(Relaxed).saturating_sub(low), high - low))
         }
         _ => BANK.ring(encoder),
@@ -629,8 +857,8 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
             set_step(n, step);
             show_chord(n);
         }
-        COMMON_PAGE => turn_common(encoder as usize, delta),
-        OUTPUTS_PAGE => turn_common(8 + encoder as usize, delta),
+        _ if of_steps(page) => turn_value(page, n, delta),
+        COMMON_PAGE..=OUTPUTS_PAGE => turn_common(8 * (page - COMMON_PAGE) + encoder as usize, delta),
         _ => BANK.turn(encoder, delta),
     }
 }
@@ -639,8 +867,8 @@ pub fn page_look(page: usize, encoder: u32) {
     match page {
         NOTES_PAGE => show_note(at(encoder)),
         CHORDS_PAGE => show_chord(at(encoder)),
-        COMMON_PAGE => show_common(encoder as usize),
-        OUTPUTS_PAGE => show_common(8 + encoder as usize),
+        _ if of_steps(page) => show_value(page, at(encoder)),
+        COMMON_PAGE..=OUTPUTS_PAGE => show_common(8 * (page - COMMON_PAGE) + encoder as usize),
         _ => BANK.tell(encoder),
     }
 }
@@ -651,7 +879,7 @@ pub const HELD_MS: u32 = 600;
 /// A mute button let go (`held` = false) or held: its step muted or skipped, or
 /// playing again.
 pub fn page_state(page: usize, encoder: u32, held: bool) {
-    if page > CHORDS_PAGE {
+    if !of_steps(page) {
         return;
     }
     let n = at(encoder);
@@ -669,7 +897,7 @@ pub fn page_state(page: usize, encoder: u32, held: bool) {
 /// The mutes' lamps: lit a muted step, blinking a skipped one; the step that
 /// sounds the other way round.
 pub fn page_mutes(page: usize) -> u32 {
-    if page > CHORDS_PAGE {
+    if !of_steps(page) {
         return 0;
     }
     let sounds = PLACE.load(Relaxed);
@@ -724,11 +952,17 @@ pub static BANK: Bank = Bank {
     state: State::NEW,
 };
 
-/// The pattern's own values, a byte each, in the order they are stored.
-const OWN: [usize; 8] = [LENGTH_AT, DIVISION_AT, SCALE_AT, TONIC_AT, NEAR_AT, GATE_AT, TRANSPOSE_AT, VELOCITY_AT];
+/// The pattern's own values, a byte each, in the order they are stored. The
+/// first eight are of the first version (1.39); after them 0 is what a pattern
+/// of then has: straight, no arpeggio, the usual controls.
+const OWN: [usize; 16] = [
+    LENGTH_AT, DIVISION_AT, SCALE_AT, TONIC_AT, NEAR_AT, GATE_AT, TRANSPOSE_AT, VELOCITY_AT,
+    SWING_AT, ARPEGGIO_AT, RATE_AT, SMOOTH_AT, NUMBER_AT, NUMBER_AT + 1, NUMBER_AT + 2, NUMBER_AT + 3,
+];
+const NUMBERS_AT_FIRST: [u32; LANES] = [74, 71, 73, 72];
 
 fn take(words: &mut [u32]) {
-    for (to, from) in words.iter_mut().zip(&LINE) {
+    for (to, from) in words.iter_mut().zip(LINE.iter().chain(&CONTROLS).chain(&EXTRA)) {
         *to = from.load(Relaxed);
     }
     let own = OWN.map(|at| place(at).map_or(0, |(cell, ..)| cell.load(Relaxed)));
@@ -738,13 +972,18 @@ fn take(words: &mut [u32]) {
 }
 
 fn give(words: &[u32]) {
-    for (to, from) in LINE.iter().zip(words) {
+    for (to, from) in LINE.iter().chain(&CONTROLS).chain(&EXTRA).zip(words) {
         to.store(*from, Relaxed);
     }
     for (n, at) in OWN.iter().enumerate() {
         let word = words.get(STEP_WORDS + LATER + n / 4).copied().unwrap_or(0);
+        let stored = word >> (8 * (n % 4)) & 0xff;
+        let stored = match at.checked_sub(NUMBER_AT).and_then(|lane| NUMBERS_AT_FIRST.get(lane)) {
+            Some(&number) if stored == 0 => number,
+            _ => stored,
+        };
         if let Some((cell, _, low, high)) = place(*at) {
-            cell.store((word >> (8 * (n % 4)) & 0xff).max(low).min(high), Relaxed);
+            cell.store(stored.max(low).min(high), Relaxed);
         }
     }
 }

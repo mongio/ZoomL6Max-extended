@@ -187,6 +187,35 @@ pub fn play(note: u32, velocity: u32) {
     if velocity == 0 { release(note) } else { press(note, velocity) }
 }
 
+/// A control of the sequencer's: the usual numbers of a synth's filter and
+/// envelope, or GRANA's own.
+pub fn turn(cc: u32, v: u32) {
+    let cc = match cc {
+        74 => 57,
+        71 => 58,
+        73 => 30,
+        72 => 31,
+        _ => cc,
+    };
+    if move_control(cc, v) {
+        edit::stale();
+    }
+}
+
+/// A control moved; false if it is none of GRANA's.
+fn move_control(a: u32, b: u32) -> bool {
+    match a {
+        53 => super::freeze_all(b >= 64),
+        54 => super::take(super::chosen(), b >= 64),
+        90..=93 => set_muted((a - 90) as usize % LAYERS, b < 64),
+        _ => {
+            let Some(index) = control(a) else { return false };
+            set_value(index, (b * u32::from(engine::TOP[index]) + 63) / 127);
+        }
+    }
+    true
+}
+
 /// One complete channel message. True if it was for GRANA alone.
 pub fn message(status: u32, a: u32, b: u32) -> bool {
     let Some(exact) = midi::ours(channel(), status) else { return false };
@@ -204,14 +233,8 @@ pub fn message(status: u32, a: u32, b: u32) -> bool {
         // The other controls only on a channel of its own: with "all" they
         // may well be the mixer's.
         0xb0 if exact => {
-            match a {
-                53 => super::freeze_all(b >= 64),
-                54 => super::take(super::chosen(), b >= 64),
-                90..=93 => set_muted((a - 90) as usize % LAYERS, b < 64),
-                _ => {
-                    let Some(index) = control(a) else { return false };
-                    set_value(index, (b * u32::from(engine::TOP[index]) + 63) / 127);
-                }
+            if !move_control(a, b) {
+                return false;
             }
             edit::stale();
         }

@@ -159,6 +159,35 @@ pub fn play(note: u32, velocity: u32) {
     if velocity == 0 { release(note) } else { press(note, velocity) }
 }
 
+/// A control of the sequencer's: the usual numbers of a synth's filter and
+/// envelope, or OCTO's own.
+pub fn turn(cc: u32, v: u32) {
+    let cc = match cc {
+        74 => CC_SOUND + 4,
+        71 => CC_SOUND + 5,
+        73 => CC_SOUND + 8,
+        72 => CC_SOUND + 9,
+        _ => cc,
+    };
+    if control(cc, v) {
+        edit::stale();
+    }
+}
+
+/// A control moved; false if it is none of OCTO's.
+fn control(a: u32, b: u32) -> bool {
+    if (CC_LEVELS..CC_LEVELS + VOICES as u32).contains(&a) {
+        set_value(LEVELS + (a - CC_LEVELS) as usize, (b * 100 + 63) / 127);
+    } else if (CC_NOTES..CC_NOTES + VOICES as u32).contains(&a) {
+        set_note((a - CC_NOTES) as usize, NOTE_LOW + (b * (NOTE_HIGH - NOTE_LOW) + 63) / 127);
+    } else if let Some(index) = a.checked_sub(CC_SOUND).and_then(|at| placed(at as usize)) {
+        set_value(index, (b * last(index) + 63) / 127);
+    } else {
+        return false;
+    }
+    true
+}
+
 /// One complete channel message. True if it was for OCTO alone.
 pub fn message(status: u32, a: u32, b: u32) -> bool {
     let Some(exact) = midi::ours(channel(), status) else { return false };
@@ -176,13 +205,7 @@ pub fn message(status: u32, a: u32, b: u32) -> bool {
         // The other controls only on a channel of its own: with "all" they
         // may well be the mixer's.
         0xb0 if exact => {
-            if (CC_LEVELS..CC_LEVELS + VOICES as u32).contains(&a) {
-                set_value(LEVELS + (a - CC_LEVELS) as usize, (b * 100 + 63) / 127);
-            } else if (CC_NOTES..CC_NOTES + VOICES as u32).contains(&a) {
-                set_note((a - CC_NOTES) as usize, NOTE_LOW + (b * (NOTE_HIGH - NOTE_LOW) + 63) / 127);
-            } else if let Some(index) = a.checked_sub(CC_SOUND).and_then(|at| placed(at as usize)) {
-                set_value(index, (b * last(index) + 63) / 127);
-            } else {
+            if !control(a, b) {
                 return false;
             }
             edit::stale();

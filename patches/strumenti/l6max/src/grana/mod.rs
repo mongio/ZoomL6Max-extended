@@ -13,6 +13,7 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU8, Ordering::*};
 
+use super::paper;
 use super::presets::{self, Bank, State};
 use super::text::{self, Text, dialog};
 use super::wire::Block;
@@ -29,7 +30,7 @@ pub mod files;
 #[path = "keys.rs"]
 pub mod keys;
 #[path = "screen.rs"]
-mod screen;
+pub mod screen;
 #[path = "show.rs"]
 pub mod show;
 #[path = "slots.rs"]
@@ -40,7 +41,7 @@ mod tables;
 mod view;
 
 use engine::{COUNT, Engine, FRAMES, KNOBS, LAYERS, Now, STRING, TOP, VOICES, Values};
-pub use screen::{Viewer, say};
+pub use screen::{Viewer, nothing, say};
 use slots::{Card, News, Source};
 
 macro_rules! cells {

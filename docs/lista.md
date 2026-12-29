@@ -84,9 +84,8 @@ Stato al 28/12/2026: pubblicata la 1.6 (il mixer mostra 1.38), approvata da Mari
 - Fatti nella 0.9: Banco Room (TIMELAG / CORALE / Room originale), CORO DELAY nel Banco Spring, nome dell'effetto sul display.
 
 ## Mixer e MIDI
-- **Sequencer** (Mario, 27–28/12): prima parte in prova nella 1.39, vedi [sequencer.md](sequencer.md). Poi: arpeggio, quattro CC per
-  passo su HIGH / FREQ / MID / LOW, durata e velocity su EFX, probabilità e ratchet su AUX 2, swing, un accordo preso dalla tastiera MIDI,
-  editor. Più avanti le tracce separate.
+- **Sequencer** (Mario, 27–29/12): in prova nella 1.40, vedi [sequencer.md](sequencer.md). La prima parte (1.39) è approvata sul mixer. Poi:
+  editor, un accordo preso dalla tastiera MIDI. Più avanti le tracce separate.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.
