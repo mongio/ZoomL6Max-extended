@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 28/12/2026: pubblicata la 1.6 (il mixer mostra 1.38), approvata da Mario sul mixer. Le cose fatte sono nel
+Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MIX tenuto, firmware anche in inglese. Le cose fatte sono nel
 [README](../README.md).
 
 ## Strumenti interni
@@ -39,8 +39,8 @@ Stato al 28/12/2026: pubblicata la 1.6 (il mixer mostra 1.38), approvata da Mari
 - 1.33: dall'editor dell'effetto i pulsanti dello strumento portano subito alle sue pagine; il display scrive EDIT e il nome.
 
 ## Editor
-- Fatto nella 1.5: editor, README e guide anche in inglese (`scripts/editor-inglese.py`). Display e menu del mixer restano in
-  italiano per ora (Mario, 27/12).
+- Fatto nella 1.5: editor, README e guide anche in inglese (`scripts/editor-inglese.py`). Dalla 1.7 anche display e menu del
+  mixer, con un firmware a parte (`scripts/firmware-inglese.py`): Mario ha amici all'estero.
 - WAV dal computer alla microSD: basta il File Transfer di Zoom (Menu → USB File Transfer) con *Prepara i campioni* dell'editor,
   scegliendo SOUND_PAD/COMUNE sul disco del mixer. Niente altro da fare (Mario, 28/12).
 - Fatto nella 1.4: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
@@ -84,8 +84,8 @@ Stato al 28/12/2026: pubblicata la 1.6 (il mixer mostra 1.38), approvata da Mari
 - Fatti nella 0.9: Banco Room (TIMELAG / CORALE / Room originale), CORO DELAY nel Banco Spring, nome dell'effetto sul display.
 
 ## Mixer e MIDI
-- **Sequencer** (Mario, 27–29/12): in prova nella 1.40, vedi [sequencer.md](sequencer.md). La prima parte (1.39) è approvata sul mixer. Poi:
-  editor, un accordo preso dalla tastiera MIDI. Più avanti le tracce separate.
+- **Sequencer** (Mario, 27–29/12): fatto nella 1.7, vedi [sequencer.md](sequencer.md). Più avanti: un accordo preso dalla tastiera MIDI, tracce
+  separate.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.

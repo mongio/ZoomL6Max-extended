@@ -23,6 +23,8 @@ pub const COUNT: usize = 32;
 pub const BANKS: usize = 16;
 /// The longest preset: name, sound, one word that says it is there.
 pub const WORDS: usize = 170;
+/// 176 bytes, 202 packed: what goes in a message.
+pub const PART: usize = 44;
 const HEADER: usize = 8;
 const VERSION: u32 = 1;
 /// In the same place of the settings' file.
@@ -616,6 +618,36 @@ impl Bank {
             words = [0; WORDS];
         }
         self.put(n, &words);
+        self.edited();
+        true
+    }
+
+    /// A long preset comes and goes in parts of `PART` words.
+    pub fn parts(&self) -> usize {
+        self.words.div_ceil(PART)
+    }
+
+    /// As `accept`, one part; with the last one, which says it is there, the
+    /// preset is whole.
+    pub fn accept_part(&self, bank: u32, n: usize, part: usize, bytes: impl Iterator<Item = u8>) -> bool {
+        if bank != self.here() || n >= COUNT || part >= self.parts() || !self.at_rest() {
+            return false;
+        }
+        let places = self.places(n);
+        if part == 0 {
+            if let Some(there) = places.last() {
+                there.store(0, Relaxed);
+            }
+        }
+        let mut words = [0; PART];
+        for (i, byte) in bytes.take(4 * PART).enumerate() {
+            if let Some(word) = words.get_mut(i / 4) {
+                *word |= u32::from(byte) << (8 * (i % 4));
+            }
+        }
+        for (to, from) in places.iter().skip(part * PART).zip(words) {
+            to.store(from, Relaxed);
+        }
         self.edited();
         true
     }

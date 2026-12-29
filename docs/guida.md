@@ -2,13 +2,13 @@
 
 **Italiano** · [English](en/guide.md)
 
-Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i dettagli ci sono le guide di
-[OCTO](octo.md), [GRANA](grana.md) e dell'[editor](editor.md).
+Tutto quello che L6max Extended 1.7 aggiunge al mixer, in ordine d'uso. Per i dettagli ci sono le guide di
+[OCTO](octo.md), [GRANA](grana.md), del [sequencer](sequencer.md) e dell'[editor](editor.md).
 
 1. [Installare](#installare) · 2. [Primi cinque minuti](#primi-cinque-minuti) · 3. [Di chi sono gli encoder](#di-chi-sono-gli-encoder)
 4. [Effetti](#effetti) · 5. [Campioni e pad](#campioni-e-pad) · 6. [Scene](#scene) · 7. [OCTO e GRANA](#octo-e-grana)
-8. [LFO](#lfo) · 9. [AUX stereo](#aux-stereo) · 10. [Registrare e suonare sopra](#registrare-e-suonare-sopra)
-11. [Looper](#looper) · 12. [MIDI](#midi) · 13. [44,1 kHz](#441-khz) · 14. [Editor](#editor) · 15. [Se qualcosa non va](#se-qualcosa-non-va)
+8. [Sequencer](#sequencer) · 9. [LFO](#lfo) · 10. [AUX stereo](#aux-stereo) · 11. [Registrare e suonare sopra](#registrare-e-suonare-sopra)
+12. [Looper](#looper) · 13. [MIDI](#midi) · 14. [44,1 kHz](#441-khz) · 15. [Editor](#editor) · 16. [Se qualcosa non va](#se-qualcosa-non-va)
 
 ## Installare
 
@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.6 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.38**.
+   un minuto. Alla fine il mixer mostra **1.41**. C'è anche il firmware in inglese: suona uguale e legge gli stessi file.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
@@ -43,6 +43,8 @@ Gli otto encoder servono il mixer, l'effetto o il synth. Il display lo scrive qu
 | OCTO o GRANA accesi | premi SUB MIX, EFX, AUX 2 o AUX 1 | EDIT GRANA |
 | le mandate SUB MIX, EFX e AUX con un synth acceso | su quella pagina premi **TAP** | ENCODER / MIXER |
 
+- **SUB MIX tenuto** (0,7 s) a synth spento accende l'ultimo che hai usato, e il display ne scrive il nome. Per spegnerlo o cambiare synth si
+  passa dal menu.
 - Dall'effetto al synth basta premere uno dei suoi quattro pulsanti.
 - Con GRANA, premendo di nuovo lo stesso pulsante si passa alla sua pagina successiva.
 - Per uscire dall'effetto si fa lo stesso gesto. L'effetto continua a suonare.
@@ -140,7 +142,7 @@ riavvolge.
 - I pad si salvano solo tenendo premuta **la scena in cui sei**. Se da A tieni premuto B, B riceve mixer, effetto e LFO ma
   tiene i suoi pad: il display dice PAD SCENA B, NON COPIATI. Vale anche per la prima scena dopo l'accensione, se ha già dei pad suoi.
   Per metterceli: premi la scena, sistema i pad, poi tienila premuta.
-- I preset di OCTO e GRANA non fanno parte della scena.
+- I preset di OCTO e GRANA e i pattern del sequencer non fanno parte della scena.
 - La tabella dei pad è in `SOUND_PAD/SCENEPAD.TXT` e si può [modificare dal computer](../patches/pad-per-scena/README.md#la-tabella-sulla-scheda).
 
 ## OCTO e GRANA
@@ -165,6 +167,17 @@ GRANA spegne o riaccende lo strato, con la spia rossa. Le spie dei mute dei cana
 
 **Preset**, nella pagina AUX 1: encoder 1 sceglie, 2 a destra carica, 3 a destra per cinque scatti salva, 4 allo stesso modo
 svuota, 5 e 6 scrivono il nome, 7 cambia banco. Ogni banco è un file della microSD, sedici banchi da trentadue posti.
+
+## Sequencer
+
+Una linea fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MIDI OUT. **[Guida completa](sequencer.md)**
+
+- **LEVEL tenuto** lo apre (o Menu → Sequencer), **LEVEL premuto** lo chiude e lui continua a suonare. PLAY/STOP lo avvia e lo ferma, TAP batte
+  il tempo, SCENE A–D scelgono gli otto passi sotto gli encoder.
+- SUB MIX: note, poi accordi. EFX: durata, poi velocity. AUX 2: probabilità, poi ratchet. HIGH, FREQ, MID, LOW: un CC per passo. AUX 1:
+  generali, swing e arpeggio, uscite, pattern.
+- A synth spento, **SUB MIX tenuto** accende l'ultimo usato senza uscire dal sequencer.
+- Ha la sua scheda anche nell'editor.
 
 ## LFO
 
@@ -211,7 +224,7 @@ il registratore leggono solo file a 44,1 kHz.
 ## Editor
 
 Apri l'[editor](https://mongio.github.io/Editor-Lab/) in Chrome o Edge, collega la L6max via USB e premi **Connetti**, con il
-mixer sulla schermata principale. Mixer, pad, impostazioni, OCTO, GRANA, preset e banchi. [Guida dell'editor](editor.md).
+mixer sulla schermata principale. Mixer, pad, impostazioni, OCTO, GRANA, sequencer, preset e banchi. [Guida dell'editor](editor.md).
 
 ## Se qualcosa non va
 
@@ -220,7 +233,7 @@ mixer sulla schermata principale. Mixer, pad, impostazioni, OCTO, GRANA, preset 
 | OCTO o GRANA muti | HOLD è spento e non arrivano note; canale 8 abbassato o su USB; il registratore è in play |
 | GRANA parte da DAL VIVO | mancano i campioni `GRANA ….WAV` in `SOUND_PAD/COMUNE` |
 | IN PAUSA sul display | il processore è pieno: l'effetto torna da solo, oppure scegline uno più leggero |
-| Gli encoder non muovono il mixer | sono dell'effetto o del synth: TAP |
+| Gli encoder non muovono il mixer | sono dell'effetto o del synth: TAP. Del sequencer: LEVEL |
 | PAD 1 / FILE ASSENTE | il campione di quella scena non è più sulla scheda |
 | Un pad non prende il file | il WAV non è alla frequenza del mixer |
 | METTI SUB-MIX | l'uscita scelta vuole l'interruttore del SUB OUT su SUB-MIX |

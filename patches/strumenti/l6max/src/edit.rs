@@ -7,12 +7,15 @@
 //! first: the instrument waits until they close. One of its buttons closes the
 //! effects' editor and goes straight to its page.
 //!
+//! SUB MIX held turns on the instrument used last: only on, as the button is
+//! pressed all the time.
+//!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{INSTRUMENT, ensure_task, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_row, page_tap, page_turn, seq, seq_page, show_page, somebody, turn_page};
+use super::{INSTRUMENT, ensure_task, last_used, name, start, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -20,6 +23,7 @@ const MENU_TITLE_WIDGET: u32 = 7;
 const MENU_TITLE_TEXT: u32 = 10;
 const NONE: u32 = u32::MAX;
 const EFX_MODE: u32 = 6;
+const SUB_MIX: u32 = 7;
 
 /// The instrument wants the encoders.
 #[unsafe(link_section = ".data.octo")]
@@ -182,7 +186,6 @@ pub unsafe fn leave_menu(setup: Option<usize>) {
 
 /// Just turned on: SUB MIX, the first page.
 pub fn show_first() {
-    const SUB_MIX: u32 = 7;
     if unsafe { mixer_parameter_mode() } == SUB_MIX {
         turn_page(SUB_MIX, false);
         refresh();
@@ -370,25 +373,48 @@ pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
     hook_continue(event, context)
 }
 
+const KEY_SUB_MIX: u32 = 0x1c;
 const KEY_LEVEL: u32 = 0x1e;
-/// Sent to the panel's own task: the sequencer opens.
+/// Sent to the panel's own task: the sequencer opens, the instrument goes on.
 const EVENT_OPEN: u32 = 0x5345_5131;
-const LEVEL_MS: u32 = 700;
-/// LEVEL went down at this tick; 0 = it is up.
+const EVENT_ON: u32 = 0x5345_5132;
+const LONG_MS: u32 = 700;
+/// LEVEL, SUB MIX went down at this tick; 0 = it is up.
 #[unsafe(link_section = ".data.octo")]
 static LEVEL_AT: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".data.octo")]
+static SUB_MIX_AT: AtomicU32 = AtomicU32::new(0);
+/// This press of SUB MIX turned the sequencer's page.
+#[unsafe(link_section = ".data.octo")]
+static TURNED: AtomicU32 = AtomicU32::new(0);
 /// SCENE A-D and PLAY pressed for the sequencer: a bit each.
 #[unsafe(link_section = ".data.octo")]
 static TAKEN: AtomicU32 = AtomicU32::new(0);
 
-/// LEVEL, and while the sequencer is open SCENE A-D and PLAY/STOP. True if the
-/// event stops here.
+/// LEVEL, SUB MIX, and while the sequencer is open SCENE A-D and PLAY/STOP. True
+/// if the event stops here.
 fn sequencer_key(kind: u32, key: u32) -> bool {
     if key == EVENT_OPEN {
         if recorder() && !others() {
             open_sequencer();
         }
         return true;
+    }
+    if key == EVENT_ON {
+        if recorder() && !others() && INSTRUMENT.load(Acquire) == 0 {
+            turn_on_last();
+        }
+        return true;
+    }
+    if key == KEY_SUB_MIX {
+        if kind == 0 && recorder() && INSTRUMENT.load(Relaxed) == 0 {
+            TURNED.store(u32::from(active().is_some() && unsafe { mixer_parameter_mode() } == SUB_MIX), Relaxed);
+            SUB_MIX_AT.store(now().max(1), Release);
+            ensure_task();
+        } else if kind == 1 {
+            SUB_MIX_AT.store(0, Release);
+        }
+        return false;
     }
     if key == KEY_LEVEL {
         // The stock code goes to its LEVEL page all the same.
@@ -423,18 +449,40 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
     true
 }
 
-/// From the task: LEVEL is still down.
-pub fn level_step() {
-    let since = LEVEL_AT.load(Acquire);
-    if since != 0 && now().wrapping_sub(since) >= LEVEL_MS && LEVEL_AT.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
-        unsafe { panel_ui_event_queue_send(0, 1, EVENT_OPEN, 0, 0) };
+/// From the task: LEVEL or SUB MIX is still down.
+pub fn long_step() {
+    for (at, event) in [(&LEVEL_AT, EVENT_OPEN), (&SUB_MIX_AT, EVENT_ON)] {
+        let since = at.load(Acquire);
+        if since != 0 && now().wrapping_sub(since) >= LONG_MS && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
+            unsafe { panel_ui_event_queue_send(0, 1, event, 0, 0) };
+        }
     }
+}
+
+/// The sequencer stays where it is, on the page it was on.
+fn turn_on_last() {
+    start(last_used());
+    OWN.store(1, Release);
+    if seq::open() {
+        if TURNED.swap(0, AcqRel) != 0 {
+            turn_page(SUB_MIX, true);
+            stale();
+            refresh();
+        }
+    } else {
+        show_first();
+    }
+    // In place of the page's name.
+    quiet(1500);
+    dialog(b" ", name());
 }
 
 /// On its first page, SUB MIX.
 pub fn open_sequencer() {
     seq::set_open(true);
     show_first();
+    quiet(1500);
+    dialog(b" ", b"SEQUENCER");
 }
 
 #[function_entry_hook(l6max_panel_select_parameter_mode)]

@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.6 (il mixer mostra 1.38; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.6 (the mixer shows 1.38; based on Zoom 1.10); also works from 1.3 on
+per firmware Extended 1.7 (il mixer mostra 1.41; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.7 (the mixer shows 1.41; based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -232,10 +232,11 @@ Livello d'ingresso <select ⇒ Input level <select
 `processore: ${inst.name} ⇒ `processor: ${inst.name}
 · tutto <b> ⇒ · all <b>
 · massimo ${ ⇒ · peak ${
-<h2>Preset</h2> ⇒ <h2>Presets</h2>
+? 'il pattern' : 'il suono'; ⇒ ? 'the pattern' : 'the sound';
+<h2>${inst.seq ? 'Pattern' : 'Preset'}</h2> ⇒ <h2>${inst.seq ? 'Patterns' : 'Presets'}</h2>
 <label>Banco</label><select class="bank" aria-label="Banco"> ⇒ <label>Bank</label><select class="bank" aria-label="Bank">
 <label>Nome</label> ⇒ <label>Name</label>
-aria-label="Nome del suono" ⇒ aria-label="Name of the sound"
+aria-label="Nome"> ⇒ aria-label="Name">
 title="Rimette il banco com'era prima dell'ultima scrittura">Annulla< ⇒ title="Puts the bank back as it was before the last write">Undo<
 class="copy">Copia< ⇒ class="copy">Copy<
 class="paste">Incolla< ⇒ class="paste">Paste<
@@ -243,7 +244,7 @@ class="empty">Svuota< ⇒ class="empty">Clear<
 >Esporta il banco< ⇒ >Export the bank<
 >Importa…< ⇒ >Import…<
 title="Vanno in un banco vuoto: scegline uno qui sopra">Metti qui i 20 suoni pronti< ⇒ title="They go into an empty bank: choose one above">Put the 20 ready sounds here<
-Un clic carica il suono. Trascinando un posto su un altro si scambiano; con Alt si copia. Ogni banco è un file della microSD ( ⇒ A click loads the sound. Drag a slot onto another to swap them, with Alt to copy. Every bank is a file on the microSD card (
+Un clic carica ${kind}. Trascinando un posto su un altro si scambiano; con Alt si copia. Ogni banco è un file della microSD ( ⇒ A click loads ${kind}. Drag a slot onto another to swap them, with Alt to copy. Every bank is a file on the microSD card (
 ' I suoni pronti usano i campioni GRANA … .WAV in SOUND_PAD/COMUNE; gli ultimi quattro il canale 1.' : ' Dei suoni pronti, da ARCHI a DUB sono da tastiera, con HOLD spento.' ⇒ ' The ready sounds use the GRANA … .WAV samples in SOUND_PAD/COMUNE; the last four use channel 1.' : ' Among the ready sounds, ARCHI to DUB are for a keyboard, with HOLD off.'
 `Copiato il ${from + 1} sul ${n + 1}` ⇒ `Copied ${from + 1} onto ${n + 1}`
 `Scambiati ${from + 1} e ${n + 1}` ⇒ `Swapped ${from + 1} and ${n + 1}`
@@ -257,10 +258,94 @@ Un clic carica il suono. Trascinando un posto su un altro si scambiano; con Alt 
 `Nel banco ${inst.tableBank + 1}: ${what}` ⇒ `In bank ${inst.tableBank + 1}: ${what}`
 'leggo…' ⇒ 'reading…'
 'manca la microSD' ⇒ 'no microSD card'
-`${count} suon${count === 1 ? 'o' : 'i'}` : 'vuoto' ⇒ `${count} sound${count === 1 ? '' : 's'}` : 'empty'
+count + ' pattern' : `${count} suon${count === 1 ? 'o' : 'i'}` : 'vuoto' ⇒ `${count} pattern${count === 1 ? '' : 's'}` : `${count} sound${count === 1 ? '' : 's'}` : 'empty'
 'SENZA NOME' ⇒ 'NO NAME'
 `Salva nel posto ${ ⇒ `Save in slot ${
 ? 'modificato' : ⇒ ? 'changed' :
+<h2>Passi</h2> ⇒ <h2>Steps</h2>
+id="stepTitle">Passo 1< ⇒ id="stepTitle">Step 1<
+'Passo ' + (seq.step + 1) ⇒ 'Step ' + (seq.step + 1)
+<h2>Generali < ⇒ <h2>Common <
+<h2>Swing, arpeggio, CC < ⇒ <h2>Swing, arpeggio, CC <
+AUX 1, seconda pagina ⇒ AUX 1, second page
+<h2>Uscite <span class="pill">AUX 1, terza pagina ⇒ <h2>Outputs <span class="pill">AUX 1, third page
+['Cromatica', ⇒ ['Chromatic',
+['Maggiore', [0, 2, ⇒ ['Major', [0, 2,
+['Minore', [0, 2, ⇒ ['Minor', [0, 2,
+['Dorica', ⇒ ['Dorian',
+['Frigia', ⇒ ['Phrygian',
+['Lidia', ⇒ ['Lydian',
+['Misolidia', ⇒ ['Mixolydian',
+['Locria', ⇒ ['Locrian',
+['Minore armonica', ⇒ ['Harmonic minor',
+['Pentatonica maggiore', ⇒ ['Major pentatonic',
+['Pentatonica minore', ⇒ ['Minor pentatonic',
+['Toni interi', ⇒ ['Whole tone',
+['Diminuita', ⇒ ['Diminished',
+['Frigia dominante', ⇒ ['Phrygian dominant',
+['Nota', [0]] ⇒ ['Note', [0]]
+['Ottava', [ ⇒ ['Octave', [
+['Quinta', [ ⇒ ['Fifth', [
+['Maggiore', [0, 4 ⇒ ['Major', [0, 4
+['Minore', [0, 3 ⇒ ['Minor', [0, 3
+['Diminuito', ⇒ ['Diminished',
+['Aumentato', ⇒ ['Augmented',
+['Quarte', ⇒ ['Fourths',
+['Quinte', ⇒ ['Fifths',
+['Tristano', ⇒ ['Tristan',
+['Mistico', ⇒ ['Mystic',
+['Triade', ⇒ ['Triad',
+['Settima', ⇒ ['Seventh',
+['Nona', ⇒ ['Ninth',
+1: 'modulazione', 2: 'fiato', ⇒ 1: 'modulation', 2: 'breath',
+11: 'espressione', 64: 'pedale', 71: 'risonanza', 72: 'rilascio', 73: 'attacco', ⇒ 11: 'expression', 64: 'pedal', 71: 'resonance', 72: 'release', 73: 'attack',
+75: 'decadimento', 91: 'riverbero', ⇒ 75: 'decay', 91: 'reverb',
+name: 'Lunghezza', ⇒ name: 'Length',
+' passo' : ' passi' ⇒ ' step' : ' steps'
+name: 'Divisione', ⇒ name: 'Division',
+: 'nessun clock' ⇒ : 'no clock'
+name: 'Scala', ⇒ name: 'Scale',
+name: 'Tonica', ⇒ name: 'Root',
+name: 'Rivolti', choices: ['Fermi', ⇒ name: 'Inversions', choices: ['Fixed',
+name: 'Durata', min: ⇒ name: 'Gate', min:
+name: 'Trasposta', ⇒ name: 'Transpose',
+? 'Dritto' : v ⇒ ? 'Straight' : v
+choices: ['Spento', 'Su', 'Giù', 'Su e giù', 'A caso'] ⇒ choices: ['Off', 'Up', 'Down', 'Up and down', 'Random']
+name: 'Velocità arp.', choices: ['Nel passo', ⇒ name: 'Arp rate', choices: ['In the step',
+name: 'Passaggio CC', choices: ['A scatti', 'Morbido'] ⇒ name: 'CC movement', choices: ['Stepped', 'Smooth']
+name: 'CC di ' + k ⇒ name: k + ' CC'
+name: 'Uscita', choices: ['Interno', 'MIDI OUT', 'Tutti e due'] ⇒ name: 'Output', choices: ['Internal', 'MIDI OUT', 'Both']
+name: 'Canale MIDI OUT', ⇒ name: 'MIDI OUT channel',
+name: 'Clock', choices: ['Interno', 'Esterno'] ⇒ name: 'Clock', choices: ['Internal', 'External']
+name: 'Invia clock', choices: ['No', 'Sì'] ⇒ name: 'Send clock', choices: ['No', 'Yes']
+name: 'Note MIDI', choices: ['Al massimo 4', 'Tutte'] ⇒ name: 'MIDI notes', choices: ['4 at most', 'All']
+['Suona', 'Muto', 'Saltato'] ⇒ ['Plays', 'Muted', 'Skipped']
+name: 'Nota', on: ⇒ name: 'Note', on:
+name: 'Accordo', on: ⇒ name: 'Chord', on:
+name: 'Durata', on: ⇒ name: 'Gate', on:
+name: 'Probabilità', on: ⇒ name: 'Probability', on:
+, di nuovo' ⇒ , again'
+'Trascina in su o in giù per cambiare la nota.' ⇒ 'Drag up or down to change the note.'
+'Trascina in su o in giù per cambiare accordo.' ⇒ 'Drag up or down to change the chord.'
+title="Suona, muto, saltato" ⇒ title="Plays, muted, skipped"
+'Clicca o disegna sulle barre' ⇒ 'Click or draw on the bars'
+'; tasto destro: torna al valore generale (barra vuota).' ⇒ '; right button: back to the common value (empty bar).'
+'; tasto destro: il passo non manda il CC.' ⇒ '; right button: the step sends no CC.'
+'; tasto destro: torna al valore di partenza.' ⇒ '; right button: back to the starting value.'
+' Il numero in alto accende, silenzia o salta il passo. Frecce e barra spaziatrice funzionano anche da tastiera.' ⇒ ' The number at the top plays, mutes or skips the step. The arrow keys and the space bar work too.'
+'◀ Sposta', 'Tutto un passo prima' ⇒ '◀ Shift', 'Everything one step earlier'
+'Sposta ▶', 'Tutto un passo dopo' ⇒ 'Shift ▶', 'Everything one step later'
+'Raddoppia', 'Ripete i passi e raddoppia la lunghezza' ⇒ 'Double', 'Repeats the steps and doubles the length'
+'Più di 64 passi non ci stanno' ⇒ 'There is room for 64 steps only'
+'Svuota i passi', 'Tutti sulla nota di partenza, senza altro' ⇒ 'Clear the steps', 'All on the starting note, with nothing else'
+'Annulla', 'Torna indietro di un gesto (Ctrl+Z)' ⇒ 'Undo', 'One gesture back (Ctrl+Z)'
+{ name: 'Stato', ⇒ { name: 'State',
+{ name: 'Nota', min ⇒ { name: 'Note', min
+{ name: 'Accordo', choices ⇒ { name: 'Chord', choices
+<label>Strumento del mixer < ⇒ <label>Instrument in the mixer <
+<option value="0">spento</option> ⇒ <option value="0">off</option>
+Sul mixer: LEVEL tenuto apre il sequencer, SUB MIX tenuto accende l'ultimo strumento usato. ⇒ On the mixer: hold LEVEL to open the sequencer, hold SUB MIX to turn on the instrument used last.
+'■ Ferma' : '▶ Avvia' ⇒ '■ Stop' : '▶ Start'
 <h2>Tastiera</h2> ⇒ <h2>Keyboard</h2>
 >Ottava −< ⇒ >Octave −<
 >Ottava +< ⇒ >Octave +<
@@ -269,14 +354,14 @@ Un clic carica il suono. Trascinando un posto su un altro si scambiano; con Alt 
 <label>Dinamica < ⇒ <label>Velocity <
 'DO' + (n / 12 - 1) ⇒ 'C' + (n / 12 - 1)
 `${inst.name} è spento` : !s.channel ? 'il canale MIDI è spento: scegline uno' : 'anche con i tasti del computer, da A in poi' ⇒ `${inst.name} is off` : !s.channel ? 'the MIDI channel is off: choose one' : 'also with the computer keys, from A on'
-'Collega il mixer e premi Connetti.' : `Questo mixer non risponde per ${i.name}: serve il firmware Extended 1.29 o più nuovo.` ⇒ 'Connect the mixer and press Connect.' : `This mixer does not answer for ${i.name}: firmware Extended 1.29 or newer is needed.`
+'Collega il mixer e premi Connetti.' : `Questo mixer non risponde per ${i.name}: serve il firmware Extended ${i.seq ? '1.7' : '1.29'} o più nuovo.` ⇒ 'Connect the mixer and press Connect.' : `This mixer does not answer for ${i.name}: firmware Extended ${i.seq ? '1.7' : '1.29'} or newer is needed.`
 'non si legge con questo firmware' ⇒ 'cannot be read with this firmware'
 '44,1 kHz' ⇒ '44.1 kHz'
 'l6max-pad-per-scena.json' ⇒ 'l6max-pads-per-scene.json'
 'Editor pronto. Premi Connetti (Chrome chiede il permesso per la SysEx).' ⇒ 'Editor ready. Press Connect (Chrome asks for permission to use SysEx).'
 '''
 
-# Come si chiamano sul mixer, che resta in italiano: appare tenendo il mouse sulla manopola.
+# Come si chiamano sul mixer con il firmware italiano: appare tenendo il mouse sulla manopola.
 MIXER = {
     'Voice 1': 'Voce 1', 'Voice 2': 'Voce 2', 'Voice 3': 'Voce 3', 'Voice 4': 'Voce 4', 'Shape': 'Forma', 'Filter': 'Filtro',
     'Distortion': 'Distorsione', 'Delay time': 'Tempo delay', 'Attack': 'Attacco', 'Release': 'Rilascio', 'Resonance': 'Risonanza',
@@ -293,7 +378,7 @@ MIXER = {
 
 LEFT = re.compile(r"\b(il|lo|gli|della|delle|dello|degli|nella|sulla|dalla|sono|questo|questa|scegli|premi|senza|quando|ogni|"
                   r"anche|solo|più|già|è|perché|finché|canale|strato|strati|banco|banchi|suono|suoni|scheda|spento|acceso|"
-                  r"collega|salva|copia|incolla|nome|voce|voci|motore|uscite|ingresso|posto|manca|nessun[oa]?)\b", re.I)
+                  r"pagina|seconda|terza|passo|passi|accordo|accordi|durata|scala|collega|salva|copia|incolla|nome|voce|voci|motore|uscite|ingresso|posto|manca|nessun[oa]?)\b", re.I)
 
 
 def main():
@@ -306,8 +391,8 @@ def main():
     table = dict(pairs)
     text = re.compile('|'.join(re.escape(a) for a in sorted(table, key=len, reverse=True))).sub(lambda m: table[m[0]], text)
     names = '{ ' + ', '.join(f"'{a}': '{b}'" for a, b in MIXER.items()) + ' }'
-    text = text.replace("\nfunction makeKnob(o) {", f"\n// What the mixer's display, which is in Italian, calls them.\nconst ON_MIXER = {names};\n"
-                        "const onMixer = (el, n) => { el.title = ON_MIXER[n] ? 'On the mixer: ' + ON_MIXER[n] : ''; };\nfunction makeKnob(o) {", 1)
+    text = text.replace("\nfunction makeKnob(o) {", f"\n// What the mixer calls them with the Italian firmware.\nconst ON_MIXER = {names};\n"
+                        "const onMixer = (el, n) => { el.title = ON_MIXER[n] ? 'With the Italian firmware: ' + ON_MIXER[n] : ''; };\nfunction makeKnob(o) {", 1)
     text = text.replace("el.setAttribute('aria-label', n); } };", "el.setAttribute('aria-label', n); onMixer(el, n); } };", 1)
     text = text.replace("  const sel = $('select', el);\n  el.value = null;", "  onMixer(el, o.name);\n  const sel = $('select', el);\n  el.value = null;", 1)
     assert text.count('onMixer(') == 2 and 'const onMixer' in text

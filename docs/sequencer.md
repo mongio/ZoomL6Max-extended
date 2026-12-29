@@ -1,6 +1,8 @@
 # Sequencer
 
-In prova (il mixer mostra 1.40). Una sequenza fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MIDI OUT.
+**Italiano** · [English](en/sequencer.md)
+
+Dalla 1.7. Una sequenza fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MIDI OUT.
 
 ## Entrare e uscire
 
@@ -12,6 +14,7 @@ A sequencer aperto:
 - **PLAY/STOP** lo avvia dal passo 1 e lo ferma. REC resta al registratore.
 - **TAP** batte il tempo; la sua spia lo segue.
 - **SCENE A–D** scelgono gli otto passi sotto gli encoder: 1–8, 9–16, 17–24, 25–32; premute di nuovo 33–40, 41–48, 49–56, 57–64.
+- **SUB MIX tenuto** (0,7 s), se OCTO e GRANA sono spenti, accende l'ultimo che hai usato e resti nel sequencer.
 - **PAN** resta al mixer. Tutto il resto torna al mixer quando esci.
 
 ## Il display
@@ -87,11 +90,11 @@ Le note escono dalla presa MIDI OUT, non via USB. Durante un SysEx lungo dal com
 ## Pattern
 
 Sedici banchi da 32 sulla microSD: `SEQ.BIN`, `SEQ02.BIN`… con copia `.BAK`. I primi cinque sono esempi: INIZIO, QUATTRO, NEBBIA, PENTA, IN
-SCALA. Tempo, clock, uscita e canale valgono per tutti i pattern. Quelli salvati con la prova 1.39 si leggono.
+SCALA. Tempo, clock, uscita e canale valgono per tutti i pattern. Quelli salvati con le prove 1.39 e 1.40 si leggono.
 
 ## Provato e no
 
-- **Sul mixer vero** (1.39): note, accordi, clock e MIDI OUT.
-- **Solo nell'emulatore** (1.40): il display, durata, velocity, probabilità, ratchet, swing, arpeggio e CC, letti sul MIDI OUT e dentro OCTO e
-  GRANA; SysEx di 4000 byte interi mentre suona; salvataggio e riavvio; comandi a caso.
-- **Da fare**: editor, un accordo preso dalla tastiera MIDI, tracce separate.
+- **Sul mixer vero**: note, accordi, clock e MIDI OUT (1.39); la 1.40 approvata da Mario.
+- **Misurato nell'emulatore**: durata, velocity, probabilità, ratchet, swing, arpeggio e CC, letti sul MIDI OUT e dentro OCTO e
+  GRANA; SysEx di 4000 byte interi mentre suona; salvataggio e riavvio; comandi a caso. SUB MIX tenuto e la scheda dell'[editor](editor.md#sequencer) (1.41) solo lì.
+- **Da fare**: un accordo preso dalla tastiera MIDI, tracce separate.

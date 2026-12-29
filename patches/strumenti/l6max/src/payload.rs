@@ -167,6 +167,8 @@ cells! {
     HERTZ = 48_000;
     /// Which one sounds; 0 = none.
     INSTRUMENT = 0;
+    /// The last one that did, for SUB MIX held; kept with the sequencer's settings.
+    LAST = 0;
     /// Set to start the protection again.
     REARM = 0;
     /// What the block says: per mille of its time, all and the instrument alone.
@@ -412,7 +414,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         }
         keeper.light();
         unsafe { link.step() };
-        edit::level_step();
+        edit::long_step();
         edit::refresh();
         seq::step_lamps(&mut playing);
         let page = edit::active().and_then(grana_page);
@@ -646,6 +648,13 @@ fn start(which: u32) {
     REARM.store(1, Release);
     AUDIO_ON.store(1, Release);
     INSTRUMENT.store(which, Release);
+    if LAST.swap(which, Relaxed) != which {
+        seq::BANK.mark();
+    }
+}
+
+fn last_used() -> u32 {
+    if LAST.load(Relaxed) == GRANA { GRANA } else { OCTO }
 }
 
 /// `EFFECT_NEWS`.

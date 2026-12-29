@@ -120,13 +120,39 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 .done li{padding:2px 0;color:var(--dim)}
 .done li.ok{color:var(--ok)}
 .done li.bad{color:var(--bad)}
+/* Sequencer */
+.lanes{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.lanes button small{color:var(--dim);margin-left:5px}
+.lanes button.on small{color:inherit}
+.steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:8px 4px;user-select:none;-webkit-user-select:none}
+.step{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:5px;overflow:hidden;min-width:0;text-align:center}
+.step:nth-child(4n+1){border-left-color:var(--dim)}
+.step.sel{border-color:var(--acc)}
+.step.out{opacity:.35}
+.step .num{display:block;width:100%;border:0;border-radius:0;background:none;padding:2px 0;font-size:11px;color:var(--dim)}
+.step .num:hover{color:var(--text)}
+.step.muted .num{background:var(--mute);color:#fff}
+.step.skipped .num{text-decoration:line-through}
+.step.muted .pic,.step.skipped .pic,.step.skipped .txt{opacity:.35}
+.step.playing{background:#4a3a1c}
+.step.playing .num{background:var(--acc);color:#111}
+.step .pic{position:relative;height:84px;cursor:ns-resize;touch-action:none}
+.step .pic i{position:absolute;left:12%;right:12%;height:3px;border-radius:1px;background:var(--acc2)}
+.step .pic b{position:absolute;left:22%;right:22%;bottom:0;background:var(--acc2);border-radius:2px 2px 0 0}
+.step .pic b.own{background:var(--acc2)} .step .pic b.as{background:none;border:1px solid var(--dim);border-bottom:0}
+.step .txt{font-size:12px;line-height:15px;height:31px;padding:0 1px;overflow:hidden}
+.step .txt small{display:block;color:var(--dim);font-size:10px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{margin-top:10px}
+#stepKnobs{grid-template-columns:repeat(11,minmax(0,1fr))}
+@media (max-width:1300px){#stepKnobs{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (max-width:760px){#stepKnobs{grid-template-columns:repeat(4,minmax(64px,1fr))}.steps{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @media (max-width:1180px){.inst{grid-template-columns:1fr}.plist{height:auto;columns:2;column-gap:0}}
 @media (max-width:760px){.knobs{grid-template-columns:repeat(4,minmax(64px,1fr))}.layers,.two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.6 (the mixer shows 1.38; based on Zoom 1.10); also works from 1.3 on</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.7 (the mixer shows 1.41; based on Zoom 1.10); also works from 1.3 on</small></h1>
   <button id="btnConnect" class="primary">Connect</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -142,6 +168,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
   <button data-tab="fx">Effects</button>
   <button data-tab="octo">OCTO</button>
   <button data-tab="grana">GRANA</button>
+  <button data-tab="seq">Sequencer</button>
   <button data-tab="settings">Settings</button>
   <button data-tab="ccmap">CC map</button>
   <button data-tab="ports">MIDI ports</button>
@@ -276,6 +303,28 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
       <div class="card" data-piano="2"></div>
     </div>
     <div class="card presets" data-presets="2"></div>
+  </div>
+</section>
+
+<!-- SEQUENCER -->
+<section id="tab-seq">
+  <div class="card missing" data-missing="5"></div>
+  <div class="inst" data-inst="5">
+    <div>
+      <div class="card"><div class="bar" data-bar="5"></div></div>
+      <div class="card">
+        <h2>Steps</h2>
+        <div class="lanes" id="lanes"></div>
+        <div class="steps" id="steps"></div>
+        <div class="row tools" id="stepTools"></div>
+        <div class="hint" id="laneHint"></div>
+      </div>
+      <div class="card"><h2 id="stepTitle">Step 1</h2><div class="knobs" id="stepKnobs"></div></div>
+      <div class="card"><h2>Common <span class="pill">AUX 1</span></h2><div class="knobs" data-places="0"></div></div>
+      <div class="card"><h2>Swing, arpeggio, CC <span class="pill">AUX 1, second page</span></h2><div class="knobs" data-places="8"></div></div>
+      <div class="card"><h2>Outputs <span class="pill">AUX 1, third page</span></h2><div class="knobs" data-places="16"></div></div>
+    </div>
+    <div class="card presets" data-presets="5"></div>
   </div>
 </section>
 
@@ -986,12 +1035,13 @@ $('#btnCcDefault').addEventListener('click', () => {
    Messaggi nostri sulla porta Editor, F0 52 00 00 4D <comando> ... F7. Li capisce il firmware
    Extended dalla 1.29 (patches/strumenti/l6max/src/link.rs), gli altri li ignorano.
    I byte oltre 127 viaggiano come nei messaggi Zoom, sette in otto (pack78). */
-const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16, MOVED: 17 };
+const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16, MOVED: 17, STEPS: 18, PUT_STEPS: 19, BEATING: 20 };
 const ORDER = { ON: 0, HOLD: 1, CHANNEL: 2, OUTPUTS: 3, PADS: 4, INPUT: 5, MUTE: 6, FREEZE: 7, TAKE: 8, SAVE_TAKE: 9, LAYER: 10 };
 const PLACES = 32, BANKS = 16, ALL_CHANNELS = 17;
 const INST = {
   1: { id: 1, tab: 'octo', name: 'OCTO', letters: 8, words: 10, magic: 0x4f54434f, file: 'OCTO' },
   2: { id: 2, tab: 'grana', name: 'GRANA', letters: 12, words: 25, magic: 0x414e5247, file: 'GRANA' },
+  5: { id: 5, tab: 'seq', name: 'Sequencer', letters: 12, words: 170, magic: 0x31514553, file: 'SEQ', seq: true },
 };
 Object.values(INST).forEach(i => Object.assign(i, { s: null, table: null, tableBank: -1, tableSum: -1, got: [], sel: 0, undo: null, clip: null, ctl: [], work: '' }));
 const ext = { ok: false, hertz: 48000, files: [], filesOf: -1, waiters: [], touched: {}, meter: null };
@@ -1009,7 +1059,14 @@ function order(inst, what, value) { say(ASK.ORDER, inst.id, what, ...u14(value))
 /** Un messaggio nostro dal mixer. */
 function heard(d) {
   const cmd = d[5], a = d.slice(6, -1);
-  if (cmd === ASK.READ && INST[a[0]]) INST[a[0]].got[a[2]] = { bank: a[1], words: toWords(unpack78(a.slice(3))) };
+  if (cmd === ASK.READ && a[0] === 5) {
+    // In quattro parti, vuoto se non c'è.
+    const inst = INST[5], words = toWords(unpack78(a.slice(4)));
+    const g = a[3] === 0 ? inst.got[a[2]] = { bank: a[1], words: [] } : inst.got[a[2]];
+    if (g) g.words.push(...(words.length ? words : emptyPlace(inst)));
+  } else if (cmd === ASK.STEPS) stepsCame(a[0], unpack78(a.slice(1)));
+  else if (cmd === ASK.BEATING) beating(!!a[0], a[1]);
+  else if (cmd === ASK.READ && INST[a[0]]) INST[a[0]].got[a[2]] = { bank: a[1], words: toWords(unpack78(a.slice(3))) };
   else if (cmd === ASK.FILES && a.length > 5) {
     const b = unpack78(a.slice(5));
     let name = '';
@@ -1036,6 +1093,7 @@ async function hello() {
   }
   if (ok !== ext.ok) log('info', ok ? 'OCTO and GRANA: connected' : 'OCTO and GRANA: this firmware does not answer (Extended 1.29 or newer is needed)');
   ext.ok = ok;
+  INST[5].s = null;
   renderExt();
   follow(true);
 }
@@ -1043,7 +1101,7 @@ async function hello() {
 function follow(all) {
   if (!ext.ok || document.hidden) return;
   const tab = $('#tabs button.active').dataset.tab;
-  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : tab === 'fx' ? 4 : 0;
+  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : tab === 'fx' ? 4 : tab === 'seq' ? 5 : 0;
   if (which) say(ASK.FOLLOW, which, all ? 1 : 0);
 }
 setInterval(() => {
@@ -1052,6 +1110,7 @@ setInterval(() => {
   Object.values(INST).forEach(i => { if (i.s) renderValues(i); });
   if (ext.ok && ext.mixer) mixerValues(ext.mixer);
   if (ext.ours) renderOurs();
+  if (INST[5].s) checkSteps();
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) allNotesOff(); else follow(true); });
 
@@ -1091,8 +1150,9 @@ const goodName = (inst, s) => s.normalize('NFD').toUpperCase().replace(/[^ A-Z0-
 /** Un banco come lo scrive il mixer sulla microSD (patches/strumenti/l6max/src/presets.rs). */
 function bankFile(inst) {
   const s = inst.s;
-  const third = inst.id === 2 ? s.outputs | s.pads << 8 | s.input << 16 : 0;
-  const words = [inst.magic, 1, 0, s.curBank === s.bank ? s.cur : 0, s.hold, s.channel, third, 0, ...inst.table.flat()];
+  const third = inst.id === 2 ? s.outputs | s.pads << 8 | s.input << 16 : 0, p = s.values;
+  const own = inst.seq ? [p[2], p[17], p[18] | p[16] << 1 | p[19] << 3 | p[20] << 4] : [s.hold, s.channel, third];
+  const words = [inst.magic, 1, 0, s.curBank === s.bank ? s.cur : 0, ...own, 0, ...inst.table.flat()];
   words[2] = sumOf(words.slice(3));
   return Uint8Array.from(toBytes(words));
 }
@@ -1118,6 +1178,11 @@ function instState(inst, b) {
   const r = 28;
   if (inst.id === 1) {
     s.values = b.slice(r, r + 20).concat([0, 1, 2, 3].map(n => v.getUint16(r + 20 + 2 * n, true)));
+  } else if (inst.seq) {
+    s.instrument = b[0];
+    s.values = Array.from({ length: 22 }, (_, n) => v.getUint16(r + 2 * n, true));
+    s.heard = v.getUint16(r + 44, true);
+    s.sums = Array.from({ length: 8 }, (_, n) => v.getUint16(r + 46 + 2 * n, true));
   } else {
     s.values = b.slice(r, r + 52);
     s.layers = [0, 1, 2, 3].map(n => ({
@@ -1129,7 +1194,9 @@ function instState(inst, b) {
     s.bpm = v.getUint16(r + 111, true) & 0x7fff; s.clock = !!(b[r + 112] & 0x80); s.files = v.getUint16(r + 113, true);
   }
   if (!inst.s || s.chosen !== inst.s.chosen) inst.sel = s.chosen;
+  const first = !inst.s;
   inst.s = s;
+  if (first && inst.seq) renderExt();
   if (inst.id === 2 && s.files !== ext.filesOf) readFiles();
   if (!s.moving && (s.sum !== inst.tableSum || s.bank !== inst.tableBank)) readTable(inst);
   renderInst(inst);
@@ -1140,7 +1207,12 @@ async function readTable(inst) {
   try {
     for (let t = 0; t < 4; t++) {
       inst.got = [];
-      for (let from = 0; from < PLACES; from += 8) {
+      for (let n = 0; n < PLACES && inst.seq; n++) {
+        const p = answer((c, a) => c === ASK.READ && a[0] === inst.id && a[2] === n && (a.length < 5 || a[3] === 3), 1500);
+        say(ASK.READ, inst.id, n);
+        await p;
+      }
+      for (let from = 0; from < PLACES && !inst.seq; from += 8) {
         const p = answer((c, a) => c === ASK.READ && a[0] === inst.id && a[2] === from + 7, 1500);
         say(ASK.READ, inst.id, from, 8);
         await p;
@@ -1187,9 +1259,14 @@ async function writePlaces(inst, places, what) {
       if (i % 4 === 0) renderPresets(inst);
       let ok = false;
       for (let t = 0; t < 3 && !ok; t++) {
-        const p = answer((c, a) => c === ASK.WRITE && a[0] === inst.id && a[2] === +n, 900);
-        say(ASK.WRITE, inst.id, bank, +n, ...pack78(toBytes(words)));
-        try { ok = (await p)[3] === 1; } catch (e) {}
+        // Un pattern non sta in un messaggio solo.
+        const size = inst.seq ? 44 : inst.words;
+        ok = true;
+        for (let part = 0; part * size < inst.words && ok; part++) {
+          const p = answer((c, a) => c === ASK.WRITE && a[0] === inst.id && a[2] === +n && (!inst.seq || a[4] === part), 900);
+          say(ASK.WRITE, inst.id, bank, +n, ...(inst.seq ? [part] : []), ...pack78(toBytes(words.slice(part * size, (part + 1) * size))));
+          try { ok = (await p)[3] === 1; } catch (e) { ok = false; }
+        }
       }
       if (!ok) throw new Error(`slot ${+n + 1} did not go through`);
       inst.table[n] = words.slice();
@@ -1223,9 +1300,9 @@ function setValue(inst, index, value) {
   markChanged(inst);
 }
 /** { name, max, min, mid (centro degli archi a due versi), text(v), set(v), home() } */
-// What the mixer's display, which is in Italian, calls them.
+// What the mixer calls them with the Italian firmware.
 const ON_MIXER = { 'Voice 1': 'Voce 1', 'Voice 2': 'Voce 2', 'Voice 3': 'Voce 3', 'Voice 4': 'Voce 4', 'Shape': 'Forma', 'Filter': 'Filtro', 'Distortion': 'Distorsione', 'Delay time': 'Tempo delay', 'Attack': 'Attacco', 'Release': 'Rilascio', 'Resonance': 'Risonanza', 'Filter LFO': 'LFO filtro', 'MOD source': 'Sorgente MOD', 'Drift': 'Deriva', 'Width': 'Larghezza', 'Tune 1': 'Intona 1', 'Tune 2': 'Intona 2', 'Tune 3': 'Intona 3', 'Tune 4': 'Intona 4', 'Rhythm': 'Ritmo', 'Chaos': 'Caos', 'Intervals': 'Intervalli', 'Speed': 'Velocità', 'Blur': 'Sfocatura', 'Harmonics': 'Armonici', 'Formant': 'Formante', 'Breath': 'Respiro', 'Decay': 'Decadimento', 'Timbre': 'Timbro', 'Dispersion': 'Dispersione', 'Rate': 'Velocità', 'Depth': 'Intensità', 'Destination': 'Destinazione', 'Position': 'Posizione', 'Direction': 'Direzione', 'Size': 'Dimensione', 'Density': 'Densità', 'Engine': 'Motore', 'Window': 'Finestra', 'Time': 'Tempo', 'Repeats': 'Ripetizioni', 'Tone': 'Tono', 'Wear': 'Usura', 'Saturation': 'Saturazione', 'Chorus': 'Coro', 'Chorus rate': 'Velocità', 'Spin rate': 'Velocità', 'Damping': 'Smorzamento', 'Low cut': 'Taglio bassi', 'Modulation': 'Modulazione', 'Echo tone': 'Tono eco', 'Echo > rev': 'Eco > riv', 'Direct chorus': 'Coro diretto', 'Mode': 'Modo', 'Jump': 'Salto', 'Restart': 'Ripartenza', 'Start': 'Inizio' };
-const onMixer = (el, n) => { el.title = ON_MIXER[n] ? 'On the mixer: ' + ON_MIXER[n] : ''; };
+const onMixer = (el, n) => { el.title = ON_MIXER[n] ? 'With the Italian firmware: ' + ON_MIXER[n] : ''; };
 function makeKnob(o) {
   const el = document.createElement('div');
   const min = o.min || 0, span = o.max - min;
@@ -1306,6 +1383,7 @@ function presetValue(inst, index) {
   const s = inst.s, w = s && inst.table && s.curBank === inst.tableBank && inst.table[s.cur];
   if (!used(inst, w)) return null;
   const b = toBytes(w), at = inst.letters + index;
+  if (inst.seq) return seqPreset(w, index);
   return inst.id === 1 && index >= 20 ? w[7 + (index - 20 >> 1)] >>> 16 * (index & 1) & 0xffff : b[at];
 }
 
@@ -1593,9 +1671,400 @@ function renderLayers(files) {
   });
 }
 
+/* ---------------- Sequencer ----------------
+   Dal firmware 1.7. Un passo sono dieci byte: nota, accordo e stato (16 bit), durata, velocity, probabilità, ratchet
+   (0 = come il pattern, sempre, uno), i quattro CC (valore più uno, 0 = niente): patches/strumenti/l6max/src/seq. */
+const SCALES = [
+  ['Chromatic', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]], ['Major', [0, 2, 4, 5, 7, 9, 11]], ['Minor', [0, 2, 3, 5, 7, 8, 10]], ['Dorian', [0, 2, 3, 5, 7, 9, 10]],
+  ['Phrygian', [0, 1, 3, 5, 7, 8, 10]], ['Lydian', [0, 2, 4, 6, 7, 9, 11]], ['Mixolydian', [0, 2, 4, 5, 7, 9, 10]], ['Locrian', [0, 1, 3, 5, 6, 8, 10]],
+  ['Harmonic minor', [0, 2, 3, 5, 7, 8, 11]], ['Major pentatonic', [0, 2, 4, 7, 9]], ['Minor pentatonic', [0, 3, 5, 7, 10]], ['Blues', [0, 3, 5, 6, 7, 10]],
+  ['Whole tone', [0, 2, 4, 6, 8, 10]], ['Diminished', [0, 2, 3, 5, 6, 8, 9, 11]], ['Hirajoshi', [0, 2, 3, 7, 8]], ['Phrygian dominant', [0, 1, 4, 5, 7, 8, 10]],
+];
+const CHORDS = [
+  ['Note', [0]], ['Octave', [0, 12]], ['Fifth', [0, 7, 12]], ['Major', [0, 4, 7]], ['Minor', [0, 3, 7]], ['sus2', [0, 2, 7]], ['sus4', [0, 5, 7]], ['Diminished', [0, 3, 6]], ['Augmented', [0, 4, 8]],
+  ['6', [0, 4, 7, 9]], ['m6', [0, 3, 7, 9]], ['7', [0, 4, 7, 10]], ['maj7', [0, 4, 7, 11]], ['m7', [0, 3, 7, 10]], ['m maj7', [0, 3, 7, 11]], ['m7 b5', [0, 3, 6, 10]], ['dim7', [0, 3, 6, 9]], ['7 sus4', [0, 5, 7, 10]],
+  ['add9', [0, 4, 7, 14]], ['m add9', [0, 3, 7, 14]], ['9', [0, 4, 7, 10, 14]], ['maj9', [0, 4, 7, 11, 14]], ['m9', [0, 3, 7, 10, 14]], ['6/9', [0, 4, 7, 9, 14]], ['11', [0, 4, 7, 10, 14, 17]], ['m11', [0, 3, 7, 10, 14, 17]],
+  ['maj7 #11', [0, 4, 7, 11, 14, 18]], ['13', [0, 4, 7, 10, 14, 21]], ['maj13', [0, 4, 7, 11, 14, 21]], ['m13', [0, 3, 7, 10, 14, 21]], ['7 b9', [0, 4, 7, 10, 13]], ['7 #9', [0, 4, 7, 10, 15]], ['7 b5', [0, 4, 6, 10]], ['7 #5', [0, 4, 8, 10]],
+  ['Fourths', [0, 5, 10, 15, 20, 25]], ['Fifths', [0, 7, 14, 21, 28]], ['Tristan', [0, 6, 10, 15]], ['Mystic', [0, 6, 10, 16, 21, 26]], ['Whole tone', [0, 2, 4, 6, 8, 10]], ['Cluster', [0, 1, 2, 3, 4, 5]],
+  // Gradi della scala.
+  ['Triad', [0, 2, 4]], ['Seventh', [0, 2, 4, 6]], ['Ninth', [0, 2, 4, 6, 8]],
+];
+const IN_SCALE = 40, NOTE_LOW = 12, NOTE_HIGH = 115, STEPS = 64;
+const CC_NAMES = { 1: 'modulation', 2: 'breath', 5: 'glide', 7: 'volume', 10: 'pan', 11: 'expression', 64: 'pedal', 71: 'resonance', 72: 'release', 73: 'attack', 74: 'cutoff', 75: 'decay', 91: 'reverb', 93: 'chorus' };
+const gateText = v => v >= 100 ? 'Legato' : v + ' %';
+/** I valori di AUX 1, nell'ordine del firmware. */
+const PLACE = { LENGTH: 0, TEMPO: 2, SCALE: 3, TONIC: 4, GATE: 6, NUMBERS: 12, FOLLOW: 18, VELOCITY: 21 };
+const PLACE_SPEC = [
+  { name: 'Length', min: 1, max: STEPS, text: v => v + (v === 1 ? ' step' : ' steps') },
+  { name: 'Division', choices: ['1/1', '1/2', '1/4', '1/4 T', '1/8', '1/8 T', '1/16', '1/16 T', '1/32'] },
+  { name: 'Tempo', min: 30, max: 300, text: v => { const s = INST[5].s; return !s || !s.values[PLACE.FOLLOW] ? v + ' BPM' : s.heard ? s.heard + ' clock' : 'no clock'; } },
+  { name: 'Scale', choices: SCALES.map(s => s[0]) },
+  { name: 'Root', choices: NOTES },
+  { name: 'Inversions', choices: ['Fixed', 'Auto'] },
+  { name: 'Gate', min: 5, max: 100, text: gateText },
+  { name: 'Transpose', max: 48, mid: 24, text: v => signed(v - 24) },
+  { name: 'Swing', min: 50, max: 75, text: v => v === 50 ? 'Straight' : v + ' %' },
+  { name: 'Arpeggio', choices: ['Off', 'Up', 'Down', 'Up and down', 'Random'] },
+  { name: 'Arp rate', choices: ['In the step', '1/8', '1/8 T', '1/16', '1/16 T', '1/32', '1/32 T', '1/64'] },
+  { name: 'CC movement', choices: ['Stepped', 'Smooth'] },
+  ...['HIGH', 'FREQ', 'MID', 'LOW'].map(k => ({ name: k + ' CC', min: 1, max: 119, text: v => v + (CC_NAMES[v] ? ' ' + CC_NAMES[v] : '') })),
+  { name: 'Output', choices: ['Internal', 'MIDI OUT', 'Both'] },
+  { name: 'MIDI OUT channel', min: 1, max: 16, text: String },
+  { name: 'Clock', choices: ['Internal', 'External'] },
+  { name: 'Send clock', choices: ['No', 'Yes'] },
+  { name: 'MIDI notes', choices: ['4 at most', 'All'] },
+  { name: 'Velocity', min: 1, max: 127, text: String },
+];
+const STATES = ['Plays', 'Muted', 'Skipped'];
+/** Quello che si disegna sui passi: byte del passo, valori, come si legge, quello di partenza. */
+const LANES = [
+  { name: 'Note', on: 'SUB MIX', kind: 'note', hint: 'Drag up or down to change the note.' },
+  { name: 'Chord', on: 'SUB MIX, again', kind: 'chord', hint: 'Drag up or down to change the chord.' },
+  { name: 'Gate', on: 'EFX', at: 2, min: 5, max: 100, text: gateText, as: PLACE.GATE },
+  { name: 'Velocity', on: 'EFX, again', at: 3, min: 1, max: 127, text: String, as: PLACE.VELOCITY },
+  { name: 'Probability', on: 'AUX 2', at: 4, min: 0, max: 100, grain: 5, text: percent, get: b => b ? b - 1 : 100, put: v => v >= 100 ? 0 : v + 1 },
+  { name: 'Ratchet', on: 'AUX 2, again', at: 5, min: 1, max: 8, text: v => '× ' + v, get: b => b || 1, put: v => v },
+  ...['HIGH', 'FREQ', 'MID', 'LOW'].map((k, n) => ({ name: 'CC', on: k, cc: n, at: 6 + n, min: 0, max: 127, text: v => v == null ? '–' : String(v), get: b => b ? b - 1 : null, put: v => v + 1 })),
+];
+const seq = Object.assign(INST[5], { steps: new Array(STEPS).fill(null), asked: {}, lane: 0, step: 0, touched: 0, past: [], range: null, stepCtl: [], place: 0, playing: false });
+
+const stepOf = b => ({ note: b[0] & 0x7f, chord: (b[0] | b[1] << 8) >> 7 & 0x3f, state: b[1] >> 5 & 3 });
+function withStep(b, change) {
+  const s = Object.assign(stepOf(b), change), w = s.note | s.chord << 7 | s.state << 13, out = b.slice();
+  out[0] = w & 255; out[1] = w >> 8;
+  return out;
+}
+const seqKey = () => { const v = seq.s ? seq.s.values : []; return { notes: SCALES[v[PLACE.SCALE] || 0][1], tonic: v[PLACE.TONIC] || 0 }; };
+const inKey = (n, k) => k.notes.includes((n - k.tonic + 120) % 12);
+/** La nota della scala più vicina, come la suona il mixer. */
+function nearest(n, k = seqKey()) { for (let d = 0; d < 12; d++) { if (inKey(n - d, k)) return n - d; if (inKey(n + d, k)) return n + d; } return n; }
+function moveNote(n, by) {
+  const k = seqKey();
+  n = nearest(n, k);
+  for (let left = Math.abs(by); left > 0; left--) {
+    let to = n;
+    do to += Math.sign(by); while (!inKey(to, k));
+    if (to < NOTE_LOW || to > NOTE_HIGH) break;
+    n = to;
+  }
+  return n;
+}
+function chordNotes(st) {
+  const k = seqKey(), root = nearest(st.note, k), shape = CHORDS[st.chord][1];
+  if (st.chord < IN_SCALE) return shape.map(x => root + x);
+  // Una scala di dodici note non fa accordi: si usa la maggiore.
+  const scale = k.notes.length === 12 ? { ...k, notes: SCALES[1][1] } : k;
+  return shape.map(degrees => { let n = root; while (degrees--) do n++; while (!inKey(n, scale)); return n; });
+}
+const noteName = n => NOTES[n % 12] + (Math.floor(n / 12) - 1);
+const laneName = l => l.cc == null ? l.name : 'CC ' + (seq.s ? seq.s.values[PLACE.NUMBERS + l.cc] : '');
+/** [valore, è del passo]. */
+function laneValue(l, b) {
+  if (l.as != null) return b[l.at] ? [b[l.at], true] : [seq.s ? seq.s.values[l.as] : l.min, false];
+  return [l.get(b[l.at]), true];
+}
+
+/* Quello che c'è in un pattern salvato. */
+const SEQ_OWN = [0, 1, 3, 4, 5, 6, 7, 21, 8, 9, 10, 11, 12, 13, 14, 15], FIRST_CC = [74, 71, 73, 72];
+function seqPreset(words, index) {
+  const at = SEQ_OWN.indexOf(index);
+  if (at < 0) return null;
+  const v = words[163 + (at >> 2)] >>> 8 * (at & 3) & 255;
+  if (index >= PLACE.NUMBERS && index < PLACE.NUMBERS + 4 && !v) return FIRST_CC[index - PLACE.NUMBERS];
+  return Math.max(v, PLACE_SPEC[index].min || 0);
+}
+const stepsIn = w => Array.from({ length: STEPS }, (_, n) => [...toBytes([w[3 + (n >> 1)] >>> 16 * (n & 1) & 0xffff]).slice(0, 2), ...toBytes([w[99 + n], w[35 + n]])]);
+
+/* Leggere e scrivere i passi. */
+function sumOfSteps(eight) {
+  let s = 0x811c;
+  for (let n = 0; n < 8; n++) { const b = seq.steps[eight * 8 + n]; if (!b) return -1; for (const x of b) s = Math.imul(s ^ x, 0x0193) & 0xffff; }
+  return s;
+}
+function checkSteps() {
+  if (Date.now() - seq.touched < 700) return;
+  seq.s.sums.forEach((sum, eight) => {
+    if (sum === sumOfSteps(eight) || Date.now() - (seq.asked[eight] || 0) < 400) return;
+    seq.asked[eight] = Date.now();
+    say(ASK.STEPS, eight);
+  });
+}
+function stepsCame(eight, b) {
+  if (b.length < 80 || Date.now() - seq.touched < 700) return;
+  for (let n = 0; n < 8; n++) seq.steps[eight * 8 + n] = b.slice(n * 10, n * 10 + 10);
+  seq.asked[eight] = 0;
+  if (seq.s) { drawSteps(); markChanged(seq); }
+}
+const stepMoves = new Map();
+/** `page`: che cosa è cambiato, per il display del mixer (10 = lo stato). */
+function putStep(n, b, page) {
+  if (!seq.steps[n] || b.every((x, i) => x === seq.steps[n][i])) return;
+  seq.steps[n] = b;
+  seq.touched = Date.now();
+  if (!stepMoves.size) setTimeout(() => {
+    for (const [m, p] of stepMoves) say(ASK.PUT_STEPS, m, p, ...pack78(seq.steps[m]));
+    stepMoves.clear();
+  }, 20);
+  stepMoves.set(n, page);
+  drawSteps();
+  markChanged(seq);
+}
+/** Tutti insieme: spostare, raddoppiare, svuotare, annullare. */
+function putAll(steps, length) {
+  seq.steps = steps.map(b => b.slice());
+  seq.touched = Date.now();
+  for (let from = 0; from < STEPS; from += 16) say(ASK.PUT_STEPS, from, 0x7f, ...pack78(seq.steps.slice(from, from + 16).flat()));
+  if (length !== seq.s.values[PLACE.LENGTH]) { setValue(seq, PLACE.LENGTH, length); seq.ctl[PLACE.LENGTH].show(length); }
+  drawSteps();
+  markChanged(seq);
+}
+/** Com'era prima di questo gesto. */
+function remember() {
+  if (!seq.steps.every(Boolean)) return;
+  seq.past.push({ steps: seq.steps.map(b => b.slice()), length: seq.s.values[PLACE.LENGTH] });
+  if (seq.past.length > 60) seq.past.shift();
+}
+function undoSteps() { const p = seq.past.pop(); if (p) putAll(p.steps, p.length); }
+
+function setLane(l, n, v) {
+  const b = seq.steps[n];
+  if (!b) return;
+  const page = LANES.indexOf(l);
+  if (l.kind === 'note') return putStep(n, withStep(b, { note: v }), page);
+  if (l.kind === 'chord') return putStep(n, withStep(b, { chord: Math.max(0, Math.min(CHORDS.length - 1, v)) }), page);
+  const out = b.slice();
+  out[l.at] = v == null ? 0 : l.as != null ? v : l.put(v);
+  putStep(n, out, page);
+}
+function chooseStep(n) { seq.step = n; drawSteps(); renderStepKnobs(true); }
+function cycleState(n) {
+  remember();
+  putStep(n, withStep(seq.steps[n], { state: (stepOf(seq.steps[n]).state + 1) % 3 }), 10);
+  chooseStep(n);
+}
+
+function buildSeq() {
+  LANES.forEach((l, i) => {
+    const b = document.createElement('button');
+    b.addEventListener('click', () => { seq.lane = i; drawSteps(); b.blur(); });
+    $('#lanes').appendChild(b);
+  });
+  const box = $('#steps');
+  for (let n = 0; n < STEPS; n++) {
+    const el = document.createElement('div');
+    el.className = 'step';
+    el.innerHTML = `<button class="num" title="Plays, muted, skipped">${n + 1}</button><div class="pic"></div><div class="txt"></div>`;
+    $('.num', el).addEventListener('click', e => { e.target.blur(); if (seq.s && seq.steps[n]) cycleState(n); });
+    $('.txt', el).addEventListener('click', () => chooseStep(n));
+    box.appendChild(el);
+  }
+  // Note e accordi si trascinano; i valori si disegnano, anche passando sui passi vicini.
+  let drag = null;
+  const under = e => { const el = document.elementFromPoint(e.clientX, e.clientY), st = el && el.closest('.step'); return st && box.contains(st) ? [...box.children].indexOf(st) : -1; };
+  const paint = (n, e) => {
+    const l = LANES[seq.lane], r = $('.pic', box.children[n]).getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (r.bottom - e.clientY) / r.height)), g = l.grain || 1;
+    setLane(l, n, Math.max(l.min, Math.min(l.max, Math.round((l.min + f * (l.max - l.min)) / g) * g)));
+  };
+  box.addEventListener('pointerdown', e => {
+    const pic = e.target.closest('.pic');
+    if (!pic || e.button || !seq.s) return;
+    const n = [...box.children].indexOf(pic.parentElement), l = LANES[seq.lane];
+    if (!seq.steps[n]) return;
+    e.preventDefault();
+    if (document.activeElement) document.activeElement.blur();
+    box.setPointerCapture(e.pointerId);
+    chooseStep(n);
+    drag = { n, y: e.clientY, x: e.clientX, from: stepOf(seq.steps[n]), kind: l.kind, kept: false, range: noteRange() };
+    seq.range = drag.range;
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.kept) {
+      if (Math.abs(e.clientY - drag.y) < 3 && Math.abs(e.clientX - drag.x) < 3) return;
+      drag.kept = true; remember();
+    }
+    const by = Math.round((drag.y - e.clientY) / 7);
+    if (drag.kind === 'note') setLane(LANES[0], drag.n, moveNote(drag.from.note, by));
+    else if (drag.kind === 'chord') setLane(LANES[1], drag.n, drag.from.chord + by);
+    else { const n = under(e); if (n >= 0 && seq.steps[n]) { if (n !== seq.step) seq.step = n; paint(n, e); } }
+    renderStepKnobs(true);
+  });
+  const stop = e => {
+    if (!drag) return;
+    // Un clic su una barra la porta lì.
+    if (!drag.kept && !drag.kind && e.type === 'pointerup') { remember(); paint(drag.n, e); renderStepKnobs(true); }
+    drag = null; seq.range = null; drawSteps();
+  };
+  box.addEventListener('pointerup', stop);
+  box.addEventListener('pointercancel', stop);
+  box.addEventListener('contextmenu', e => {
+    const pic = e.target.closest('.pic'), l = LANES[seq.lane];
+    if (!pic || !seq.s) return;
+    e.preventDefault();
+    const n = [...box.children].indexOf(pic.parentElement);
+    if (!seq.steps[n]) return;
+    remember();
+    setLane(l, n, l.kind === 'note' ? 60 : l.kind === 'chord' ? 0 : l.as != null || l.cc != null ? null : l.max === 8 ? 1 : 100);
+    chooseStep(n);
+  });
+  const tool = (name, title, run) => {
+    const b = document.createElement('button');
+    b.textContent = name; b.title = title;
+    b.addEventListener('click', () => { b.blur(); if (seq.s && seq.steps.every(Boolean)) run(seq.s.values[PLACE.LENGTH]); });
+    $('#stepTools').appendChild(b);
+    return b;
+  };
+  const turned = (length, by) => seq.steps.map((b, n) => n < length ? seq.steps[(n + by + length) % length] : b);
+  tool('◀ Shift', 'Everything one step earlier', length => { remember(); putAll(turned(length, 1), length); });
+  tool('Shift ▶', 'Everything one step later', length => { remember(); putAll(turned(length, -1), length); });
+  tool('Double', 'Repeats the steps and doubles the length', length => {
+    if (length * 2 > STEPS) return note(seq, 'There is room for 64 steps only', true);
+    remember(); putAll(seq.steps.map((b, n) => n >= length && n < 2 * length ? seq.steps[n - length] : b), length * 2);
+  });
+  tool('Clear the steps', 'All on the starting note, with nothing else', length => { remember(); putAll(seq.steps.map(() => [60, 0, 0, 0, 0, 0, 0, 0, 0, 0]), length); });
+  seq.undoButton = tool('Undo', 'One gesture back (Ctrl+Z)', undoSteps);
+
+  // Il passo scelto, tutto in fila.
+  const knob = (o, page, get, set) => {
+    const k = o.choices ? makeChoice({ ...o, set: v => { remember(); set(v); } }) : makeKnob({ ...o, set });
+    k.get = get; k.page = page;
+    // Un giro di manopola è un gesto solo.
+    if (!o.choices) $('svg', k).addEventListener('pointerdown', () => { if (seq.s) remember(); }, true);
+    $('#stepKnobs').appendChild(k);
+    seq.stepCtl.push(k);
+  };
+  const set = i => v => setLane(LANES[i], seq.step, v);
+  knob({ name: 'State', choices: STATES }, 10, b => stepOf(b).state, v => putStep(seq.step, withStep(seq.steps[seq.step], { state: v }), 10));
+  knob({ name: 'Note', min: NOTE_LOW, max: NOTE_HIGH, text: n => noteName(nearest(n)), home: () => 60 }, 0, b => nearest(stepOf(b).note), v => {
+    const was = nearest(stepOf(seq.steps[seq.step]).note), to = nearest(v);
+    // Fuori scala un clic solo non basterebbe a passare alla nota dopo.
+    setLane(LANES[0], seq.step, to === was && v !== was ? moveNote(was, v - was) : to);
+  });
+  knob({ name: 'Chord', choices: CHORDS.map(c => c[0]) }, 1, b => stepOf(b).chord, set(1));
+  LANES.slice(2).forEach((l, i) => {
+    const page = i + 2, low = l.min - (l.as != null || l.cc != null ? 1 : 0);
+    // Sotto il minimo: come il pattern, o niente CC.
+    const text = v => v >= l.min ? l.text(v) : l.as != null ? l.text(seq.s ? seq.s.values[l.as] : l.min) + ' *' : '–';
+    knob({ name: l.name, min: low, max: l.max, text, home: () => l.as != null || l.cc != null ? low : l.max === 8 ? 1 : 100 }, page,
+      b => { const [v, own] = laneValue(l, b); return own && v != null ? v : low; }, v => set(page)(v < l.min ? null : v));
+  });
+
+  $$('#tab-seq [data-places]').forEach(row => PLACE_SPEC.slice(+row.dataset.places, +row.dataset.places + 8).forEach((spec, k) => {
+    const i = +row.dataset.places + k, o = { ...spec, set: v => { setValue(seq, i, v); drawSteps(); }, home: () => presetValue(seq, i) };
+    row.appendChild(seq.ctl[i] = spec.choices ? makeChoice(o) : makeKnob(o));
+  }));
+}
+document.addEventListener('keydown', e => {
+  if (!$('#tab-seq').classList.contains('active') || !seq.s || !seq.steps.every(Boolean)) return;
+  const at = document.activeElement;
+  if (at && (/^(INPUT|SELECT|TEXTAREA)$/.test(at.tagName) || at.classList.contains('k'))) return;
+  const l = LANES[seq.lane], n = seq.step, b = seq.steps[n], up = { ArrowUp: 1, ArrowDown: -1 }[e.key], side = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undoSteps(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ') { if (at && at.tagName === 'BUTTON') return; e.preventDefault(); return order(seq, 1, seq.playing ? 0 : 1); }
+  if (side) { e.preventDefault(); return chooseStep((n + side + STEPS) % STEPS); }
+  if (!up) return;
+  e.preventDefault();
+  if (!e.repeat) remember();
+  if (l.kind === 'note') setLane(l, n, e.shiftKey ? Math.max(NOTE_LOW, Math.min(NOTE_HIGH, stepOf(b).note + 12 * up)) : moveNote(stepOf(b).note, up));
+  else if (l.kind === 'chord') setLane(l, n, stepOf(b).chord + up);
+  else { const v = laneValue(l, b)[0], by = (l.grain || 1) * (e.shiftKey ? 10 : 1); setLane(l, n, v == null ? l.min : Math.max(l.min, Math.min(l.max, v + up * by))); }
+  renderStepKnobs(true);
+});
+
+/** Le note da mostrare: quelle del pattern, almeno due ottave. */
+function noteRange() {
+  if (seq.range) return seq.range;
+  const length = seq.s ? seq.s.values[PLACE.LENGTH] : 16, notes = seq.steps.slice(0, length).filter(Boolean).flatMap(b => chordNotes(stepOf(b)));
+  let low = Math.min(...notes, 127), high = Math.max(...notes, 0);
+  if (high < low) [low, high] = [48, 72];
+  const more = Math.max(2, Math.ceil((24 - (high - low)) / 2));
+  return [low - more, high + more];
+}
+function drawSteps() {
+  const s = seq.s;
+  if (!s) return;
+  const l = LANES[seq.lane], length = s.values[PLACE.LENGTH], [low, high] = noteRange();
+  $$('#lanes button').forEach((b, i) => {
+    const html = `${laneName(LANES[i])}<small>${LANES[i].on}</small>`;
+    if (b.dataset.html !== html) { b.innerHTML = b.dataset.html = html; }
+    b.classList.toggle('on', i === seq.lane);
+  });
+  $('#laneHint').textContent = (l.hint || 'Click or draw on the bars' + (l.as != null ? '; right button: back to the common value (empty bar).' : l.cc != null ? '; right button: the step sends no CC.' : '; right button: back to the starting value.'))
+    + ' The number at the top plays, mutes or skips the step. The arrow keys and the space bar work too.';
+  // Le righe oltre la lunghezza non servono: una in più per allungare.
+  const rows = Math.min(STEPS, (Math.floor((length - 1) / 16) + 1) * 16);
+  [...$('#steps').children].forEach((el, n) => {
+    const b = seq.steps[n];
+    el.hidden = n >= rows;
+    if (!b || el.hidden) return;
+    const st = stepOf(b);
+    let pic, text;
+    if (l.kind) {
+      pic = chordNotes(st).map(x => `<i style="bottom:${((x - low) / (high - low) * 81).toFixed(1)}px"></i>`).join('');
+      text = noteName(nearest(st.note)) + `<small>${st.chord ? CHORDS[st.chord][0] : ''}</small>`;
+    } else {
+      const [v, own] = laneValue(l, b);
+      pic = v == null ? '' : `<b class="${own ? 'own' : 'as'}" style="height:${(2 + (v - l.min) / (l.max - l.min) * 80).toFixed(1)}px"></b>`;
+      text = l.text(v) + `<small>${noteName(nearest(st.note))}</small>`;
+    }
+    const html = pic + text;
+    if (el.dataset.html !== html) { el.dataset.html = html; $('.pic', el).innerHTML = pic; $('.txt', el).innerHTML = text; }
+    el.className = 'step' + (n >= length ? ' out' : '') + ['', ' muted', ' skipped'][st.state] + (n === seq.step ? ' sel' : '') + (seq.playing && seq.place === n + 1 ? ' playing' : '');
+  });
+  seq.undoButton.disabled = !seq.past.length;
+}
+function renderStepKnobs(now) {
+  const b = seq.steps[seq.step];
+  if (!b || !seq.s) return;
+  $('#stepTitle').textContent = 'Step ' + (seq.step + 1);
+  seq.stepCtl.forEach(k => {
+    const l = LANES[k.page];
+    if (l) k.rename(laneName(l));
+    if (now || Date.now() - k.touched > 500) k.show(k.get(b), l && l.as != null);
+  });
+}
+function renderSeq() {
+  const t = seq.ctl[PLACE.TEMPO];
+  if (seq.s.values[PLACE.FOLLOW] || seq.wasFollowing) t.show(t.value, true);
+  seq.wasFollowing = seq.s.values[PLACE.FOLLOW];
+  checkSteps();
+  drawSteps();
+}
+function beating(playing, place) {
+  const was = seq.place;
+  seq.playing = playing; seq.place = place;
+  const cells = $('#steps').children;
+  if (cells[was - 1]) cells[was - 1].classList.remove('playing');
+  if (playing && cells[place - 1]) cells[place - 1].classList.add('playing');
+  if (seq.s) renderSeqBar();
+}
+function buildSeqBar(inst) {
+  const bar = $(`[data-bar="${inst.id}"]`);
+  bar.innerHTML = `<button class="play primary"></button><span class="status where"></span>
+    <label>Instrument in the mixer <select class="which"><option value="0">off</option><option value="1">OCTO</option><option value="2">GRANA</option></select></label>
+    <span class="status">On the mixer: hold LEVEL to open the sequencer, hold SUB MIX to turn on the instrument used last.</span>`;
+  $('.play', bar).addEventListener('click', e => { e.target.blur(); if (inst.s) order(inst, 1, seq.playing ? 0 : 1); });
+  $('.which', bar).addEventListener('change', e => {
+    const to = +e.target.value;
+    if (inst.s) order(INST[to || inst.s.instrument || 1], ORDER.ON, to ? 1 : 0);
+    e.target.blur();
+  });
+}
+function renderSeqBar() {
+  const bar = $('[data-bar="5"]'), play = $('.play', bar), s = seq.s;
+  play.textContent = seq.playing ? '■ Stop' : '▶ Start';
+  play.classList.toggle('primary', !seq.playing);
+  $('.where', bar).textContent = (seq.playing && seq.place ? seq.place + ' / ' : '') + s.values[PLACE.LENGTH];
+  if (document.activeElement !== $('.which', bar)) $('.which', bar).value = s.instrument;
+}
+
+
 /* ---------------- Barra, preset, tastiera: uguali per tutti e due ---------------- */
 const CHANNELS = ['Off', ...Array.from({ length: 16 }, (_, i) => String(i + 1)), 'All'];
 function buildBar(inst) {
+  if (inst.seq) return buildSeqBar(inst);
   const bar = $(`[data-bar="${inst.id}"]`);
   bar.innerHTML = `<button class="power primary"></button><button class="hold" title="${inst.id === 1 ? 'On: the voices always sound and the keys retune them. Off: the keys play' : 'On: the chord stays until you press another'}">HOLD</button>
     <label>MIDI channel <select class="channel">${CHANNELS.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select></label>`
@@ -1612,6 +2081,7 @@ function buildBar(inst) {
   on('.input', 'change', el => { order(inst, ORDER.INPUT, +el.value); el.blur(); });
 }
 function renderBar(inst) {
+  if (inst.seq) return renderSeqBar(inst);
   const bar = $(`[data-bar="${inst.id}"]`), s = inst.s;
   const put = (sel, v) => { const el = $(sel, bar); if (el && document.activeElement !== el) el.value = v; };
   $('.power', bar).textContent = s.on ? `Turn ${inst.name} off` : `Turn ${inst.name} on`;
@@ -1631,16 +2101,17 @@ function renderMeter(inst) {
 
 function buildPresets(inst) {
   const box = $(`[data-presets="${inst.id}"]`);
-  box.innerHTML = `<h2>Presets</h2>
+  const kind = inst.seq ? 'the pattern' : 'the sound';
+  box.innerHTML = `<h2>${inst.seq ? 'Patterns' : 'Presets'}</h2>
     <div class="row"><label>Bank</label><select class="bank" aria-label="Bank">${Array.from({ length: BANKS }, (_, i) => `<option value="${i}">${i + 1}</option>`).join('')}</select><span class="status about"></span></div>
     <ol class="plist"></ol>
-    <div class="row"><label>Name</label><input type="text" class="pname" maxlength="${inst.letters}" spellcheck="false" aria-label="Name of the sound"><span class="status changed"></span></div>
+    <div class="row"><label>Name</label><input type="text" class="pname" maxlength="${inst.letters}" spellcheck="false" aria-label="Name"><span class="status changed"></span></div>
     <div class="row"><button class="save primary"></button><button class="undo" title="Puts the bank back as it was before the last write">Undo</button></div>
     <div class="row"><button class="copy">Copy</button><button class="paste">Paste</button><button class="empty">Clear</button></div>
     <div class="row"><button class="to-file">Export the bank</button><button class="from-file">Import…</button><input type="file" accept=".bin,.BIN,.bak,.BAK" hidden></div>
-    <div class="row"><button class="ready" title="They go into an empty bank: choose one above">Put the 20 ready sounds here</button></div>
+    <div class="row"${inst.seq ? ' style="display:none"' : ''}><button class="ready" title="They go into an empty bank: choose one above">Put the 20 ready sounds here</button></div>
     <div class="status said" style="min-height:17px"></div>
-    <div class="hint">A click loads the sound. Drag a slot onto another to swap them, with Alt to copy. Every bank is a file on the microSD card (${inst.file}.BIN, ${inst.file}02.BIN … ${inst.file}16.BIN).${inst.id === 2 ? ' The ready sounds use the GRANA … .WAV samples in SOUND_PAD/COMUNE; the last four use channel 1.' : ' Among the ready sounds, ARCHI to DUB are for a keyboard, with HOLD off.'}</div>`;
+    <div class="hint">A click loads ${kind}. Drag a slot onto another to swap them, with Alt to copy. Every bank is a file on the microSD card (${inst.file}.BIN, ${inst.file}02.BIN … ${inst.file}16.BIN).${inst.seq ? '' : inst.id === 2 ? ' The ready sounds use the GRANA … .WAV samples in SOUND_PAD/COMUNE; the last four use channel 1.' : ' Among the ready sounds, ARCHI to DUB are for a keyboard, with HOLD off.'}</div>`;
   const list = $('.plist', box);
   for (let n = 0; n < PLACES; n++) {
     const li = document.createElement('li');
@@ -1714,7 +2185,7 @@ function renderPresets(inst) {
   if (!s) return;
   const t = inst.table, here = s.curBank === inst.tableBank, count = t ? t.filter(w => used(inst, w)).length : 0;
   if (document.activeElement !== $('.bank', box)) $('.bank', box).value = s.bank;
-  $('.about', box).textContent = inst.work || (s.moving || inst.tableBank !== s.bank ? 'reading…' : !s.card ? 'no microSD card' : count ? `${count} sound${count === 1 ? '' : 's'}` : 'empty');
+  $('.about', box).textContent = inst.work || (s.moving || inst.tableBank !== s.bank ? 'reading…' : !s.card ? 'no microSD card' : count ? inst.seq ? `${count} pattern${count === 1 ? '' : 's'}` : `${count} sound${count === 1 ? '' : 's'}` : 'empty');
   $$('.plist li', box).forEach((li, n) => {
     const w = t && t[n], there = used(inst, w);
     const text = there ? nameIn(inst, w) || 'NO NAME' : '–';
@@ -1736,7 +2207,8 @@ function markChanged(inst) {
   const s = inst.s, w = inst.table && s.curBank === inst.tableBank && inst.table[s.cur];
   let differs = false;
   if (used(inst, w)) {
-    differs = s.values.some((v, i) => v !== presetValue(inst, i)) || nameIn(inst, w) !== s.name
+    differs = s.values.some((v, i) => { const p = presetValue(inst, i); return p !== null && v !== p; }) || nameIn(inst, w) !== s.name
+      || (inst.seq && inst.steps.every(Boolean) && stepsIn(w).some((b, n) => b.some((x, i) => x !== inst.steps[n][i])))
       || (inst.id === 2 && s.layers.some((l, n) => l.word !== w[16 + 2 * n] || l.hash !== w[17 + 2 * n]));
   }
   const el = $(`[data-presets="${inst.id}"] .changed`), text = differs ? 'changed' : '';
@@ -1794,7 +2266,7 @@ function press(inst, who, n) {
   if (was != null && ![...inst.held.values()].includes(was)) { toInst(inst, 0x80, was, 0); show(was, false); }
 }
 function allNotesOff() { Object.values(INST).forEach(i => i.held && [...i.held.keys()].forEach(who => press(i, who, null))); }
-const openInst = () => Object.values(INST).find(i => $('#tab-' + i.tab).classList.contains('active'));
+const openInst = () => Object.values(INST).find(i => i.held && $('#tab-' + i.tab).classList.contains('active'));
 document.addEventListener('keydown', e => {
   const inst = openInst(), at = TYPED.indexOf(e.key.toLowerCase());
   if (!inst || at < 0 || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
@@ -1807,6 +2279,7 @@ window.addEventListener('blur', allNotesOff);
 function renderValues(inst) {
   const now = Date.now();
   inst.ctl.forEach((k, i) => { if (now - k.touched > 500) k.show(inst.s.values[i]); });
+  if (inst.seq) renderStepKnobs();
 }
 function renderInst(inst) {
   const s = inst.s, piano = $(`[data-piano="${inst.id}"] .about`);
@@ -1824,14 +2297,17 @@ function renderInst(inst) {
   renderBar(inst);
   renderMeter(inst);
   renderPresets(inst);
+  if (inst.seq) return renderSeq();
   piano.textContent = !s.on ? `${inst.name} is off` : !s.channel ? 'the MIDI channel is off: choose one' : 'also with the computer keys, from A on';
 }
 function renderExt() {
   Object.values(INST).forEach(i => {
     const el = $(`[data-missing="${i.id}"]`);
-    el.style.display = ext.ok ? 'none' : '';
-    el.textContent = !st.edOut ? 'Connect the mixer and press Connect.' : `This mixer does not answer for ${i.name}: firmware Extended 1.29 or newer is needed.`;
-    $(`[data-inst="${i.id}"]`).style.opacity = ext.ok ? '' : '.45';
+    // Il sequencer risponde dal firmware 1.7.
+    const ok = ext.ok && (!i.seq || !!i.s);
+    el.style.display = ok ? 'none' : '';
+    el.textContent = !st.edOut ? 'Connect the mixer and press Connect.' : `This mixer does not answer for ${i.name}: firmware Extended ${i.seq ? '1.7' : '1.29'} or newer is needed.`;
+    $(`[data-inst="${i.id}"]`).style.opacity = ok ? '' : '.45';
   });
   if (!ext.ok) ext.ours = null;
   renderOurs();
@@ -1871,8 +2347,8 @@ $('#scenePadsImport').addEventListener('change', e => {
   f.text().then(t => { const j = JSON.parse(t); if (Array.isArray(j.scenePads)) { scenePads = j.scenePads; store.set('scenePads', scenePads); renderScenePads(); } });
 });
 
-buildOcto(); buildGrana(); buildOurs();
-Object.values(INST).forEach(i => { buildBar(i); buildPresets(i); buildPiano(i); });
+buildOcto(); buildGrana(); buildSeq(); buildOurs();
+Object.values(INST).forEach(i => { buildBar(i); buildPresets(i); if (!i.seq) buildPiano(i); });
 renderExt();
 buildStrips(); renderPads(); renderScenePads(); renderFx(); renderSettings(); renderAux(); renderCcMap();
 log('info', 'Editor ready. Press Connect (Chrome asks for permission to use SysEx).');

@@ -6,15 +6,15 @@ The [GRANA granulator for the M-VAVE FM-1](https://github.com/mongio/grana-fm1) 
 can be a sample from the microSD card, a take recorded on the spot from a channel, or a **live** channel.
 
 It has the FM-1's four engines, two LFOs and presets. It leaves out its effects (the mixer takes care of those), the sequencer
-and the arpeggiator. It works at 48 and at 44.1 kHz, always in tune. The names in capitals are the ones on the display, which is
-in Italian.
+and the arpeggiator. It works at 48 and at 44.1 kHz, always in tune. The names are the ones of the English
+firmware.
 
 ## Switching it on
 
 1. Copy the `GRANA ….WAV` samples into `SOUND_PAD/COMUNE` on the card: the factory presets need them. Without them GRANA starts
    from preset 17, DAL VIVO (live), which uses channel 1.
 2. Turn channel 8 down. It must use the input, not USB.
-3. **Menu → GRANA → Acceso** (on), then turn it up slowly.
+3. **Menu → GRANA → On**, then turn it up slowly. If it is the synth you used last, **hold SUB MIX** (0.7 s) instead.
 
 GRANA is off every time the mixer starts. OCTO and GRANA play one at a time: switching one on switches the other off.
 
@@ -45,7 +45,7 @@ with the mixer. **TAP** gives the encoders to the mixer and back, as with OCTO.
 | 7 | restart | LFO 2 depth | bank (1–16) | input level |
 | 8 | tempo | LFO 2 destination | HOLD | freeze all |
 
-The engines are CLASSICO (classic), STIRAMENTO (stretch), FORMANTI (formants) and RISONATORE (resonator). Their four knobs:
+The engines are CLASSIC, STRETCH, FORMANTS and RESONATOR. Their four knobs:
 rhythm, chaos, intervals, glissando; speed, blur, harmonics, drift; formant, width, breath, vibrato; decay, timbre, dispersion,
 mix.
 
@@ -68,28 +68,28 @@ The sound knob goes from *none* to the eight *live* channels and then to the fil
 
 - **File**: WAV at 16, 24 or 32 bit, mono or stereo (summed to mono), any sample rate. Ten seconds per layer fit in memory. For a
   longer file you choose the piece with *section*, in steps of five seconds.
-- **Live** (DAL VIVO): the layer always holds the last ten seconds of the channel, after gain and EQ. *Position* at zero is now;
+- **Live**: the layer always holds the last ten seconds of the channel, after gain and EQ. *Position* at zero is now;
   turning it goes back in time. **Freeze** stops the tape: the grains stay on that moment.
-- **Take** (PRESA): up to ten seconds, plays as soon as it ends. It stays in memory until you save it. Saving a preset that uses
+- **Take**: up to ten seconds, plays as soon as it ends. It stays in memory until you save it. Saving a preset that uses
   it saves the take too, as `PRESA001.WAV` and so on in `SOUND_PAD/COMUNE`, ready for the pads as well.
 - **Input 8** (11/12): even when GRANA sounds in its place, what is connected there can be granulated.
 
 ## The outputs
 
-**Menu → GRANA → Uscite, MIDI → Uscite** (outputs):
+**Menu → GRANA → Outputs, MIDI → Outputs**:
 
 | Choice | What it does |
 | --- | --- |
-| **Stereo su 8** | the four layers in channel 8, each with its own pan. EQ, sends, scenes and TRACK08 are the channel's |
+| **Stereo on 8** | the four layers in channel 8, each with its own pan. EQ, sends, scenes and TRACK08 are the channel's |
 | **Master + Aux** | the layers go straight to MASTER L, MASTER R, AUX SEND 1 and AUX SEND 2. The SUB OUT stays free. Only the first two are recorded, in the MASTER track |
 | **Master + Sub** | the layers go straight to MASTER L, MASTER R, SUB L and SUB R. The SUB OUT switch must be on SUB-MIX. Only the first two are recorded, in the MASTER track |
 
 With the direct outputs GRANA takes no channel: every input stays free, but the layers have no EQ, sends or effects. **Master + Aux**
 replaced *Canali 7-8* in 1.6.
 
-**The layers can turn** around the four outputs, or around all six: Menu → Mixer → LFO 1, CANALE on **GRANA**. Encoder 1 chooses
-QUAD or ESA (six), encoder 7 how the layers follow one another: IN CERCHIO (equally spaced), OPPOSTI (1 and 3 one way, 2 and 4 the
-other), IN FILA (one close behind the other), UNITI (all in one place).
+**The layers can turn** around the four outputs, or around all six: Menu → Mixer → LFO 1, CHANNEL on **GRANA**. Encoder 1 chooses
+QUAD or HEX (six), encoder 7 how the layers follow one another: CIRCLE (equally spaced), OPPOSITE (1 and 3 one way, 2 and 4 the
+other), IN A ROW (one close behind the other), TOGETHER (all in one place).
 
 ## Reading an encoder without moving it
 
@@ -104,11 +104,11 @@ go. The layer's two MUTE buttons light red (1 and 5 for layer 1, 2 and 6 for lay
 to turn it back on. A layer that is off makes no grains and takes no processor time, but its reading goes on; the free grains go to the
 other layers. The pads stay free for samples.
 
-The same menu has **Canale MIDI** (off, 1–16, all), **Hold** and **Pad**.
+The same menu has **MIDI channel** (off, 1–16, all), **Hold** and **Pads**.
 
 ## The pads as layers
 
-With **Pad** set to Strati (layers) the four pads are the four layers. They start as Normali, the usual pads.
+With **Pads** set to Layers the four pads are the four layers. They start as Normal, the usual pads.
 
 - a tap switches the layer off or on;
 - holding freezes a live layer, or releases it;
@@ -125,7 +125,7 @@ From the **MIDI IN** jack, or over USB on the **Mixer Control** port. Channel 8 
 | Notes, **HOLD on** | the chord stays until you press another; with no notes a C plays by itself |
 | Notes, **HOLD off** | four notes together, with velocity |
 | CC 64, pitch bend, CC 123 | pedal, ±2 semitones, all off |
-| Clock | sets the tempo of RITMO and of the synced LFOs |
+| Clock | sets the tempo of RHYTHM and of the synced LFOs |
 | Program Change 1–32 * | loads that preset of the current bank |
 | CC 0 (Bank Select) 0–15 * | bank 1–16 for the Program Changes that follow |
 | CC 20–32, 34, 48, 57, 58, 78, 79, 82–89, 110–114 * | the same parameters as on the FM-1 |
@@ -157,7 +157,7 @@ The **ready bank 2** is [`banchi/GRANA02.BIN`](../../banchi/GRANA02.BIN), with t
 
 ## Processor
 
-**Menu → GRANA → Processore** shows how much GRANA and all the audio use (encoder 8 resets the peak, TAP leaves). If the
+**Menu → GRANA → Processor** shows how much GRANA and all the audio use (encoder 8 resets the peak, TAP leaves). If the
 processor is not enough the effect stops first, if it is one of ours, and comes back by itself. With the stock effects GRANA
 halves its grains, then goes down to two voices, then pauses, and comes back the same way. See [OCTO](octo.md#processor).
 

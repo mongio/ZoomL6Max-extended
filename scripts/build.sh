@@ -9,15 +9,17 @@
 # Variabili utili: ROOM=banco-room SPRING=banco (banco-room = TIMELAG / CORALE / Room originale; banco = SCIA / ORBITAL / Spring originale
 # scelti da menu; anche scia, orbital, nebbia; stock = effetto di serie),
 # VERSION=0132 (versione mostrata dal mixer), PATCHES="midi-in-mixer sysex-lunghi pad-per-scena aux-stereo looper strumenti rate-44k1hz+selectable-native" (patch
-# in più, separate da spazi), TOOLKIT=cartella del toolkit.
+# in più, separate da spazi), TOOLKIT=cartella del toolkit, LINGUA=en (menu e
+# display in inglese; senza, in italiano).
 set -euo pipefail
 
 FIRMWARE=${1:?"uso: scripts/build.sh /percorso/L6max.bin [uscita]"}
 OUT=${2:-out}
 ROOM=${ROOM:-banco-room}
 SPRING=${SPRING:-banco}
-VERSION=${VERSION:-0140}
+VERSION=${VERSION:-0141}
 PATCHES=${PATCHES-midi-in-mixer sysex-lunghi pad-per-scena aux-stereo looper strumenti rate-44k1hz+selectable-native}
+LINGUA=${LINGUA:-it}
 TOOLKIT_COMMIT=9f60c2ba183df54aead33cd74e7abc7d7e58ecba
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 TOOLKIT=${TOOLKIT:-$HERE/.toolkit}
@@ -55,6 +57,12 @@ for p in "$HERE"/patches/*/; do
   rm -rf "$TOOLKIT/patches/$name"
   cp -R "$p" "$TOOLKIT/patches/$name"
 done
+
+case $LINGUA in
+  it) ;;
+  en) python3 "$HERE/scripts/firmware-inglese.py" "$TOOLKIT" ;;
+  *) echo "LINGUA=$LINGUA: c'è it o en" >&2; exit 1 ;;
+esac
 
 cd "$TOOLKIT"
 # Il toolkit chiede una nightly precisa; con la stable basta RUSTC_BOOTSTRAP.

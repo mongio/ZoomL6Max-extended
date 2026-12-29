@@ -3,7 +3,7 @@
 **Italiano** · [English](en/editor.md)
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per la 1.6 (il mixer mostra 1.38) e va anche con le precedenti; con la 1.3 le
+permesso SysEx), anche su Android. È fatto per la 1.7 (il mixer mostra 1.41) e va anche con le precedenti; con la 1.3 le
 pagine OCTO e GRANA restano spente.
 
 La versione inglese, `editor/l6max-editor-en.html`, si genera da quella italiana con `python3 scripts/editor-inglese.py`.
@@ -39,7 +39,7 @@ Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer
   Vedi [pad-per-scena.md](pad-per-scena.md).
 - **Effetti**: l'effetto in uso, la voce *Tutti* per Room e Spring, tutti i valori dei nostri effetti (dal firmware 1.34) e i due
   parametri di ogni effetto di serie.
-- **OCTO** e **GRANA**: vedi sotto.
+- **OCTO**, **GRANA** e **Sequencer**: vedi sotto.
 - **Impostazioni**: batteria, spegnimento automatico, modo registratore, MIDI, punti monitor/sub-out, mix-minus, modo audio
   USB, AUX pre/post, data e ora. La frequenza di campionamento si legge soltanto.
 - **Mappa CC** e **Log** (il traffico MIDI, copiabile).
@@ -62,16 +62,28 @@ mixer non compare niente. Pad, scene e impostazioni non hanno scritte.
   si copia da un banco all'altro, si annulla l'ultima scrittura. Un banco si esporta e si importa come file `.BIN`, lo stesso
   della microSD. In un banco vuoto si possono mettere i venti suoni pronti.
 
+### Sequencer
+
+Dal firmware 1.7. Come per gli strumenti, quello che cambi qui si muove sul mixer e viceversa.
+
+- **Passi**: scegli che cosa vedere (nota, accordo, durata, velocity, probabilità, ratchet, i quattro CC), poi trascina note e accordi in su e
+  in giù, o disegna le barre, anche su più passi di seguito. Il tasto destro rimette il valore di partenza. Il numero in alto fa suonare, silenzia o
+  salta il passo.
+- Sotto c'è il passo scelto con tutto quello che ha, poi i valori di AUX 1.
+- **Sposta**, **Raddoppia**, **Svuota i passi** e **Annulla**. Da tastiera: frecce, barra spaziatrice per avviare e fermare, Ctrl+Z.
+- **Pattern**: lo stesso riquadro dei preset, con i banchi da esportare e importare come file `SEQ….BIN`.
+- Avvio e arresto, e quale strumento è acceso.
+
 ## I messaggi nostri
 
 `F0 52 00 00 4D <comando> … F7`, sulla porta Editor. 4D non è fra i numeri che il firmware Zoom conosce (2B, 31, 45, 46, 52,
-53, 67): lo ignora. Il codice è in `patches/strumenti/l6max/src/link.rs`. *Quale* è 1 OCTO, 2 GRANA. I numeri da 14 bit vanno
+53, 67): lo ignora. Il codice è in `patches/strumenti/l6max/src/link.rs`. *Quale* è 1 OCTO, 2 GRANA, 5 sequencer. I numeri da 14 bit vanno
 con i sette bassi prima; «…8» vuol dire byte interi impacchettati sette in otto, come nei messaggi Zoom.
 
 | Comando | Dal computer | Risposta |
 | --- | --- | --- |
 | `00` saluto | – | versione (1), 0 = 48 o 1 = 44,1 kHz, strumento acceso, banchi, posti |
-| `01` segui | quale (3 = mixer) [, 1 = tutto subito] | quale, valori…8; di nuovo a ogni cambio, per quattro secondi dall'ultima richiesta |
+| `01` segui | quale (3 = mixer, 4 = effetti) [, 1 = tutto subito] | quale, valori…8; di nuovo a ogni cambio, per quattro secondi dall'ultima richiesta |
 | `02` valore | quale, numero, valore (14 bit) | – |
 | `03` `04` `06` | quale, posto | carica, salva, svuota |
 | `05` nome | quale, dodici lettere | – |
@@ -79,11 +91,18 @@ con i sette bassi prima; «…8» vuol dire byte interi impacchettati sette in o
 | `08` leggi | quale, primo posto, quanti (otto) | per ognuno: quale, banco, posto, parole…8 |
 | `09` scrivi | quale, banco, posto, parole…8 | quale, banco, posto, 1 = preso |
 | `0A` ordine | quale, cosa, valore (14 bit) | 0 acceso, 1 HOLD, 2 canale; GRANA: 3 uscite, 4 pad, 5 ingresso, 6 muto, 7 congela, 8 registra, 9 salva la presa, 10 strato |
+| `0A` del sequencer | 5, 1, 1 o 0 | avvia o ferma |
 | `0B` campioni | primo (14 bit) | otto alla volta: numero, quanti, cartella, (codice, nome UTF-16)…8 |
 | `0C` suono | strato, due parole…8 | – |
 | `0D` scheda | quale | scrive il banco adesso |
 | `11` mosso | un comando del mixer, nell'ordine della mappa CC | niente: il display ne dice il valore |
+| `12` passi | quali otto (0–7) | quali otto, dieci byte per passo…8 |
+| `13` scrivi passi | primo, pagina (0x7F = nessuna: il display non dice niente), dieci byte per passo…8 | – |
+| `14` | – | 1 = suona, passo più uno: a ogni passo mentre si segue |
 | `0F` | – | strumento, protezione, carichi e MHz, due volte al secondo mentre si segue |
+
+I pattern sono lunghi: `08` e `09` del sequencer ne portano un pezzo da 44 parole alla volta, con il numero del pezzo dopo il posto (nella
+risposta a `09`, in fondo). Un posto vuoto è un pezzo 0 senza parole.
 
 I valori muovono il suono subito; il resto passa dal task degli strumenti, che è l'unico a toccare la microSD. Senza un
 editor che chiede, il mixer non manda niente.

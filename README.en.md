@@ -6,17 +6,18 @@ Custom firmware and editor for the **Zoom LiveTrak L6max** (Zoom firmware 1.10).
 [derekstavis/zoom-l6-hacks](https://github.com/derekstavis/zoom-l6-hacks) toolkit (GPL-3.0). Not affiliated with ZOOM. Zoom's
 firmware is not in this repository: you build yours from your own `L6max.bin` 1.10.
 
-**[Full user guide](docs/en/guide.md)** · [OCTO](docs/en/octo.md) · [GRANA](docs/en/grana.md) · [editor](docs/en/editor.md)
+**[Full user guide](docs/en/guide.md)** · [OCTO](docs/en/octo.md) · [GRANA](docs/en/grana.md) · [sequencer](docs/en/sequencer.md) · [editor](docs/en/editor.md)
 
-The mixer's display and menus are in Italian; the guide gives the meaning of every name.
+From 1.7 the firmware can be built with its menus and display in **English** or in Italian.
 
-## What it adds (version 1.6, the mixer shows 1.38)
+## What it adds (version 1.7, the mixer shows 1.41)
 
 | Part | What it does |
 | --- | --- |
 | **GRANA** | a four-layer granulator on channel 8: samples from the card, takes from the channels or live channels, four engines, waveform and grains on the display |
 | **OCTO** | a four-voice drone synth on channel 8, played from the encoders or over MIDI |
 | **Preset banks** | sixteen banks of thirty-two slots for each instrument, one file per bank, with twenty ready sounds each |
+| **Sequencer** | up to 64 steps with a note or one of 43 chords each, for OCTO, GRANA and MIDI OUT: gate, velocity, probability, ratchet, four CCs per step, swing, arpeggio, 16 scales, its picture on the display |
 | **TIMELAG, CORALE** | long tape delay and chorus into reverb, in the Room place |
 | **SCIA, ORBITAL, CORO DELAY** | delay into reverb, moving bands with Doppler and rotary, chorus into delay, in the Spring place |
 | **Two LFOs** | on pan, level, sends, EQ, MASTER, SUB OUT, effect parameters, or around four speakers; free or synced to MIDI clock |
@@ -25,7 +26,16 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 | **44.1 kHz** | the whole mixer, effects and instruments included (by derekstavis) |
 | **MIDI** | long SysEx from MIDI IN to USB, optional mixer control from the MIDI IN jack |
 | **Looper** | derekstavis's four-part looper |
-| **Editor** | a WebMIDI page for mixer, pads, settings, OCTO, GRANA, presets and banks |
+| **Editor** | a WebMIDI page for mixer, pads, settings, OCTO, GRANA, sequencer, presets and banks |
+
+### New in 1.7
+
+- The **[sequencer](docs/en/sequencer.md)**: hold LEVEL to open it. It drives OCTO, GRANA and MIDI OUT, follows an external clock or sends its own, and
+  the display shows it while it plays.
+- **Hold SUB MIX** to turn on the synth you used last, OCTO or GRANA, without going through the menu.
+- The sequencer in the **editor**: draw the steps, copy patterns, export and import banks.
+- The firmware **in English** too.
+- The sequencer was tried on the real mixer; holding SUB MIX, the editor's tab and the English texts in the emulator, with the real firmware.
 
 ### New in 1.6
 
@@ -43,7 +53,7 @@ The mixer's display and menus are in Italian; the guide gives the meaning of eve
 ### New in 1.5
 
 - Every effect of ours, GRANA and OCTO are much lighter, with the same sound: SCIA takes a third of the instructions of 1.4.
-- Fixed: after turning TEMPO, DIMENSIONE or ECO > RIV, SCIA stayed in its heavy mode until it was chosen again, and could pause.
+- Fixed: after turning TIME, SIZE or ECHO > REV, SCIA stayed in its heavy mode until it was chosen again, and could pause.
 - If the processor is not enough, the effect stops and comes back by itself.
 - From an effect's editor the instrument's buttons go straight to its pages, and the display says whose the encoders are.
 
@@ -62,11 +72,11 @@ mixer and what only in the emulator.
 You need Rust (rustup) and Zoom's original `L6max.bin` 1.10 (SHA-256 `4e20f92c…`).
 
 ```sh
-scripts/build.sh ~/Downloads/L6max_v1.10_E/L6max.bin out
+LINGUA=en scripts/build.sh ~/Downloads/L6max_v1.10_E/L6max.bin out
 ```
 
 The script downloads the toolkit at the tested version, applies `scripts/toolkit.patch`, copies in this repository's patches,
-runs the DSP tests and writes `out/L6max.bin`.
+runs the DSP tests and writes `out/L6max.bin`. Without `LINGUA=en` the menus and the display are in Italian.
 
 ## Editor
 

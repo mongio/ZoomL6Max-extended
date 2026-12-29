@@ -1,4 +1,4 @@
-//! The web editor: OCTO, GRANA, their presets and the mixer's own values over
+//! The web editor: OCTO, GRANA, the sequencer, their presets and the mixer's own values over
 //! the Editor port, in messages of ours (`wire.rs`). The stock code looks at them,
 //! does not know the number and lets them be.
 //!
@@ -8,10 +8,10 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
-use super::presets::{BANKS, COUNT};
+use super::presets::{BANKS, Bank, COUNT, PART};
 use super::text::{DIALOG_MAGIC, Text, dialog};
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
-use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, quiet, switch};
+use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, quiet, seq, switch};
 use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
 use core::sync::atomic::{AtomicU32, Ordering::*};
@@ -51,6 +51,13 @@ const EFFECT: u8 = 0x10;
 /// A control of the mixer the editor has just moved, by its place in the Control
 /// Change map: only for the display.
 const MOVED: u8 = 0x11;
+/// The sequencer's steps (1.7). Which eight; the answer has their bytes packed.
+const STEPS: u8 = 0x12;
+/// First step, the page that says it (0x7f: none), then their bytes packed:
+/// sixteen at most.
+const PUT_STEPS: u8 = 0x13;
+/// Only from here: 1 while it goes, the step that sounds plus one.
+const BEATING: u8 = 0x14;
 /// Only from here: how the processor is.
 const METER: u8 = 0x0f;
 
@@ -59,7 +66,10 @@ const MIXER: u32 = 3;
 /// And the effects: type, Room's and Spring's choice (16 bits, 0x100 = all), then
 /// eight values (16 bits) for each: TIMELAG, CORALE, SCIA, ORBITAL, CORO DELAY.
 const EFFECTS: u32 = 4;
-const FOLLOWED: usize = 4;
+/// And the sequencer. Its presets are long: READ and WRITE have a part of them
+/// after the place, and one that is not there is a part 0 without words.
+const SEQUENCER: u32 = 5;
+const FOLLOWED: usize = 5;
 const AT_ONCE: usize = 8;
 
 #[unsafe(link_section = ".data.octo")]
@@ -86,9 +96,27 @@ pub unsafe fn octo_editor(message: *const u8) {
             match u32::from(which) {
                 OCTO => octo::set(index, value),
                 GRANA => grana::set_value(index, value),
+                SEQUENCER => seq::put_value(index, value),
                 _ => return,
             }
             news(VALUE, which.into(), index as u32);
+            edit::stale();
+        }
+        [PUT_STEPS, first, page, ref packed @ ..] => {
+            let mut bytes = unpacked(packed);
+            let mut n = u32::from(first);
+            while n < 64 {
+                let mut step = [0; seq::STEP_BYTES];
+                let got = step.iter_mut().zip(&mut bytes).map(|(to, from)| *to = from).count();
+                if got < seq::STEP_BYTES {
+                    break;
+                }
+                seq::put_step(n, step);
+                n += 1;
+            }
+            if page < 0x7f {
+                news(STEP, page.into(), first.into());
+            }
             edit::stale();
         }
         _ => {
@@ -108,10 +136,21 @@ const ORDERED: u32 = 2;
 const PLACE: u32 = 3;
 const NAMED: u32 = 4;
 const LAYER: u32 = 5;
+/// The sequencer's page, step.
+const STEP: u32 = 6;
 /// The effects' patch says these: `what` (1-4), its two numbers.
 const FROM_EFFECTS: u32 = 8;
 #[unsafe(link_section = ".data.octo")]
 static NEWS_VALUE: AtomicU32 = AtomicU32::new(0);
+
+fn bank_of(which: u32) -> Option<&'static Bank> {
+    match which {
+        OCTO => Some(&octo::BANK),
+        GRANA => Some(&grana::BANK),
+        SEQUENCER => Some(&seq::BANK),
+        _ => None,
+    }
+}
 
 fn news(kind: u32, a: u32, b: u32) {
     NEWS.store(kind << 16 | (a & 0xff) << 8 | b & 0xff, Release);
@@ -125,9 +164,11 @@ fn tell_display() {
         return;
     }
     let (kind, a, b) = (news >> 16, news >> 8 & 0xff, news & 0xff);
-    let bank = if a == GRANA { &grana::BANK } else { &octo::BANK };
+    let bank = bank_of(a).unwrap_or(&octo::BANK);
     quiet(1500);
     match kind {
+        VALUE if a == SEQUENCER => seq::show_common(b as usize),
+        STEP => seq::show_step(a as usize, b),
         VALUE if a == GRANA => grana::show::show(b as usize),
         VALUE => octo::show(b as usize),
         ORDERED => tell_order(a, b, NEWS_VALUE.load(Relaxed)),
@@ -157,6 +198,13 @@ fn tell_display() {
 
 fn tell_order(which: u32, what: u32, value: u32) {
     let on: &[u8] = if value != 0 { b"ACCESO" } else { b"SPENTO" };
+    if which == SEQUENCER {
+        // Its own pages show it.
+        if !seq::open() {
+            dialog(b"SEQUENCER", if value != 0 { b"PLAY" } else { b"STOP" });
+        }
+        return;
+    }
     match what {
         0 => dialog(if which == GRANA { b"GRANA" } else { b"OCTO" }, on),
         1 => dialog(b"HOLD", on),
@@ -186,10 +234,11 @@ pub struct Link {
     whole: [bool; FOLLOWED],
     sent_at: [u32; FOLLOWED],
     metered_at: u32,
+    beat: (u32, u32),
 }
 
 impl Link {
-    pub const NEW: Self = Self { asked_at: [None; FOLLOWED], whole: [false; FOLLOWED], sent_at: [0; FOLLOWED], metered_at: 0 };
+    pub const NEW: Self = Self { asked_at: [None; FOLLOWED], whole: [false; FOLLOWED], sent_at: [0; FOLLOWED], metered_at: 0, beat: (0, 0) };
 
     /// Every 20 ms.
     pub unsafe fn step(&mut self) {
@@ -207,6 +256,13 @@ impl Link {
                 continue;
             }
             playing |= n < 2;
+            if n as u32 + 1 == SEQUENCER {
+                let beat = seq::beating();
+                if self.whole[n] || beat != self.beat {
+                    self.beat = beat;
+                    send(Out::new(BEATING).plain(beat.0).plain(beat.1));
+                }
+            }
             unsafe { self.tell(n) };
         }
         if playing && now().wrapping_sub(self.metered_at) >= 500 {
@@ -239,13 +295,17 @@ impl Link {
                 block.half(u32::from(half));
             }
         } else {
-            let bank = if which == GRANA { &grana::BANK } else { &octo::BANK };
+            let Some(bank) = bank_of(which) else { return };
             block.byte(INSTRUMENT.load(Relaxed));
             let card = u32::from(unsafe { fs_ready() } != 0);
             let recording = u32::from(unsafe { rec_mode.read() } != 0);
             block.byte(card | recording << 1 | bank.pending() << 2);
             bank.report(&mut block);
-            if which == GRANA { grana::report(&mut block) } else { octo::report(&mut block) }
+            match which {
+                GRANA => grana::report(&mut block),
+                SEQUENCER => seq::report(&mut block),
+                _ => octo::report(&mut block),
+            }
         }
         let sent = unsafe { &mut (*core::ptr::addr_of_mut!(SENT))[n] };
         if !self.whole[n] && *sent == block {
@@ -261,12 +321,28 @@ impl Link {
         let Some((&command, rest)) = message.split_first() else { return };
         let number = |n: usize| rest.get(n).map_or(0, |b| u32::from(*b));
         let which = number(0);
-        let bank = match which {
-            OCTO => Some(&octo::BANK),
-            GRANA => Some(&grana::BANK),
-            _ => None,
-        };
-        match (command, bank) {
+        match (command, bank_of(which)) {
+            (READ, Some(bank)) if which == SEQUENCER => {
+                let n = number(1) as usize;
+                if n >= COUNT {
+                    return;
+                }
+                let words = bank.preset(n);
+                let there = bank.used(&words);
+                for (part, words) in words.chunks(PART).take(if there { bank.parts() } else { 1 }).enumerate() {
+                    let words = if there { words } else { &[] };
+                    let out = Out::new(READ).plain(which).plain(bank.here()).plain(n as u32).plain(part as u32);
+                    send(out.packed(words.iter().flat_map(|w| w.to_le_bytes())));
+                }
+            }
+            (WRITE, Some(bank)) if which == SEQUENCER => {
+                let taken = bank.accept_part(number(1), number(2) as usize, number(3) as usize, unpacked(rest.get(4..).unwrap_or(&[])));
+                send(Out::new(WRITE).plain(which).plain(number(1)).plain(number(2)).plain(u32::from(taken)).plain(number(3)));
+            }
+            (STEPS, _) => {
+                let eight = which % 8;
+                send(Out::new(STEPS).plain(eight).packed((0..8).flat_map(|n| seq::step_bytes(eight * 8 + n))));
+            }
             (HELLO, _) => send(
                 Out::new(HELLO)
                     .plain(VERSION)
@@ -309,6 +385,8 @@ impl Link {
             (ORDER, Some(bank)) => {
                 let (what, value) = (number(1), number(2) | number(3) << 7);
                 match (which, what) {
+                    (SEQUENCER, 1) => seq::play(value != 0),
+                    (SEQUENCER, _) => {}
                     (_, 0) => switch(which, value != 0),
                     (OCTO, 1) => octo::keys::set_hold(value != 0),
                     (OCTO, 2) => octo::keys::set_channel(value.min(octo::keys::ALL)),
@@ -317,7 +395,7 @@ impl Link {
                     (GRANA, _) => grana::order(what, value),
                     _ => {}
                 }
-                if (1..=5).contains(&what) {
+                if (1..=5).contains(&what) && which != SEQUENCER {
                     bank.mark();
                 }
                 if what < 8 {

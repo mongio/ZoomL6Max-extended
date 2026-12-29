@@ -8,7 +8,10 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.6, firmware 1.38)
+## Cosa c'è (versione 1.7, firmware 1.41)
+
+**Novità della 1.7**: il **[sequencer](docs/sequencer.md)**, fino a 64 passi con una nota o uno di 43 accordi ciascuno, per OCTO, GRANA e MIDI OUT (LEVEL tenuto lo apre), con la sua vista sul
+display e la sua scheda nell'editor; **SUB MIX tenuto** accende l'ultimo strumento usato, OCTO o GRANA; il firmware si costruisce anche **in inglese**.
 
 **Novità della 1.6**: il pulsante dell'effetto può passare per tutti gli effetti di Room e di Spring, originali compresi; TAP batte il tempo di TIMELAG, SCIA e CORO DELAY, con i BPM sul display; i
 valori degli effetti restano anche spegnendo e si salvano con la scena; ogni registrazione ricorda quale dei nostri effetti aveva; quello che cambi dall'editor si legge sul display del mixer; l'LFO fa girare un canale su **sei casse** (ESA) e i quattro strati di
@@ -21,6 +24,8 @@ dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anc
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
+| **Sequencer**: note, 43 accordi, 16 scale, durata, velocity, probabilità, ratchet e quattro CC per passo, swing, arpeggio, clock interno o esterno, 512 pattern sulla microSD | 1.7, provato sul mixer; SUB MIX tenuto e la scheda dell'editor solo nell'emulatore | [guida](docs/sequencer.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **Menu e display in inglese**: `LINGUA=en scripts/build.sh …` | 1.7, provato nell'emulatore | [`scripts/firmware-inglese.py`](scripts/firmware-inglese.py) |
 | **Tutti** in Effetto Room e in Effetto Spring: il pulsante dell'effetto passa per ogni effetto di quel posto | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md) |
 | **Valori dei nostri effetti** conservati allo spegnimento e salvati con la scena, in `EFFETTI.TXT` sulla microSD | 1.6, provato sul mixer (con SCIA) | [`patches/efx-banco`](patches/efx-banco/README.md#valori-e-tap-16) |
 | **Registrazioni** che ricordano quale dei nostri effetti avevano, con i valori: un `EFFETTI.TXT` nella loro cartella | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md#registrazioni-16) |
@@ -54,7 +59,7 @@ dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anc
 | Uscendo dall'editor degli effetti con TAP l'effetto non si azzera più (code e loop restano) | 0.3, efx-loader modificato | [`scripts/toolkit.patch`](scripts/toolkit.patch) |
 | NEBBIA (riverbero FDN della 0.1) | tolto dalla build, il codice resta | [`patches/efx-nebbia`](patches/efx-nebbia/README.md) |
 
-La parte MIDI è quella della 1.10 originale, con la correzione dei SysEx lunghi e, a OCTO acceso, l'ascolto delle sue note.
+La parte MIDI è quella della 1.10 originale, con la correzione dei SysEx lunghi e, a OCTO acceso, l'ascolto delle sue note. Il sequencer manda note, CC e clock sul MIDI OUT per la stessa strada dei messaggi del mixer.
 Hall, Delay, Echo e AI NR restano quelli di serie.
 
 ## Guida all'uso
@@ -62,7 +67,7 @@ Hall, Delay, Echo e AI NR restano quelli di serie.
 **[Guida completa](docs/guida.md)**: installazione, encoder, effetti, campioni e pad, scene, OCTO e GRANA, LFO, AUX stereo,
 registrazione, MIDI, 44,1 kHz, editor e cosa fare se qualcosa non va.
 
-Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [editor](docs/editor.md) ·
+Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [sequencer](docs/sequencer.md) · [editor](docs/editor.md) ·
 [pad](patches/pad-per-scena/README.md) · [LFO e AUX stereo](patches/aux-stereo/README.md).
 
 ## Installare il firmware
@@ -72,7 +77,7 @@ Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [editor](docs/e
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.38** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6).
+La versione mostrata dal mixer è **1.41** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6; 1.6 = 1.38; 1.39 e 1.40 prove del sequencer).
 
 ## Costruire il firmware
 
@@ -80,6 +85,8 @@ Serve Rust (rustup) e il `L6max.bin` 1.10 originale (SHA-256 `4e20f92c…`).
 
 ```sh
 scripts/build.sh ~/Downloads/L6max_v1.10_E/L6max.bin out
+# con menu e display in inglese:
+LINGUA=en scripts/build.sh ~/Downloads/L6max_v1.10_E/L6max.bin out/en
 # altre combinazioni: SPRING=nebbia PATCHES="" scripts/build.sh …
 ```
 
@@ -103,7 +110,7 @@ Per i dettagli vedi [`docs/editor.md`](docs/editor.md).
 - Se il processore non basta per uno dei nostri effetti e uno strumento insieme, si ferma l'effetto (IN PAUSA) e torna da
   solo quando c'è posto (RIPARTE). Con gli effetti di serie si riduce o si ferma lo strumento, che torna allo stesso modo.
 - OCTO: MIDI non ancora provato sul mixer vero. I preset non si legano alle scene.
-- Il display e i menu del mixer sono in italiano.
+- I nomi degli effetti, dei suoni e dei pattern di fabbrica restano italiani anche nel firmware inglese.
 - Gli effetti funzionano solo quando sono selezionati (la L6max fa girare un effetto alla volta).
 - ORBITAL + SCIA, tolto, bloccava il mixer.
 - Il caso `extended-looper` dell'emulatore (Looper con pad per scena) a volte fallisce sui

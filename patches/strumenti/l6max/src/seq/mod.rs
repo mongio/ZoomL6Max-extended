@@ -17,7 +17,8 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::presets::{Bank, COUNT, State, WORDS as LONGEST};
 use super::text::{self, DIALOG_MAGIC, Text, dialog, row};
-use super::{GRANA, INSTRUMENT, OCTO, edit, grana, now, octo, paper, quiet};
+use super::wire::Block;
+use super::{GRANA, INSTRUMENT, LAST, OCTO, edit, grana, now, octo, paper, quiet};
 use crate::rust::prelude::*;
 
 #[path = "chords.rs"]
@@ -760,7 +761,7 @@ fn place(at: usize) -> Option<(&'static AtomicU32, &'static [u8], u32, u32)> {
     })
 }
 
-fn show_common(at: usize) {
+pub fn show_common(at: usize) {
     let Some((cell, title, ..)) = place(at) else { return };
     let v = cell.load(Relaxed);
     let two = |off: &'static [u8], on: &'static [u8]| Text::new().put(if v == 0 { off } else { on });
@@ -814,10 +815,15 @@ fn turn_common(at: usize, delta: i32) {
         _ => low + text::choose(v.saturating_sub(low), delta, high - low + 1),
     };
     cell.store(to, Relaxed);
+    keep(at);
+    show_common(at);
+}
+
+/// The values that are not the pattern's are kept as they are.
+fn keep(at: usize) {
     if at >= OUTPUT_AT && at != VELOCITY_AT || at == TEMPO_AT {
         BANK.mark();
     }
-    show_common(at);
 }
 
 pub fn page_row(page: usize, encoder: u32) -> u32 {
@@ -913,6 +919,79 @@ pub fn page_mutes(page: usize) -> u32 {
     })
 }
 
+// ---------------------------------------------------------------- the editor
+
+/// How many values AUX 1 has, but the patterns.
+const PLACES: usize = 22;
+/// Bytes of a step: note, chord, state (16 bits); length, force, chance, times;
+/// the four controls.
+pub const STEP_BYTES: usize = 10;
+
+/// The values of AUX 1 (16 bits each), the tempo heard from outside, then a sum
+/// of every eight steps.
+pub fn report(out: &mut Block) {
+    for at in 0..PLACES {
+        out.half(place(at).map_or(0, |(cell, ..)| cell.load(Relaxed)));
+    }
+    let heard = if FOLLOW.load(Relaxed) != 0 { hear() } else { Heard { clocks: 0, transport: 0, then: 0, since: LOST_MS, period: 0.0 } };
+    out.half(if heard.since < LOST_MS && heard.period > 1.0 { (2500.0 / heard.period + 0.5) as u32 } else { 0 });
+    for eight in 0..STEPS as u32 / 8 {
+        let sum = (0..8).flat_map(|n| step_bytes(eight * 8 + n)).fold(0x811cu32, |s, b| (s ^ u32::from(b)).wrapping_mul(0x0193) & 0xffff);
+        out.half(sum);
+    }
+}
+
+/// 1 while it goes, and the step that sounds, plus one.
+pub fn beating() -> (u32, u32) {
+    (RUNNING.load(Relaxed), PLACE.load(Relaxed))
+}
+
+pub fn step_bytes(n: u32) -> [u8; STEP_BYTES] {
+    let line = line(n);
+    let [a, b, ..] = line.step.pack().to_le_bytes();
+    let [c, d, e, f] = line.extra.pack().to_le_bytes();
+    let [g, h, i, j] = line.controls;
+    [a, b, c, d, e, f, g, h, i, j]
+}
+
+/// A step made in the editor.
+pub fn put_step(n: u32, bytes: [u8; STEP_BYTES]) {
+    let [a, b, gate, velocity, chance, repeats, controls @ ..] = bytes.map(u32::from);
+    let step = Step::unpack(a | b << 8);
+    set_step(n, Step {
+        note: step.note.max(NOTE_LOW as u32).min(NOTE_HIGH as u32),
+        chord: step.chord.min(CHORDS.len() as u32 - 1),
+        state: step.state.min(SKIPPED),
+    });
+    set_extra(n, Extra { gate: gate.min(100), velocity: velocity.min(127), chance: chance.min(100), repeats: repeats.min(REPEATS) });
+    for (lane, v) in controls.into_iter().enumerate() {
+        set_control(n, lane, v.min(128) as u8);
+    }
+}
+
+pub fn put_value(at: usize, v: u32) {
+    if let Some((cell, _, low, high)) = place(at) {
+        cell.store(v.max(low).min(high), Relaxed);
+        keep(at);
+    }
+}
+
+pub fn play(on: bool) {
+    ensure_task();
+    ASKED.store(if on { 1 } else { 2 }, Release);
+}
+
+/// What the editor has just done to a step, as its page says it.
+pub fn show_step(page: usize, n: u32) {
+    match page {
+        NOTES_PAGE => show_note(n),
+        CHORDS_PAGE => show_chord(n),
+        COMMON_PAGE => show_state(n),
+        _ if of_steps(page) => show_value(page, n),
+        _ => {}
+    }
+}
+
 // ---------------------------------------------------------------- patterns
 
 /// Name 3 words, the steps, room for four controls and for length, force,
@@ -938,9 +1017,10 @@ pub static BANK: Bank = Bank {
     busy: || false,
     settings: || {
         let bits = FOLLOW.load(Relaxed) | OUTPUT.load(Relaxed) << 1 | SEND_CLOCK.load(Relaxed) << 3 | WHOLE.load(Relaxed) << 4;
-        [TEMPO.load(Relaxed), CHANNEL.load(Relaxed), bits, 0]
+        [TEMPO.load(Relaxed), CHANNEL.load(Relaxed), bits, LAST.load(Relaxed)]
     },
-    set: |[tempo, channel, bits, _]| {
+    set: |[tempo, channel, bits, last]| {
+        LAST.store(last, Relaxed);
         TEMPO.store(tempo.max(TEMPO_LOW).min(TEMPO_HIGH), Relaxed);
         CHANNEL.store(channel.max(1).min(16), Relaxed);
         FOLLOW.store(bits & 1, Relaxed);

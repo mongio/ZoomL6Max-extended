@@ -6,13 +6,14 @@ A four-voice drone synth that sounds on **channel 8** in place of its input. It 
 [OCTO for the M-VAVE FM-1](https://github.com/mongio/OCTO-FM1), with the engine rewritten for the mixer's processor.
 
 Four free generators in two pairs that modulate each other, then a resonant low-pass filter, a crossed double delay and
-distortion. Level, pan, EQ, sends, LFO, scenes and recording (TRACK08) are those of channel 8. The names in capitals are the ones
-on the display, which is in Italian.
+distortion. Level, pan, EQ, sends, LFO, scenes and recording (TRACK08) are those of channel 8. The names are the ones
+of the English firmware.
 
 ## Switching it on
 
 1. Turn channel 8 down. It must use the input, not USB.
-2. **Menu → OCTO → Acceso** (on), then turn it up slowly. It starts from the last preset you used.
+2. **Menu → OCTO → On**, then turn it up slowly. It starts from the last preset you used. If it is the synth you used last, **hold SUB MIX**
+   (0.7 s) instead.
 
 OCTO is off every time the mixer starts. While it is on, whatever is connected to channel 8 is not heard.
 
@@ -34,7 +35,7 @@ With OCTO on, four buttons belong to it. **LEVEL, PAN, LOW, MID, FREQ and HIGH s
 - **TAP** on those four buttons gives the encoders to the mixer, for the SUB MIX, EFX and AUX sends. TAP again on SUB MIX, AUX 2
   or AUX 1 gives them back to OCTO. TAP light on = OCTO.
 - On the other buttons, and on EFX when it belongs to the mixer, TAP does its usual job (effect editor, tap tempo).
-- **MOD source** (SORGENTE MOD): COMPAGNA, the partner voice; ALTRA COPPIA, the other pair; TUTTE, all the others.
+- **MOD source**: PARTNER, the other voice of the pair; OTHER PAIR; ALL, all the others.
 - **Tuning**: turned slowly it moves by a tenth of a semitone, faster by more.
 
 ## Presets and banks
@@ -66,7 +67,7 @@ Without files on the card bank 1 has the eight starting sounds. The **ready bank
 ## MIDI
 
 From the **MIDI IN** jack, or over USB on the **Mixer Control** port. Channel 8 to begin with; change it in
-**Menu → OCTO → Hold, MIDI → Canale MIDI** (off, 1–16, all). A channel other than the mixer's is best.
+**Menu → OCTO → Hold, MIDI → MIDI channel** (off, 1–16, all). A channel other than the mixer's is best.
 
 | Message | What it does |
 | --- | --- |
@@ -82,10 +83,10 @@ From the **MIDI IN** jack, or over USB on the **Mixer Control** port. Channel 8 
 
 ## Processor
 
-**Menu → OCTO → Processore** shows how much OCTO uses, how much all the audio uses and the peak (encoder 8 resets it, TAP
+**Menu → OCTO → Processor** shows how much OCTO uses, how much all the audio uses and the peak (encoder 8 resets it, TAP
 leaves). If the processor is not enough (over 84 %, or several blocks in a row that take too long) the effect stops first, if it
-is one of ours: the display shows its name and IN PAUSA (paused). It comes back by itself a couple of seconds after there is
-room again (RIPARTE); if it has to stop again soon it waits longer each time. With the stock effects OCTO drops the delay, then
+is one of ours: the display shows its name and PAUSED. It comes back by itself a couple of seconds after there is
+room again (RESUMES); if it has to stop again soon it waits longer each time. With the stock effects OCTO drops the delay, then
 two voices, then pauses, and comes back the same way.
 
 At 44.1 kHz OCTO stays in tune and keeps the same times.

@@ -3,10 +3,10 @@
 [Italiano](../editor.md) · **English**
 
 A single file, `editor/l6max-editor-en.html`, with no external libraries. It works in Chrome and Edge with WebMIDI (it needs the
-SysEx permission), on Android too. It is made for 1.6 (the mixer shows 1.38) and also works with older versions; with 1.3
+SysEx permission), on Android too. It is made for 1.7 (the mixer shows 1.41) and also works with older versions; with 1.3
 the OCTO and GRANA pages stay off.
 
-The mixer's display is in Italian: hover over a knob to see what the mixer calls it.
+If your mixer runs the Italian firmware, hover over a knob to see what the mixer calls it.
 
 ## Connecting
 
@@ -28,7 +28,7 @@ choose them in the **MIDI ports** tab: *Mixer Control* for CCs and notes, *Edito
 - **Pads per scene**: only for the stock firmware. With Extended the mixer does it by itself.
 - **Effects**: the effect in use, *all* for Room and Spring, every value of our effects (from firmware 1.34) and the two parameters of
   each stock effect.
-- **OCTO** and **GRANA**: see below.
+- **OCTO**, **GRANA** and **Sequencer**: see below.
 - **Settings**: battery, auto power off, recorder mode, MIDI, monitor and sub-out points, mix-minus, USB audio mode, AUX
   pre/post, date and time. The sample rate can only be read.
 - **CC map** and **Log** (the MIDI traffic, which you can copy).
@@ -49,5 +49,16 @@ while a menu is open on the mixer. Pads, scenes and settings have no text.
 - **Presets and banks**: a click loads; drag a slot onto another to swap them, with Alt to copy. Save, rename, copy from bank to
   bank, undo the last write. A bank can be exported and imported as a `.BIN` file, the same one the card holds. An empty bank can
   take the twenty ready sounds.
+
+### Sequencer
+
+From firmware 1.7, in either language. Changes work both ways, as for the synths.
+
+- **Steps**: choose what to see (note, chord, gate, velocity, probability, ratchet, the four CCs), then drag notes and chords up or down, or
+  draw the bars, across several steps too. The right mouse button puts a value back to its start. The number at the top of a step plays, mutes or skips it.
+- Below there is the chosen step with everything it has, then the values of AUX 1.
+- **Shift**, **Double**, **Clear the steps** and **Undo**. Keyboard: arrows, space bar for start and stop, Ctrl+Z.
+- **Patterns**: the same panel as the presets, with banks exported and imported as `SEQ….BIN` files.
+- Start and stop, and which synth is on.
 
 The message format is described in the [Italian page](../editor.md#i-messaggi-nostri).
