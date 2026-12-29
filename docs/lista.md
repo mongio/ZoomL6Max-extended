@@ -89,10 +89,14 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 - **Sequencer, quali passi sono sotto gli encoder** (Mario, 29/12, solo in lista per ora): il display lo dice premendo SCENE o cambiando pagina, poi
   sparisce. Serve un modo poco invasivo di vederlo sempre. Prima idea, già disegnata nel ramo locale `idea/numeri-passi`: il numero di ogni passo,
   piccolo, sotto la sua colonna; toglie 8 punti d'altezza alle note.
-- **Sequencer, TEMPO comune o del pattern** (Mario, 29/12, in lista): un'opzione nelle impostazioni del sequencer. COMUNE = come oggi, vale il tempo
-  generale; PATTERN = caricando un pattern si prende il suo. Il tempo si salva con ogni pattern. Appunti: posto libero in AUX 1, USCITE, encoder 7; nel
-  pattern ci sono due parole libere (`COMMON_WORDS`); quelli già salvati non hanno un tempo e tengono quello che c'è; con il clock esterno non
-  cambia niente; da aggiungere anche nell'editor.
+- **Regola di Mario (29/12)**: le opzioni generali stanno nel menu, non sotto gli encoder, dove si girano per sbaglio. Sugli encoder solo quello che si
+  tocca suonando.
+- **Sequencer, opzioni nel menu** (Mario, 29/12, in lista): Menu → Sequencer diventa un elenco: Apri, Uscita (interno, MIDI OUT, tutti e due), Canale MIDI,
+  Clock, Invia clock, Note MIDI, **Tempo**. La pagina USCITE di AUX 1 sparisce: restano GENERALI, ARP E CC, PATTERN. Proposta da confermare: CC a
+  scatti o morbidi va nel menu e la velocity generale prende il suo encoder, il 4 di ARP E CC.
+- **Sequencer, TEMPO comune o del pattern** (Mario, 29/12, in lista): voce *Tempo* di quel menu. COMUNE = come oggi, vale il tempo generale; PATTERN =
+  caricando un pattern si prende il suo. Il tempo si salva con ogni pattern. Appunti: nel pattern ci sono due parole libere (`COMMON_WORDS`); quelli
+  già salvati non hanno un tempo e tengono quello che c'è; con il clock esterno non cambia niente; da aggiungere anche nell'editor.
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.
 - AUX stereo: il display mostra il pan L / CENTER / R dalla 0.9.
