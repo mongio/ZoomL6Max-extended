@@ -3,7 +3,8 @@
 //! on playing. Open, it has all the mixer's buttons but PAN. The steps: SUB MIX
 //! notes and chords, EFX how long and how loud, AUX 2 how often and how many
 //! times, HIGH FREQ MID LOW a control each. AUX 1: what they have in common,
-//! swing and arpeggio, the outputs, the patterns.
+//! swing and arpeggio, the patterns. What is chosen once is in the menu: outputs,
+//! clock, whose the tempo is, whether TAP beats it and the delays follow it.
 //! A mute button silences its step, held it skips it. SCENE A-D are steps 1-32,
 //! pressed again 33-64. PLAY/STOP starts and stops, TAP beats the tempo.
 //!
@@ -48,7 +49,7 @@ cells! {
     /// The panel is the sequencer's.
     OPEN = 0;
     /// Which eight steps, and which page of SUB MIX, EFX, AUX 2 (0-1) and AUX 1
-    /// (0-3).
+    /// (0-2).
     EIGHT = 0;
     STEP_SIDE = 0;
     FORCE_SIDE = 0;
@@ -88,6 +89,16 @@ cells! {
     SEND_CLOCK = 1;
     /// Whole chords on MIDI OUT.
     WHOLE = 1;
+    /// 1 = a pattern brings the tempo it was saved with.
+    OWN_TEMPO = 0;
+    /// 0 = on these pages TAP is the effect's.
+    TAP_ON = 1;
+    /// 1 = the steps shown are those that sound.
+    CHASE = 0;
+    /// The delays of the effects: 0 their own time, or a place of `FIGURES`, plus one.
+    DELAY = 0;
+    /// The time they were last told, ms.
+    DELAY_TOLD = 0;
 }
 
 const START_NOTE: u32 = 60;
@@ -437,11 +448,59 @@ fn lamp() {
 }
 
 /// From the instruments' task, every 20 ms.
-pub fn step_lamps(shown: &mut bool) {
+pub fn work(shown: &mut bool) {
     if open() && *shown != running() {
         *shown = running();
         lamp();
     }
+    chase();
+    tell_delays();
+}
+
+/// The eight steps that sound under the encoders, but not while a hand is on
+/// them or has just chosen others.
+fn chase() {
+    let place = PLACE.load(Relaxed);
+    let free = now().wrapping_sub(super::QUIET_UNTIL.load(Relaxed)) as i32 >= 0;
+    if CHASE.load(Relaxed) == 0 || place == 0 || !free {
+        return;
+    }
+    let eight = (place - 1) / 8;
+    if EIGHT.swap(eight, Relaxed) != eight {
+        edit::stale();
+    }
+}
+
+/// The delays' times, in ticks: 1/16, 1/8 T, 1/8, 1/8 dotted, 1/4 T, 1/4, 1/4
+/// dotted, 1/2.
+const FIGURES: [u32; 8] = [24, 32, 48, 72, 64, 96, 144, 192];
+
+/// The delays follow the sequencer, never the other way round. A clock from
+/// outside is never still: what moves by less than a hundredth stays.
+fn tell_delays() {
+    let told = DELAY_TOLD.load(Relaxed);
+    let ticks = DELAY.load(Relaxed).checked_sub(1).and_then(|n| FIGURES.get(n as usize));
+    let to = match ticks {
+        None => 0,
+        Some(ticks) if FOLLOW.load(Relaxed) != 0 => {
+            let heard = hear();
+            if heard.since >= LOST_MS || heard.period <= 1.0 {
+                return;
+            }
+            // Four ticks a clock.
+            let ms = (heard.period * *ticks as f32 / 4.0 + 0.5) as u32;
+            if told != 0 && ms.abs_diff(told) * 100 <= told { told } else { ms }
+        }
+        Some(ticks) => (60_000 * ticks / 96 + TEMPO.load(Relaxed) / 2) / TEMPO.load(Relaxed).max(1),
+    };
+    if to != told {
+        DELAY_TOLD.store(to, Relaxed);
+        super::link::effects(5, to);
+    }
+}
+
+pub fn tap_on() -> bool {
+    TAP_ON.load(Relaxed) != 0
 }
 
 /// SCENE A-D: which steps are under the encoders.
@@ -495,7 +554,6 @@ const REPEATS_PAGE: usize = 5;
 const CONTROLS_PAGE: usize = 6;
 const COMMON_PAGE: usize = 10;
 const GROOVE_PAGE: usize = 11;
-const OUTPUTS_PAGE: usize = 12;
 
 /// The pages of the steps, an encoder each.
 fn of_steps(page: usize) -> bool {
@@ -516,7 +574,7 @@ fn pages_of(mode: u32) -> Option<(usize, Option<&'static AtomicU32>, u32)> {
         SUB_MIX => (NOTES_PAGE, Some(&STEP_SIDE), 2),
         EFX => (GATE_PAGE, Some(&FORCE_SIDE), 2),
         AUX_2 => (CHANCE_PAGE, Some(&CHANCE_SIDE), 2),
-        AUX_1 => (COMMON_PAGE, Some(&COMMON_SIDE), 4),
+        AUX_1 => (COMMON_PAGE, Some(&COMMON_SIDE), 3),
         HIGH..=LOW => (CONTROLS_PAGE + mode as usize, None, 1),
         _ => return None,
     })
@@ -566,7 +624,6 @@ pub fn show_page(page: usize) {
         REPEATS_PAGE => dialog(b"RATCHET", steps.get()),
         COMMON_PAGE => dialog(b"AUX 1:", b"GENERALI"),
         GROOVE_PAGE => dialog(b"AUX 1:", b"ARP E CC"),
-        OUTPUTS_PAGE => dialog(b"AUX 1:", b"USCITE"),
         _ if of_steps(page) => {
             let number = number_of(page - CONTROLS_PAGE);
             let name = control_name(number);
@@ -707,7 +764,8 @@ fn show_state(n: u32) {
     dialog(Text::new().put(b"PASSO ").number(n + 1).get(), value);
 }
 
-/// The places of AUX 1, eight a page: in common, groove, outputs.
+/// The places of AUX 1, in common and groove, and then those of the menu; the
+/// editor has them by number.
 const LENGTH_AT: usize = 0;
 const DIVISION_AT: usize = 1;
 const TEMPO_AT: usize = 2;
@@ -719,15 +777,39 @@ const TRANSPOSE_AT: usize = 7;
 const SWING_AT: usize = 8;
 const ARPEGGIO_AT: usize = 9;
 const RATE_AT: usize = 10;
-const SMOOTH_AT: usize = 11;
+pub const SMOOTH_AT: usize = 11;
 /// Four of them.
 const NUMBER_AT: usize = 12;
-const OUTPUT_AT: usize = 16;
-const CHANNEL_AT: usize = 17;
-const FOLLOW_AT: usize = 18;
-const SEND_AT: usize = 19;
-const WHOLE_AT: usize = 20;
+pub const OUTPUT_AT: usize = 16;
+pub const CHANNEL_AT: usize = 17;
+pub const FOLLOW_AT: usize = 18;
+pub const SEND_AT: usize = 19;
+pub const WHOLE_AT: usize = 20;
 const VELOCITY_AT: usize = 21;
+pub const OWN_TEMPO_AT: usize = 22;
+pub const TAP_AT: usize = 23;
+pub const CHASE_AT: usize = 24;
+pub const DELAY_AT: usize = 25;
+
+/// What an encoder of the pages of AUX 1 turns.
+fn spot(page: usize, encoder: u32) -> usize {
+    match 8 * (page - COMMON_PAGE) + encoder as usize {
+        // Stepped or smooth is in the menu.
+        SMOOTH_AT => VELOCITY_AT,
+        at => at,
+    }
+}
+
+/// The menu's rows.
+pub fn option(at: usize) -> u32 {
+    place(at).map_or(0, |(cell, _, low, _)| cell.load(Relaxed).saturating_sub(low))
+}
+
+pub fn choose(at: usize, row: u32) {
+    if let Some((_, _, low, _)) = place(at) {
+        put_value(at, low + row);
+    }
+}
 
 const TEMPO_LOW: u32 = 30;
 const TEMPO_HIGH: u32 = 300;
@@ -757,6 +839,10 @@ fn place(at: usize) -> Option<(&'static AtomicU32, &'static [u8], u32, u32)> {
         SEND_AT => (&SEND_CLOCK, b"INVIA CLOCK", 0, 1),
         WHOLE_AT => (&WHOLE, b"NOTE MIDI", 0, 1),
         VELOCITY_AT => (&VELOCITY, b"VELOCITY", 1, 127),
+        OWN_TEMPO_AT => (&OWN_TEMPO, b"TEMPO", 0, 1),
+        TAP_AT => (&TAP_ON, b"TAP", 0, 1),
+        CHASE_AT => (&CHASE, b"SEGUI I PASSI", 0, 1),
+        DELAY_AT => (&DELAY, b"DELAY A TEMPO", 0, FIGURES.len() as u32),
         _ => return None,
     })
 }
@@ -799,6 +885,14 @@ pub fn show_common(at: usize) {
         FOLLOW_AT => two(b"INTERNO", b"ESTERNO"),
         SEND_AT => two(b"NO", b"SI"),
         WHOLE_AT => two(b"MAX 4", b"TUTTE"),
+        OWN_TEMPO_AT => two(b"COMUNE", b"DEL PATTERN"),
+        TAP_AT => two(b"SPENTO", b"ACCESO"),
+        CHASE_AT => two(b"NO", b"SI"),
+        DELAY_AT => {
+            let names: [&[u8]; 9] =
+                [b"SPENTO", b"1/16", b"1/8 T", b"1/8", b"1/8 PUNTATO", b"1/4 T", b"1/4", b"1/4 PUNTATO", b"1/2"];
+            Text::new().put(names.get(v as usize).copied().unwrap_or(b""))
+        }
         _ => Text::new().number(v),
     };
     dialog(title, value.get());
@@ -832,9 +926,8 @@ pub fn page_row(page: usize, encoder: u32) -> u32 {
         NOTES_PAGE => row((key().nearest(step(n).note as i32) - NOTE_LOW).max(0) as u32, (NOTE_HIGH - NOTE_LOW) as u32),
         CHORDS_PAGE => row(step(n).chord, CHORDS.len() as u32 - 1),
         _ if of_steps(page) => measure(page, n).map_or(0, |(value, last, _)| row(value, last)),
-        COMMON_PAGE..=OUTPUTS_PAGE => {
-            let at = encoder as usize + 8 * (page - COMMON_PAGE);
-            place(at).map_or(0, |(cell, _, low, high)| row(cell.load(Relaxed).saturating_sub(low), high - low))
+        COMMON_PAGE..=GROOVE_PAGE => {
+            place(spot(page, encoder)).map_or(0, |(cell, _, low, high)| row(cell.load(Relaxed).saturating_sub(low), high - low))
         }
         _ => BANK.ring(encoder),
     }
@@ -864,7 +957,7 @@ pub fn page_turn(page: usize, encoder: u32, delta: i32) {
             show_chord(n);
         }
         _ if of_steps(page) => turn_value(page, n, delta),
-        COMMON_PAGE..=OUTPUTS_PAGE => turn_common(8 * (page - COMMON_PAGE) + encoder as usize, delta),
+        COMMON_PAGE..=GROOVE_PAGE => turn_common(spot(page, encoder), delta),
         _ => BANK.turn(encoder, delta),
     }
 }
@@ -874,7 +967,7 @@ pub fn page_look(page: usize, encoder: u32) {
         NOTES_PAGE => show_note(at(encoder)),
         CHORDS_PAGE => show_chord(at(encoder)),
         _ if of_steps(page) => show_value(page, at(encoder)),
-        COMMON_PAGE..=OUTPUTS_PAGE => show_common(8 * (page - COMMON_PAGE) + encoder as usize),
+        COMMON_PAGE..=GROOVE_PAGE => show_common(spot(page, encoder)),
         _ => BANK.tell(encoder),
     }
 }
@@ -921,14 +1014,15 @@ pub fn page_mutes(page: usize) -> u32 {
 
 // ---------------------------------------------------------------- the editor
 
-/// How many values AUX 1 has, but the patterns.
+/// How many values version 1.7 had; the later ones go last.
 const PLACES: usize = 22;
+const PLACES_NOW: usize = 26;
 /// Bytes of a step: note, chord, state (16 bits); length, force, chance, times;
 /// the four controls.
 pub const STEP_BYTES: usize = 10;
 
 /// The values of AUX 1 (16 bits each), the tempo heard from outside, then a sum
-/// of every eight steps.
+/// of every eight steps, then the values of after 1.7.
 pub fn report(out: &mut Block) {
     for at in 0..PLACES {
         out.half(place(at).map_or(0, |(cell, ..)| cell.load(Relaxed)));
@@ -938,6 +1032,9 @@ pub fn report(out: &mut Block) {
     for eight in 0..STEPS as u32 / 8 {
         let sum = (0..8).flat_map(|n| step_bytes(eight * 8 + n)).fold(0x811cu32, |s, b| (s ^ u32::from(b)).wrapping_mul(0x0193) & 0xffff);
         out.half(sum);
+    }
+    for at in PLACES..PLACES_NOW {
+        out.half(place(at).map_or(0, |(cell, ..)| cell.load(Relaxed)));
     }
 }
 
@@ -994,8 +1091,8 @@ pub fn show_step(page: usize, n: u32) {
 
 // ---------------------------------------------------------------- patterns
 
-/// Name 3 words, the steps, room for four controls and for length, force,
-/// chance and repeats of each step, the common values, 1 used.
+/// Name 3 words, the steps, four controls and length, force, chance and repeats
+/// of each step, the common values (four words, then the tempo), 1 used.
 const LATER: usize = 2 * STEPS;
 const COMMON_WORDS: usize = 6;
 const WORDS: usize = 3 + STEP_WORDS + LATER + COMMON_WORDS + 1;
@@ -1017,6 +1114,8 @@ pub static BANK: Bank = Bank {
     busy: || false,
     settings: || {
         let bits = FOLLOW.load(Relaxed) | OUTPUT.load(Relaxed) << 1 | SEND_CLOCK.load(Relaxed) << 3 | WHOLE.load(Relaxed) << 4;
+        // TAP is on where nothing was stored.
+        let bits = bits | OWN_TEMPO.load(Relaxed) << 5 | (TAP_ON.load(Relaxed) ^ 1) << 6 | CHASE.load(Relaxed) << 7 | DELAY.load(Relaxed) << 8;
         [TEMPO.load(Relaxed), CHANNEL.load(Relaxed), bits, LAST.load(Relaxed)]
     },
     set: |[tempo, channel, bits, last]| {
@@ -1027,6 +1126,10 @@ pub static BANK: Bank = Bank {
         OUTPUT.store((bits >> 1 & 3).min(2), Relaxed);
         SEND_CLOCK.store(bits >> 3 & 1, Relaxed);
         WHOLE.store(bits >> 4 & 1, Relaxed);
+        OWN_TEMPO.store(bits >> 5 & 1, Relaxed);
+        TAP_ON.store(bits >> 6 & 1 ^ 1, Relaxed);
+        CHASE.store(bits >> 7 & 1, Relaxed);
+        DELAY.store((bits >> 8 & 15).min(FIGURES.len() as u32), Relaxed);
     },
     fill,
     state: State::NEW,
@@ -1049,9 +1152,19 @@ fn take(words: &mut [u32]) {
     for (to, four) in words.iter_mut().skip(STEP_WORDS + LATER).zip(own.chunks(4)) {
         *to = four.iter().rev().fold(0, |w, v| w << 8 | v & 0xff);
     }
+    if let Some(to) = words.get_mut(TEMPO_WORD) {
+        *to = TEMPO.load(Relaxed);
+    }
 }
 
+/// Always saved; 0 in the patterns of before 1.43.
+const TEMPO_WORD: usize = STEP_WORDS + LATER + OWN.len() / 4;
+
 fn give(words: &[u32]) {
+    let tempo = words.get(TEMPO_WORD).copied().unwrap_or(0);
+    if OWN_TEMPO.load(Relaxed) != 0 && (TEMPO_LOW..=TEMPO_HIGH).contains(&tempo) {
+        TEMPO.store(tempo, Relaxed);
+    }
     for (to, from) in LINE.iter().chain(&CONTROLS).chain(&EXTRA).zip(words) {
         to.store(*from, Relaxed);
     }

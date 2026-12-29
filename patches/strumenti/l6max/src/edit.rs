@@ -55,6 +55,8 @@ const EFFECT: u32 = 1 << 8;
 const OTHER: u32 = 1 | EFFECT;
 const MINE: u32 = 2;
 const TAP_MINE: u32 = 4;
+/// The encoders are mine, TAP is the effect's.
+const TAP_EFFECT: u32 = 16;
 
 fn note() -> u32 {
     let mut state = 0u32;
@@ -115,11 +117,18 @@ pub fn refresh() {
         None
     };
     tell(match page {
+        Some(n) if !tap_here(n) => MINE | TAP_EFFECT,
         Some(_) => MINE,
         None if somebody() && tap_takes(mode) => TAP_MINE,
         None => 0,
     });
     change(page);
+}
+
+/// TAP and its lamp belong to the page: always, unless the sequencer leaves them
+/// to the effect.
+fn tap_here(page: usize) -> bool {
+    seq_page(page).is_none() || seq::tap_on()
 }
 
 fn effect_was_open() -> bool {
@@ -238,6 +247,9 @@ pub unsafe fn octo_tap() {
         dialog(b"PAGINA", b"CHIUSA");
         return hook_done();
     }
+    if active().is_some_and(|n| !tap_here(n)) {
+        return hook_continue();
+    }
     if active().and_then(seq_page).is_some() {
         seq::tap_button();
         return hook_done();
@@ -298,6 +310,24 @@ pub unsafe fn octo_mute_lamp(slot: u32, mode: u32, light: u32) {
     hook_continue(slot, mode, light)
 }
 
+/// TAP's lamp in the panel's matrix, and its slot among the stock code's: light,
+/// mode.
+const TAP_PLACE: (u32, u32) = (1, 0x16);
+const TAP_SLOT: *const [u8; 2] = (0x805d_b2e8 + 2 * TAP_LED) as *const [u8; 2];
+
+/// Zoom's Delay, Echo and AI NR blink TAP by themselves, past the slots: on the
+/// pages here that would be a second beat over ours.
+#[function_entry_hook(l6max_panel_led_send)]
+pub unsafe fn octo_tap_lamp(row: u32, bit: u32, mode: u32, light: u32) {
+    if (row, bit) == TAP_PLACE && active().is_some_and(tap_here) {
+        let [ours, how] = unsafe { TAP_SLOT.read_volatile() };
+        if (light, mode) != (u32::from(ours), u32::from(how)) {
+            return hook_done();
+        }
+    }
+    hook_continue(row, bit, mode, light)
+}
+
 fn lamp(slot: usize, state: u32) {
     LIGHTING.store(1, Release);
     unsafe { l6max_panel_led_value_store(slot as u32, state >> 8, state & 0xff) };
@@ -329,7 +359,7 @@ fn mute_step(page: Option<usize>) {
     }
     if seq_page(n).is_some() {
         // TAP's lamp beats with the sequencer.
-        let light = u32::from(seq::beat());
+        let light = u32::from(seq::tap_on() && seq::beat());
         if BEATING.swap(light, AcqRel) != light {
             unsafe { l6max_panel_led_value_store(TAP_LED, 0, light * 0x10) };
         }

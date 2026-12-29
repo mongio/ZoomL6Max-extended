@@ -39,7 +39,7 @@ index 1de76621..ba6e6583 100644
      /// the identity filter at neutral.
      pub dsp_eq_coefficients: [f32; 3], at 0x2001_5588;
 diff --git a/patches/api/firmware/l6max/hooks.rs b/patches/api/firmware/l6max/hooks.rs
-index 71af928f..2cfbf1d7 100644
+index 71af928f..75528ad1 100644
 --- a/patches/api/firmware/l6max/hooks.rs
 +++ b/patches/api/firmware/l6max/hooks.rs
 @@ -67,6 +67,12 @@ define_function_hooks! {
@@ -55,7 +55,7 @@ index 71af928f..2cfbf1d7 100644
      mixer_apply_effect_type_from_mixer {
          displaced_len: 4,
          guard_sha256: "156ea7cc34a56ce90c531f3788a6f02cab7ca5ce10fd09d004e65408d74ff599",
-@@ -115,6 +121,12 @@ define_function_hooks! {
+@@ -115,6 +121,18 @@ define_function_hooks! {
          continuation: PushCbz,
          dynamic_dispatch: true,
      };
@@ -65,10 +65,16 @@ index 71af928f..2cfbf1d7 100644
 +        continuation: Linear,
 +        dynamic_dispatch: false,
 +    };
++    l6max_panel_led_send {
++        displaced_len: 4,
++        guard_sha256: "8e2641b3c1956ef19d089dc72d9e620f1c69294511b61fa5a721c32b2c0de2a9",
++        continuation: Linear,
++        dynamic_dispatch: false,
++    };
      l6max_encoder_ring_pattern_apply {
          displaced_len: 4,
          guard_sha256: "90d0f4dca8b9cfa14674e9ea1f57cd8990bc17f089a15557bb19199796fb4535",
-@@ -151,8 +163,26 @@ define_function_hooks! {
+@@ -151,8 +169,26 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: true,
      };
@@ -95,7 +101,7 @@ index 71af928f..2cfbf1d7 100644
      native_audio_clock_select {
          displaced_len: 6,
          guard_sha256: "0daca8cc1e99ac4b3769cbbf03b65d8a76c4ba6990d85226bafc0e1e3cd70540",
-@@ -249,4 +279,118 @@ define_function_hooks! {
+@@ -249,4 +285,118 @@ define_function_hooks! {
          continuation: Linear,
          dynamic_dispatch: false,
      };
@@ -377,13 +383,17 @@ index 02fba91c..949701b2 100644
 +    pub unsafe fn mixer_aux_mute_toggle(bus: u32, channel: u32) at 0x8005_3640;
 +}
 diff --git a/patches/api/firmware/l6max/panel.rs b/patches/api/firmware/l6max/panel.rs
-index 6a3c179e..08f9115e 100644
+index 6a3c179e..1cca84fc 100644
 --- a/patches/api/firmware/l6max/panel.rs
 +++ b/patches/api/firmware/l6max/panel.rs
-@@ -8,6 +8,9 @@ firmware_functions! {
+@@ -8,6 +8,13 @@ firmware_functions! {
      /// Stores a brightness code for one panel-matrix output slot.
      pub unsafe fn l6max_panel_led_value_store(slot: u32, mode: u32, brightness: u32) at 0x8003_3348;
  
++    /// Sends one lamp to the panel. The stock code mirrors the slots above with
++    /// it, and drives TAP's (row 1, bit 0x16) also on its own, for the tapped time.
++    pub unsafe fn l6max_panel_led_send(row: u32, bit: u32, mode: u32, brightness: u32) at 0x8004_d1a8;
++
 +    /// Lamp of an effect type (0-5): `mode` 0 off, 1 steady, 2-6 the stock's others.
 +    pub unsafe fn l6max_effect_lamp_set(effect_type: u32, mode: u32) at 0x8000_c4b0;
 +
@@ -744,10 +754,10 @@ index f40eaaf0..77f1d941 100644
      if value < 0.0 {
 diff --git a/patches/efx-loader/l6max/src/keeper.rs b/patches/efx-loader/l6max/src/keeper.rs
 new file mode 100644
-index 00000000..5829af9c
+index 00000000..083993bd
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/keeper.rs
-@@ -0,0 +1,770 @@
+@@ -0,0 +1,795 @@
 +//! L6max Extended 1.6: what goes on around the effects of ours, outside the audio.
 +//!
 +//! - Their values stay after power-off and go with the scenes, in
@@ -811,6 +821,8 @@ index 00000000..5829af9c
 +static PRESSED_AT: AtomicU32 = AtomicU32::new(0);
 +/// When its lamp's time starts from.
 +static BEAT: AtomicU32 = AtomicU32::new(0);
++/// The delay time the sequencer asks for, ms; 0 = the effect has its own.
++static SYNC: AtomicU32 = AtomicU32::new(0);
 +/// The panel's task only.
 +static mut TAPS: Taps = Taps::NEW;
 +
@@ -1253,6 +1265,7 @@ index 00000000..5829af9c
 +    loop {
 +        unsafe {
 +            task_delay(STEP_MS);
++            it.sync();
 +            it.lamp();
 +            it.button();
 +            it.card();
@@ -1270,10 +1283,24 @@ index 00000000..5829af9c
 +        [1, 2].map(|slot| variants::bank(slot).map_or(0, |bank| bank.current() | u32::from(bank.every()) << 8))
 +    }
 +
++    /// The effect that runs takes the sequencer's time, whoever changed its own.
++    unsafe fn sync(&self) {
++        let ms = SYNC.load(Acquire);
++        if ms == 0 {
++            return;
++        }
++        let Some((effect, index)) = timed(unsafe { mixer_get_efx_type(0) }) else { return };
++        let Some(parameter) = parameter(effect, index) else { return };
++        let wanted = kept::fitting(parameter, ms);
++        if kept::whole(parameter, effect.set(index)) != wanted {
++            give(effect, index, wanted);
++        }
++    }
++
 +    unsafe fn lamp(&mut self) {
 +        let editing = DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Acquire) != 0;
 +        let time = timed(unsafe { mixer_get_efx_type(0) }).map(|(effect, index)| (effect.set(index) as u32).max(40));
-+        let beat = !editing && OTHER_PAGE_OPEN.load(Acquire) == 0 && time.is_some_and(on_beat);
++        let beat = !editing && tap_is_ours() && time.is_some_and(on_beat);
 +        if beat != self.beat || editing && !self.editing {
 +            // The editor's own is steady: it stays on.
 +            unsafe { l6max_panel_led_value_store(TAP_LAMP, 0, if beat || editing { 0x10 } else { 0 }) };
@@ -1392,7 +1419,10 @@ index 00000000..5829af9c
 +    let Some((effect, index)) = timed(slot) else { return };
 +    let Some(parameter) = parameter(effect, index) else { return };
 +    BEAT.store(at, Relaxed);
-+    if let Some(ms) = taps.tap(at) {
++    if SYNC.load(Relaxed) != 0 {
++        // It is the sequencer's: TAP only says it.
++        taps.forget();
++    } else if let Some(ms) = taps.tap(at) {
 +        give(effect, index, kept::whole(parameter, kept::value_of(parameter, ms.min(16_000) as u16)));
 +    }
 +    // The time in ms and the beats a minute; the encoder only says ms.
@@ -1476,7 +1506,8 @@ index 00000000..5829af9c
 +
 +/// Message 0x106 from the instruments, who talk with the editor. 0: `REPORT`
 +/// halves at `at`; 1: [effect, parameter, value]; 2: [type, variant];
-+/// 3: [slot, through all]; 4: [what, a, b, a `Said` to fill].
++/// 3: [slot, through all]; 4: [what, a, b, a `Said` to fill]; 5: `at` itself is
++/// the time of the delays in ms, 0 = their own.
 +pub unsafe fn message(what: u32, at: u32) {
 +    ensure_task();
 +    variants::prepare_all();
@@ -1494,6 +1525,10 @@ index 00000000..5829af9c
 +                put(3 + number * VALUES + index, u32::from(value));
 +            }
 +        }
++        return;
++    }
++    if what == 5 {
++        SYNC.store(at.min(16_000), Release);
 +        return;
 +    }
 +    let word = |n: usize| unsafe { (at as *const u32).add(n).read() };
@@ -1520,10 +1555,10 @@ index 00000000..5829af9c
 +const _: () = assert!(NAMES.len() == EFFECTS);
 diff --git a/patches/efx-loader/l6max/src/kept.rs b/patches/efx-loader/l6max/src/kept.rs
 new file mode 100644
-index 00000000..769190d5
+index 00000000..9a74c3dd
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/kept.rs
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,258 @@
 +//! L6max Extended 1.6: the values of our effects as whole numbers (what the
 +//! display shows: ms, %, tenths of Hz), and the file on the card that keeps
 +//! them: now and for each scene; a take's own file (1.35). Nothing of the
@@ -1581,6 +1616,16 @@ index 00000000..769190d5
 +        Kind::Toggle { .. } => if whole != 0 { 1.0 } else { 0.0 },
 +        Kind::Choice { names } => (whole as usize).min(names.len().max(1) - 1) as f32,
 +    }
++}
++
++/// A time in ms as the parameter can have it: half, or half again, if it is too
++/// long, so that it stays in step.
++pub fn fitting(parameter: &Parameter, ms: u32) -> u16 {
++    let mut ms = ms.min(16_000);
++    while ms > 1 && value_of(parameter, ms as u16) + 0.5 < ms as f32 {
++        ms = (ms + 1) / 2;
++    }
++    whole(parameter, value_of(parameter, ms as u16))
 +}
 +
 +struct Writer<'a> {
@@ -1821,7 +1866,7 @@ index c87bf0ff..cd95194f 100644
  #[inline(always)]
  pub fn clamp(val: f32, min: f32, max: f32) -> f32 {
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..740027db 100644
+index fd9cf285..d4924bee 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,14 @@ use crate::effect_replacement_config;
@@ -2231,7 +2276,7 @@ index fd9cf285..740027db 100644
      if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
          unsafe { deactivate_editor_for_effect_change() };
      }
-@@ -328,6 +629,126 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
+@@ -328,6 +629,131 @@ pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refres
      continuation
  }
  
@@ -2275,8 +2320,13 @@ index fd9cf285..740027db 100644
 +/// hook (0x102 the MIDI clock, 0x103 whose a pad is). 0x104 with a function in
 +/// `value` gives the dialog a picture to show while it has no text.
 +const DIALOG_MAGIC: u32 = 0x4c46_4f31;
-+/// 1 a page of ours, 2 an instrument's (OCTO, GRANA), 4 the mixer's with TAP going to it.
++/// 1 a page of ours, 2 an instrument's (OCTO, GRANA), 4 the mixer's with TAP going to it,
++/// 16 with any of them: TAP is the effect's all the same (1.7).
 +static OTHER_PAGE_OPEN: AtomicU32 = AtomicU32::new(0);
++
++fn tap_is_ours() -> bool {
++    matches!(OTHER_PAGE_OPEN.load(Ordering::Acquire), 0 | 16..)
++}
 +
 +/// Between our effects and the instruments (0x105), read and written by the
 +/// audio interrupt: nonzero = the processor was not enough for both and the
@@ -2358,7 +2408,7 @@ index fd9cf285..740027db 100644
  #[function_entry_hook(mixer_apply_channel_parameter)]
  pub unsafe fn effect_replacements_encoder_event(
      channel: u32,
-@@ -336,6 +757,18 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -336,6 +762,18 @@ pub unsafe fn effect_replacements_encoder_event(
      delta: i32,
      value: u32,
  ) {
@@ -2377,7 +2427,7 @@ index fd9cf285..740027db 100644
      let slot = unsafe { mixer_get_efx_type(0) };
      let count = parameter_count(slot);
      if unsafe { current_window.read() } != RECORDER_WINDOW
-@@ -364,7 +797,9 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -364,7 +802,9 @@ pub unsafe fn effect_replacements_encoder_event(
          DUAL_EFFECT_EDIT_DROPPED.fetch_add(1, Ordering::Relaxed);
      } else if preview_gate {
          let ring = (channel & 0x7) as usize;
@@ -2388,7 +2438,7 @@ index fd9cf285..740027db 100644
              controls.preview_ring_position(EFFECT_STATE as *mut u8, ring, step as i32)
          }) {
              PARAMETER_RING_POSITIONS[ring].store(position, Ordering::Release);
-@@ -377,9 +812,34 @@ pub unsafe fn effect_replacements_encoder_event(
+@@ -377,9 +817,34 @@ pub unsafe fn effect_replacements_encoder_event(
      hook_done()
  }
  
@@ -2419,12 +2469,12 @@ index fd9cf285..740027db 100644
  pub unsafe fn effect_replacements_tap_event() {
 -    if unsafe { current_window.read() } != RECORDER_WINDOW {
 +    if unsafe { current_window.read() } != RECORDER_WINDOW
-+        || OTHER_PAGE_OPEN.load(Ordering::Acquire) != 0
++        || !tap_is_ours()
 +    {
          return hook_continue();
      }
      let slot = unsafe { mixer_get_efx_type(0) };
-@@ -387,22 +847,8 @@ pub unsafe fn effect_replacements_tap_event() {
+@@ -387,22 +852,8 @@ pub unsafe fn effect_replacements_tap_event() {
          1 if replacement_for(slot).is_some()
              && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot =>
          {
@@ -2449,7 +2499,7 @@ index fd9cf285..740027db 100644
              }
              hook_done()
          }
-@@ -428,6 +874,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -428,6 +879,10 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
          PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
          unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
      }
@@ -2460,7 +2510,7 @@ index fd9cf285..740027db 100644
      let continuation = hook_continue(mode, event);
      if mode < 10 {
          DUAL_EFFECT_PANEL_MODE.store(mode, Ordering::Release);
-@@ -437,6 +887,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
+@@ -437,6 +892,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
  
  #[function_entry_hook(l6max_encoder_ring_pattern_apply)]
  pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u32) {
@@ -2468,7 +2518,7 @@ index fd9cf285..740027db 100644
      if ring < 8 && DRAWING_PARAMETER_RINGS.load(Ordering::Acquire) == 0 {
          STOCK_RING_PATTERNS[ring as usize].store(pattern, Ordering::Relaxed);
          STOCK_RING_VALUES[ring as usize].store(value, Ordering::Relaxed);
-@@ -444,6 +895,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
+@@ -444,6 +900,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
      }
      if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
          && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
@@ -2476,7 +2526,7 @@ index fd9cf285..740027db 100644
      {
          let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
          return hook_continue(ring, PARAMETER_RING_PATTERN, position);
-@@ -458,16 +910,22 @@ pub unsafe fn effect_replacements_stream_entry() {
+@@ -458,16 +915,22 @@ pub unsafe fn effect_replacements_stream_entry() {
      DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
      let continuation = hook_continue();
      let slot = unsafe { mixer_get_efx_type(0) };
@@ -2509,7 +2559,7 @@ index fd9cf285..740027db 100644
      }
      continuation
  }
-@@ -487,8 +945,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
+@@ -487,8 +950,24 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
          SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
          2
      } else {
@@ -2535,7 +2585,7 @@ index fd9cf285..740027db 100644
      if replacement_for(slot).is_none() || !callback_enter() {
          unsafe { clear_callback_output(descriptor) };
          return;
-@@ -516,7 +990,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+@@ -516,7 +995,50 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
      if buffer.is_null() || control_target.is_null() || control_source.is_null() {
          return false;
      }
@@ -2587,7 +2637,7 @@ index fd9cf285..740027db 100644
      for frame in 0..BLOCK_SIZE {
          // Room and Spring receive the mixed send in the same planar buffer
          // where they return the stereo wet signal.
-@@ -585,10 +1102,26 @@ fn process_control_event(slot: u32) {
+@@ -585,10 +1107,26 @@ fn process_control_event(slot: u32) {
      }
      let encoder = ((event >> 1) & 0x7) as usize;
      let delta = ((event >> 8) as u16 as i16) as i32;
@@ -3384,9 +3434,18 @@ index 2e684b14..b9474431 100644
      }
  }
 diff --git a/patches/menu-loader/src/payload.rs b/patches/menu-loader/src/payload.rs
-index 77a474f4..7fa3ba84 100644
+index 77a474f4..66747be8 100644
 --- a/patches/menu-loader/src/payload.rs
 +++ b/patches/menu-loader/src/payload.rs
+@@ -19,7 +19,7 @@ use core::ptr::{addr_of, read_volatile as read, write_volatile as write};
+ const MAX_STATIC_PAYLOADS: usize = 32;
+ const MAX_PATCHES_PER_PAYLOAD: u16 = 32;
+ const MAX_MENU_GROUPS: u32 = 32;
+-const MAX_MENU_ITEMS: u32 = 64;
++const MAX_MENU_ITEMS: u32 = 160;
+ /// Stock `.data`; anything outside it is a heap block.
+ const DATA_START: usize = 0x8020_0000;
+ const DATA_END: usize = 0x8020_a100;
 @@ -99,6 +99,16 @@ unsafe fn add_text(state: *mut State, parts: &[&[u8]]) -> u16 {
              return 0;
          }

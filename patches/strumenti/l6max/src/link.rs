@@ -443,7 +443,7 @@ impl Link {
 }
 
 /// The effects' own patch answers (0x106): see `keeper.rs` in efx-loader.
-fn effects(what: u32, at: u32) {
+pub fn effects(what: u32, at: u32) {
     unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, 0x106, 0, at as i32, what) };
 }
 

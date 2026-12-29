@@ -128,7 +128,60 @@ menu_items! {
     LEVEL_4 => "Normali" => action(grana_pads);
     LEVEL_4 => "Strati" => action(grana_pads);
     SUBMENU => "Processore" => action(grana_meter);
-    MAIN => "Sequencer" => action(seq_open);
+    MAIN => "Sequencer" => submenu(open_seq);
+    SUBMENU => "Apri" => action(seq_open);
+    SUBMENU => "Tempo" => submenu(open_seq_tempo);
+    LEVEL_3 => "Comune" => action(seq_tempo);
+    LEVEL_3 => "Del pattern" => action(seq_tempo);
+    SUBMENU => "TAP" => submenu(open_seq_tap);
+    LEVEL_3 => "Spento" => action(seq_tap);
+    LEVEL_3 => "Acceso" => action(seq_tap);
+    SUBMENU => "Delay a tempo" => submenu(open_seq_delay);
+    LEVEL_3 => "Spento" => action(seq_delay);
+    LEVEL_3 => "1/16" => action(seq_delay);
+    LEVEL_3 => "1/8 terzina" => action(seq_delay);
+    LEVEL_3 => "1/8" => action(seq_delay);
+    LEVEL_3 => "1/8 puntato" => action(seq_delay);
+    LEVEL_3 => "1/4 terzina" => action(seq_delay);
+    LEVEL_3 => "1/4" => action(seq_delay);
+    LEVEL_3 => "1/4 puntato" => action(seq_delay);
+    LEVEL_3 => "1/2" => action(seq_delay);
+    SUBMENU => "Segui i passi" => submenu(open_seq_chase);
+    LEVEL_3 => "No" => action(seq_chase);
+    LEVEL_3 => "Si" => action(seq_chase);
+    SUBMENU => "Uscita" => submenu(open_seq_output);
+    LEVEL_3 => "Interno" => action(seq_output);
+    LEVEL_3 => "MIDI OUT" => action(seq_output);
+    LEVEL_3 => "Tutti e due" => action(seq_output);
+    SUBMENU => "Canale MIDI" => submenu(open_seq_channel);
+    LEVEL_3 => "1" => action(seq_channel);
+    LEVEL_3 => "2" => action(seq_channel);
+    LEVEL_3 => "3" => action(seq_channel);
+    LEVEL_3 => "4" => action(seq_channel);
+    LEVEL_3 => "5" => action(seq_channel);
+    LEVEL_3 => "6" => action(seq_channel);
+    LEVEL_3 => "7" => action(seq_channel);
+    LEVEL_3 => "8" => action(seq_channel);
+    LEVEL_3 => "9" => action(seq_channel);
+    LEVEL_3 => "10" => action(seq_channel);
+    LEVEL_3 => "11" => action(seq_channel);
+    LEVEL_3 => "12" => action(seq_channel);
+    LEVEL_3 => "13" => action(seq_channel);
+    LEVEL_3 => "14" => action(seq_channel);
+    LEVEL_3 => "15" => action(seq_channel);
+    LEVEL_3 => "16" => action(seq_channel);
+    SUBMENU => "Clock" => submenu(open_seq_clock);
+    LEVEL_3 => "Interno" => action(seq_clock);
+    LEVEL_3 => "Esterno" => action(seq_clock);
+    SUBMENU => "Invia clock" => submenu(open_seq_send);
+    LEVEL_3 => "No" => action(seq_send);
+    LEVEL_3 => "Si" => action(seq_send);
+    SUBMENU => "Note MIDI" => submenu(open_seq_whole);
+    LEVEL_3 => "Massimo 4" => action(seq_whole);
+    LEVEL_3 => "Tutte" => action(seq_whole);
+    SUBMENU => "CC" => submenu(open_seq_smooth);
+    LEVEL_3 => "A scatti" => action(seq_smooth);
+    LEVEL_3 => "Morbidi" => action(seq_smooth);
 }
 
 // ---------------------------------------------------------------- places
@@ -416,7 +469,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         unsafe { link.step() };
         edit::long_step();
         edit::refresh();
-        seq::step_lamps(&mut playing);
+        seq::work(&mut playing);
         let page = edit::active().and_then(grana_page);
         // Out, the meter's page has nothing to draw: it is there to measure.
         let page = page.filter(|&page| page != grana::SETUP || grana::on());
@@ -746,6 +799,12 @@ unsafe extern "C" fn seq_open() -> u32 {
     0
 }
 
+unsafe extern "C" fn open_seq() -> u32 {
+    // Its settings are read from the card with the task.
+    ensure_task();
+    unsafe { menu_open_inside() }
+}
+
 unsafe extern "C" fn open_settings() -> u32 {
     unsafe { menu_open_inside() }
 }
@@ -777,5 +836,15 @@ settings! {
     open_grana_hold(u32::from(grana::keys::hold())), grana_hold(|row| grana::set_setting(0, row));
     open_grana_channel(grana::keys::channel()), grana_channel(|row| grana::set_setting(1, row));
     open_grana_outputs(grana::outputs()), grana_outputs(|row| grana::set_setting(2, row));
+    open_seq_tempo(seq::option(seq::OWN_TEMPO_AT)), seq_tempo(|row| seq::choose(seq::OWN_TEMPO_AT, row));
+    open_seq_tap(seq::option(seq::TAP_AT)), seq_tap(|row| seq::choose(seq::TAP_AT, row));
+    open_seq_delay(seq::option(seq::DELAY_AT)), seq_delay(|row| seq::choose(seq::DELAY_AT, row));
+    open_seq_chase(seq::option(seq::CHASE_AT)), seq_chase(|row| seq::choose(seq::CHASE_AT, row));
+    open_seq_output(seq::option(seq::OUTPUT_AT)), seq_output(|row| seq::choose(seq::OUTPUT_AT, row));
+    open_seq_channel(seq::option(seq::CHANNEL_AT)), seq_channel(|row| seq::choose(seq::CHANNEL_AT, row));
+    open_seq_clock(seq::option(seq::FOLLOW_AT)), seq_clock(|row| seq::choose(seq::FOLLOW_AT, row));
+    open_seq_send(seq::option(seq::SEND_AT)), seq_send(|row| seq::choose(seq::SEND_AT, row));
+    open_seq_whole(seq::option(seq::WHOLE_AT)), seq_whole(|row| seq::choose(seq::WHOLE_AT, row));
+    open_seq_smooth(seq::option(seq::SMOOTH_AT)), seq_smooth(|row| seq::choose(seq::SMOOTH_AT, row));
     open_grana_pads(grana::pads_play()), grana_pads(|row| grana::set_setting(3, row));
 }

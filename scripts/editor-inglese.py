@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.7 (il mixer mostra 1.41; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.7 (the mixer shows 1.41; based on Zoom 1.10); also works from 1.3 on
+per firmware Extended 1.8 (il mixer mostra 1.43; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.8 (the mixer shows 1.43; based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -268,7 +268,7 @@ id="stepTitle">Passo 1< ⇒ id="stepTitle">Step 1<
 <h2>Generali < ⇒ <h2>Common <
 <h2>Swing, arpeggio, CC < ⇒ <h2>Swing, arpeggio, CC <
 AUX 1, seconda pagina ⇒ AUX 1, second page
-<h2>Uscite <span class="pill">AUX 1, terza pagina ⇒ <h2>Outputs <span class="pill">AUX 1, third page
+<h2>Opzioni < ⇒ <h2>Options <
 ['Cromatica', ⇒ ['Chromatic',
 ['Maggiore', [0, 2, ⇒ ['Major', [0, 2,
 ['Minore', [0, 2, ⇒ ['Minor', [0, 2,
@@ -319,6 +319,10 @@ name: 'Canale MIDI OUT', ⇒ name: 'MIDI OUT channel',
 name: 'Clock', choices: ['Interno', 'Esterno'] ⇒ name: 'Clock', choices: ['Internal', 'External']
 name: 'Invia clock', choices: ['No', 'Sì'] ⇒ name: 'Send clock', choices: ['No', 'Yes']
 name: 'Note MIDI', choices: ['Al massimo 4', 'Tutte'] ⇒ name: 'MIDI notes', choices: ['4 at most', 'All']
+name: 'Tempo', choices: ['Comune', 'Del pattern'] ⇒ name: 'Tempo', choices: ['Common', 'The pattern\'s']
+choices: ['Dell\'effetto', 'Del sequencer'] ⇒ choices: ['The effect\'s', 'The sequencer\'s']
+name: 'Segui i passi', choices: ['No', 'Sì'] ⇒ name: 'Follow steps', choices: ['No', 'Yes']
+name: 'Delay a tempo', choices: ['Spento', '1/16', '1/8 terzina', '1/8', '1/8 puntato', '1/4 terzina', '1/4', '1/4 puntato', '1/2'] ⇒ name: 'Delays in time', choices: ['Off', '1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2']
 ['Suona', 'Muto', 'Saltato'] ⇒ ['Plays', 'Muted', 'Skipped']
 name: 'Nota', on: ⇒ name: 'Note', on:
 name: 'Accordo', on: ⇒ name: 'Chord', on:

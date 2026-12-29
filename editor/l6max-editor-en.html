@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>L6max Extended 1.7 – Editor</title>
+<title>L6max Extended 1.8 – Editor</title>
 <style>
 :root{
   --bg:#15171a; --panel:#1f2226; --panel2:#272b30; --line:#353a41; --text:#e6e8eb; --dim:#9aa1aa;
@@ -152,7 +152,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.7 (the mixer shows 1.41; based on Zoom 1.10); also works from 1.3 on</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="The firmware version this editor is made for" style="font-size:.5em;font-weight:400;opacity:.75">for firmware Extended 1.8 (the mixer shows 1.43; based on Zoom 1.10); also works from 1.3 on</small></h1>
   <button id="btnConnect" class="primary">Connect</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -320,9 +320,9 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
         <div class="hint" id="laneHint"></div>
       </div>
       <div class="card"><h2 id="stepTitle">Step 1</h2><div class="knobs" id="stepKnobs"></div></div>
-      <div class="card"><h2>Common <span class="pill">AUX 1</span></h2><div class="knobs" data-places="0"></div></div>
-      <div class="card"><h2>Swing, arpeggio, CC <span class="pill">AUX 1, second page</span></h2><div class="knobs" data-places="8"></div></div>
-      <div class="card"><h2>Outputs <span class="pill">AUX 1, third page</span></h2><div class="knobs" data-places="16"></div></div>
+      <div class="card"><h2>Common <span class="pill">AUX 1</span></h2><div class="knobs" data-places="0,1,2,3,4,5,6,7"></div></div>
+      <div class="card"><h2>Swing, arpeggio, CC <span class="pill">AUX 1, second page</span></h2><div class="knobs" data-places="8,9,10,21,12,13,14,15"></div></div>
+      <div class="card"><h2>Options <span class="pill">Menu → Sequencer</span></h2><div class="knobs" data-places="22,23,25,24,16,17,18,19,20,11"></div></div>
     </div>
     <div class="card presets" data-presets="5"></div>
   </div>
@@ -1151,7 +1151,7 @@ const goodName = (inst, s) => s.normalize('NFD').toUpperCase().replace(/[^ A-Z0-
 function bankFile(inst) {
   const s = inst.s;
   const third = inst.id === 2 ? s.outputs | s.pads << 8 | s.input << 16 : 0, p = s.values;
-  const own = inst.seq ? [p[2], p[17], p[18] | p[16] << 1 | p[19] << 3 | p[20] << 4] : [s.hold, s.channel, third];
+  const own = inst.seq ? [p[2], p[17], p[18] | p[16] << 1 | p[19] << 3 | p[20] << 4 | (p.length > 22 ? p[22] << 5 | (p[23] ^ 1) << 6 | p[24] << 7 | p[25] << 8 : 0)] : [s.hold, s.channel, third];
   const words = [inst.magic, 1, 0, s.curBank === s.bank ? s.cur : 0, ...own, 0, ...inst.table.flat()];
   words[2] = sumOf(words.slice(3));
   return Uint8Array.from(toBytes(words));
@@ -1183,6 +1183,8 @@ function instState(inst, b) {
     s.values = Array.from({ length: 22 }, (_, n) => v.getUint16(r + 2 * n, true));
     s.heard = v.getUint16(r + 44, true);
     s.sums = Array.from({ length: 8 }, (_, n) => v.getUint16(r + 46 + 2 * n, true));
+    // Dal firmware 1.43: di chi è il tempo, TAP, segui i passi, delay a tempo.
+    if (b.length >= r + 70) for (let n = 0; n < 4; n++) s.values.push(v.getUint16(r + 62 + 2 * n, true));
   } else {
     s.values = b.slice(r, r + 52);
     s.layers = [0, 1, 2, 3].map(n => ({
@@ -1693,7 +1695,7 @@ const IN_SCALE = 40, NOTE_LOW = 12, NOTE_HIGH = 115, STEPS = 64;
 const CC_NAMES = { 1: 'modulation', 2: 'breath', 5: 'glide', 7: 'volume', 10: 'pan', 11: 'expression', 64: 'pedal', 71: 'resonance', 72: 'release', 73: 'attack', 74: 'cutoff', 75: 'decay', 91: 'reverb', 93: 'chorus' };
 const gateText = v => v >= 100 ? 'Legato' : v + ' %';
 /** I valori di AUX 1, nell'ordine del firmware. */
-const PLACE = { LENGTH: 0, TEMPO: 2, SCALE: 3, TONIC: 4, GATE: 6, NUMBERS: 12, FOLLOW: 18, VELOCITY: 21 };
+const PLACE = { LENGTH: 0, TEMPO: 2, SCALE: 3, TONIC: 4, GATE: 6, NUMBERS: 12, FOLLOW: 18, VELOCITY: 21, OWN_TEMPO: 22 };
 const PLACE_SPEC = [
   { name: 'Length', min: 1, max: STEPS, text: v => v + (v === 1 ? ' step' : ' steps') },
   { name: 'Division', choices: ['1/1', '1/2', '1/4', '1/4 T', '1/8', '1/8 T', '1/16', '1/16 T', '1/32'] },
@@ -1714,6 +1716,10 @@ const PLACE_SPEC = [
   { name: 'Send clock', choices: ['No', 'Yes'] },
   { name: 'MIDI notes', choices: ['4 at most', 'All'] },
   { name: 'Velocity', min: 1, max: 127, text: String },
+  { name: 'Tempo', choices: ['Common', 'The pattern\'s'] },
+  { name: 'TAP', choices: ['The effect\'s', 'The sequencer\'s'] },
+  { name: 'Follow steps', choices: ['No', 'Yes'] },
+  { name: 'Delays in time', choices: ['Off', '1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2'] },
 ];
 const STATES = ['Plays', 'Muted', 'Skipped'];
 /** Quello che si disegna sui passi: byte del passo, valori, come si legge, quello di partenza. */
@@ -1767,6 +1773,8 @@ function laneValue(l, b) {
 /* Quello che c'è in un pattern salvato. */
 const SEQ_OWN = [0, 1, 3, 4, 5, 6, 7, 21, 8, 9, 10, 11, 12, 13, 14, 15], FIRST_CC = [74, 71, 73, 72];
 function seqPreset(words, index) {
+  // Il tempo è del pattern solo se lo dice l'opzione, e se quel pattern ne ha uno.
+  if (index === PLACE.TEMPO) return seq.s && seq.s.values[PLACE.OWN_TEMPO] && words[167] || null;
   const at = SEQ_OWN.indexOf(index);
   if (at < 0) return null;
   const v = words[163 + (at >> 2)] >>> 8 * (at & 3) & 255;
@@ -1950,8 +1958,8 @@ function buildSeq() {
       b => { const [v, own] = laneValue(l, b); return own && v != null ? v : low; }, v => set(page)(v < l.min ? null : v));
   });
 
-  $$('#tab-seq [data-places]').forEach(row => PLACE_SPEC.slice(+row.dataset.places, +row.dataset.places + 8).forEach((spec, k) => {
-    const i = +row.dataset.places + k, o = { ...spec, set: v => { setValue(seq, i, v); drawSteps(); }, home: () => presetValue(seq, i) };
+  $$('#tab-seq [data-places]').forEach(row => row.dataset.places.split(',').map(Number).forEach(i => {
+    const spec = PLACE_SPEC[i], o = { ...spec, set: v => { setValue(seq, i, v); drawSteps(); }, home: () => presetValue(seq, i) };
     row.appendChild(seq.ctl[i] = spec.choices ? makeChoice(o) : makeKnob(o));
   }));
 }
@@ -2027,6 +2035,7 @@ function renderStepKnobs(now) {
 }
 function renderSeq() {
   const t = seq.ctl[PLACE.TEMPO];
+  seq.ctl.forEach((k, i) => { k.style.display = i < seq.s.values.length ? '' : 'none'; });
   if (seq.s.values[PLACE.FOLLOW] || seq.wasFollowing) t.show(t.value, true);
   seq.wasFollowing = seq.s.values[PLACE.FOLLOW];
   checkSteps();
