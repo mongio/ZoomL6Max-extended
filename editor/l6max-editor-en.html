@@ -231,6 +231,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
       <label>Channel filters <span class="pill">hold FREQ</span></label>
       <button id="filterOn">ON</button>
       <select id="filterRing" aria-label="Filter resonance"><option value="0">Light resonance</option><option value="1">Medium resonance</option><option value="2">Strong resonance</option></select>
+      <select id="filterTravel" aria-label="Filter travel"><option value="0">Normal travel</option><option value="1">Quick travel</option><option value="2">Snappy travel</option></select>
       <span class="hint">The channel's button says whether it has the filter. To the left it closes from the highs down to silence, to the right from the lows.</span>
     </div>
     <div class="hint">From firmware 1.29 the values are read from the mixer as soon as you connect, and follow what you do there. With older firmware only the controls you touch are updated.</div>
@@ -1855,7 +1856,10 @@ function setFilter(what, value) {
 function filterText(v) {
   if (v === 0) return 'closed';
   if (v === 64) return 'open';
-  const hz = v > 64 ? 20 * 2 ** ((v - 64) * 9.23 / 63) : 20000 * 2 ** ((v - 64) * 9.4 / 64);
+  const travel = ext.movers ? ext.movers.ring >> 4 : 0;
+  let way = v > 64 ? (v - 64) / 63 : (64 - v) / 64;
+  way = travel === 2 ? Math.sqrt(way) : travel === 1 ? (way + Math.sqrt(way)) / 2 : way;
+  const hz = v > 64 ? 20 * 2 ** (way * 9.23) : 20000 * 2 ** (way * -9.4);
   return (v > 64 ? 'HP ' : 'LP ') + (hz < 999.5 ? Math.round(hz) + ' Hz' : (hz / 1000).toFixed(hz < 9950 ? 1 : 0) + ' kHz');
 }
 function moversState(b) {
@@ -1937,7 +1941,8 @@ function buildLfos() {
     renderMovers();
   });
   $('#filterOn').addEventListener('click', () => { if (ext.movers) setFilter(0, ext.movers.on ? 0 : 1); });
-  $('#filterRing').addEventListener('change', e => { if (ext.movers) setFilter(1, +e.target.value); });
+  $('#filterRing').addEventListener('change', e => { if (ext.movers) setFilter(1, ext.movers.ring & 0x70 | +e.target.value); });
+  $('#filterTravel').addEventListener('change', e => { if (ext.movers) setFilter(1, ext.movers.ring & 15 | +e.target.value << 4); });
 }
 function renderMovers(all) {
   const m = ext.ok && st.edOut ? ext.movers : null, now = Date.now();
@@ -1957,7 +1962,8 @@ function renderMovers(all) {
   if (!m) return;
   $('#filterOn').classList.toggle('on', !!m.on);
   put($('#filterOn'), 'textContent', m.on ? 'ON' : 'OFF');
-  put($('#filterRing'), 'value', String(m.ring));
+  put($('#filterRing'), 'value', String(m.ring & 15));
+  put($('#filterTravel'), 'value', String(m.ring >> 4));
   $$('#lfoScenes [data-ls]').forEach(b => b.classList.toggle('on', +b.dataset.ls === lfoUi.scene));
   $$('#lfoCopy option').forEach(o => { o.disabled = o.value === String(lfoUi.scene); });
   lfoUi.cards.forEach((ui, n) => {

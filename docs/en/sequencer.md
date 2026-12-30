@@ -79,7 +79,7 @@ What you choose once is in **Menu → Sequencer**, not under the encoders.
 
 - **The tempo is always saved with the pattern**, with Common too. Patterns saved before 1.43 have none and keep the one there is.
 - **Nobody changes the sequencer's tempo** but you and the external clock. The delays follow it, never the other way round.
-- **Delays in time** is with the effects, in **Menu → Mixer**: Off, or 1/16 to 1/2 with triplets and dotted ones. TIMELAG, SCIA and CORO DELAY take
+- **Delays in time** is with the effects, in **Menu → Mixer**: Off, or 1/32 triplet to 1 bar, with triplets and dotted ones. TIMELAG, SCIA and CORO DELAY take
   their time from the sequencer. It also works while the sequencer is stopped, and with the external clock. A time too long for the effect is halved (1/2 at 40 BPM
   becomes 1/4 on SCIA). The effect's TIME no longer turns, and TAP only shows it. After power-on it starts when you open the sequencer or a synth.
   Zoom's Delay and Echo stay as they are.

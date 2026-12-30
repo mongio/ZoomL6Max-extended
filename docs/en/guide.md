@@ -187,15 +187,19 @@ One line of up to 64 steps, a note or a chord each, for OCTO, GRANA and MIDI OUT
 
 ## LFOs
 
-**Menu → Mixer → LFO 1** (or LFO 2) opens its page: 1 destination, 2 channel, 3 shape, 4 speed, 5 sync, 6 depth, 8 switches to
-the other LFO. TAP leaves the page and the LFO keeps running.
+**Hold HIGH** (0.7 s), or Menu → Mixer → LFO 1 / LFO 2, to open their page: 1 destination, 2 channel, 3 shape, 4 speed, 5 sync, 6 depth.
+**Press HIGH** to go to the other LFO; hold it again, or press TAP or another button, to close the page. The LFOs keep running.
 
+- **The display** shows the wave, a dot where it is now, what it moves, its time and depth. If the other LFO is active too, its number is on
+  the right with a dot that moves. At the bottom, when needed, why it is not heard (FILTER OFF, for example).
+- **The MUTE buttons** say the name and value of the encoder below them without changing it. HIGH's lamp blinks while the page is open.
+- With the sequencer open holding HIGH does nothing: it is a CC page there. The menu still opens the page.
 - It moves the pan, level, AUX, EFX, **filter** or EQ of a channel, MASTER and SUB OUT, or the effect's parameters (channel set to EFFECT).
 - **QUAD SUB** and **QUAD AUX** move a channel around four speakers, **HEX** around six: MASTER in front, AUX at the sides, SUB OUT behind.
 - With the channel on **GRANA** its four layers turn; encoder 7 says how they follow one another.
 - It moves around the value you set and never changes it: at depth 0 everything is back where it was.
 - A send or a level at zero stays at zero. Two LFOs on the same destination add up.
-- With SYNC it follows the sequencer or the MIDI clock, from 1/16 triplets to 8 bars. At depth 0 it is off.
+- With SYNC it follows the sequencer or the MIDI clock, from 1/16 triplets to 8 bars, triplets and dotted ones included. At depth 0 it is off.
 - The editor sets all of them, those of each scene too.
 
 ## Channel filters
@@ -210,7 +214,8 @@ On the FREQ page, with the filters on:
 
 On the other pages the MUTE buttons are the usual ones and the filters go on.
 
-- **Resonance**: Menu → Mixer → Filter: Light, Medium, Strong, the same for every channel.
+- **Menu → Mixer → Filter**, for every channel: **Resonance** Light, Medium or Strong; **Travel** Normal, Quick or Snappy, that is how soon it
+  bites as you leave the middle. The ends stay the same.
 - Turning them all off keeps channels and cutoffs for the next time. The mid frequency stays as set; to change it turn the filters off.
 - **Scenes**: holding SCENE saves channels and cutoffs, not the main switch, which is only yours. The filters are off when the mixer starts.
 - **Recording**: the MASTER track takes the filter, the channels' own tracks stay clean.

@@ -9,6 +9,7 @@
 
 use super::linea::{CHUNK, blend, soften, tape};
 use super::math::exp2;
+pub use super::math::root;
 use super::view::Seen;
 
 pub const VOICES: usize = 4;
@@ -410,21 +411,6 @@ pub fn raw(phase: f32, shape: f32) -> f32 {
     let x = clamp1(t * (0.8 + shape * 3.0));
     let square = (x * 0.8) * (1.5 - 0.5 * x * x);
     t + (square - t) * shape
-}
-
-/// The square root.
-#[inline(always)]
-pub fn root(x: f32) -> f32 {
-    #[cfg(target_arch = "arm")]
-    {
-        let y: f32;
-        unsafe {
-            core::arch::asm!("vsqrt.f32 {y}, {x}", y = lateout(sreg) y, x = in(sreg) x, options(pure, nomem, nostack));
-        }
-        y
-    }
-    #[cfg(not(target_arch = "arm"))]
-    x.sqrt()
 }
 
 /// The engine as the display sees it, while the interrupt goes on writing it.

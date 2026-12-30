@@ -10,7 +10,7 @@ partendo dal tuo `L6max.bin` 1.10.
 
 ## Cosa c'è (versione 1.8, firmware 1.45)
 
-**In prova (1.46)**: un **[filtro da DJ per ogni canale](docs/guida.md#filtro-dei-canali)** su FREQ tenuto, anche per gli LFO; LFO di ogni scena nell'editor; terzine nel loro SYNC. Solo nell'emulatore, per ora.
+**In prova (1.47)**: un **[filtro da DJ per ogni canale](docs/guida.md#filtro-dei-canali)** su FREQ tenuto, anche per gli LFO; LFO con la loro pagina e il loro display (HIGH tenuto) e quelli di ogni scena nell'editor; delay a tempo da 1/32 a 1 battuta. Solo nell'emulatore, per ora.
 
 **Novità della 1.8**: i **[pad di ogni scena dall'editor](docs/editor.md#pad-per-scena)**, con campione, modo, livello, fade, mandata effetti e uno alla volta; l'editor apre la **microSD del mixer** sul
 computer; **[OCTO](docs/octo.md#il-display)** ha la sua schermata, una figura per ogni coppia di voci, ferma quando sono intonate; le opzioni del sequencer stanno in **[Menu → Sequencer](docs/sequencer.md#il-menu)**: delay a tempo

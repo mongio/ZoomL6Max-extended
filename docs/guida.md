@@ -186,14 +186,19 @@ Una linea fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MI
 
 ## LFO
 
-**Menu → Mixer → LFO 1** (o LFO 2) apre la sua pagina: 1 destinazione, 2 canale, 3 forma, 4 velocità, 5 sync, 6 profondità,
-8 passa all'altro LFO. Si esce con TAP e l'LFO continua.
+**HIGH tenuto** (0,7 s), o Menu → Mixer → LFO 1 / LFO 2, apre la loro pagina: 1 destinazione, 2 canale, 3 forma, 4 velocità, 5 sync,
+6 profondità. **HIGH premuto** passa all'altro LFO; HIGH tenuto di nuovo, TAP o un altro pulsante chiudono, e gli LFO continuano.
+
+- **Il display** mostra l'onda, il punto dov'è adesso, che cosa muove, il tempo e la profondità. Se anche l'altro LFO è attivo, a destra
+  c'è il suo numero con un punto che si muove. In basso, se serve, perché non si sente (per esempio FILTRO SPENTO).
+- **I MUTE** dicono nome e valore dell'encoder che hanno sotto, senza cambiarlo. La spia di HIGH lampeggia finché la pagina è aperta.
+- Con il sequencer aperto HIGH tenuto non vale: lì è la sua pagina dei CC. Dal menu si apre lo stesso.
 
 - Muove pan, livello, AUX, EFX, **filtro** ed EQ di un canale, MASTER e SUB OUT, oppure i parametri dell'effetto (canale su EFFETTO).
 - **QUAD SUB** e **QUAD AUX** fanno girare un canale su quattro casse, **ESA** su sei: MASTER davanti, AUX ai lati, SUB OUT dietro.
 - Con il canale su **GRANA** girano i suoi quattro strati; l'encoder 7 dice come si seguono.
 - Gira attorno al valore impostato e non lo cambia: a profondità 0 tutto torna com'era.
-- **SYNC** va da 1/16 terzinato a 8 battute, e segue il sequencer o il clock MIDI.
+- **SYNC** va da 1/16 terzinato a 8 battute, con terzine e puntati, e segue il sequencer o il clock MIDI.
 - Dall'editor si regolano tutti, anche quelli di ogni scena.
 
 [Tutti i dettagli](../patches/aux-stereo/README.md).
@@ -210,7 +215,8 @@ Sulla pagina FREQ, a filtri accesi:
 
 Sulle altre pagine i MUTE sono quelli di sempre e i filtri continuano a suonare.
 
-- **Risonanza**: Menu → Mixer → Filtro: Leggera, Media, Forte. Vale per tutti i canali.
+- **Menu → Mixer → Filtro**, per tutti i canali: **Risonanza** Leggera, Media o Forte; **Corsa** Normale, Rapida o Scattante, cioè quanto presto
+  morde lasciando il centro. Gli estremi non cambiano.
 - Spegnendoli tutti, canali e tagli restano: riaccendendo ritrovi tutto. La frequenza dei medi resta quella impostata; per cambiarla spegni i filtri.
 - **Scene**: tenendo premuto SCENE si salvano canali e tagli. L'accensione generale no: la decidi solo tu. All'accensione del mixer i filtri sono spenti.
 - **Registrazione**: la traccia MASTER prende il filtro, le tracce dei singoli canali restano pulite.

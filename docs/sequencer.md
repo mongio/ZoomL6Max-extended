@@ -77,7 +77,7 @@ Quello che si sceglie una volta sta in **Menu → Sequencer**, non sotto gli enc
 
 - **Il tempo si salva sempre con il pattern**, anche con Comune. Quelli salvati prima della 1.43 non ne hanno uno e tengono quello che c'è.
 - **Nessuno cambia il tempo del sequencer** tranne te e il clock esterno. I delay lo seguono, mai il contrario.
-- **Delay a tempo** sta fra gli effetti, in **Menu → Mixer**: Spento, o da 1/16 a 1/2 con terzine e puntati. TIMELAG, SCIA e CORO DELAY prendono il
+- **Delay a tempo** sta fra gli effetti, in **Menu → Mixer**: Spento, o da 1/32 terzina a 1 battuta, con terzine e puntati. TIMELAG, SCIA e CORO DELAY prendono il
   tempo dal sequencer. Vale anche a sequencer fermo, e con il clock esterno. Se il tempo è troppo lungo per l'effetto si dimezza (1/2 a 40 BPM su SCIA
   diventa 1/4). Il TEMPO dell'effetto non si gira più e TAP lo mostra soltanto. Dopo l'accensione parte quando apri il sequencer o uno strumento.
   Delay ed Echo di Zoom restano come sono.

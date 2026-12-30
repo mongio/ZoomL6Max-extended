@@ -4,8 +4,8 @@ Due aggiunte al mixer: due LFO (0.8, ampliati nella 0.9 e nella 1.0) e l'AUX ste
 
 # I due LFO
 
-**Menu → Mixer → LFO 1** (o **LFO 2**) apre la pagina dell'LFO sulla schermata
-principale. Gli encoder dei canali diventano:
+**HIGH tenuto**, o **Menu → Mixer → LFO 1** / **LFO 2**, apre la loro pagina: dalla 1.47 pagina e display sono di `patches/strumenti`
+(`lfo/`), che chiede qui valori e testi (`comune/lfo_ask.rs`). Gli encoder dei canali diventano:
 
 | Encoder | Parametro |
 | --- | --- |
@@ -13,12 +13,12 @@ principale. Gli encoder dei canali diventano:
 | 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT, EFFETTO, GRANA |
 | 3 | FORMA: seno, triangolo, rampa su, rampa giù, quadra, casuale |
 | 4 | VELOCITÀ: da 0,02 a 10 Hz |
-| 5 | SYNC: off, 1/16 terzina, 1/16, 1/8 terzina, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
+| 5 | SYNC: off, 1/16 terzina, 1/16, 1/8 terzina, 1/8, 1/8 puntato, 1/4 terzina, 1/4, 1/4 puntato, 1/2, 1, 2, 4, 8 battute |
 | 6 | PROFONDITÀ: 0 = spento |
 | 7 | con CANALE su GRANA: come si seguono gli strati |
 | 8 | passa da LFO 1 a LFO 2 e viceversa |
 
-Si esce con **TAP**, con un pulsante di modo (LEVEL, PAN, AUX…) o con MENU.
+HIGH premuto passa all'altro LFO. Si esce con **TAP**, HIGH tenuto, un altro pulsante di modo (LEVEL, PAN, AUX…) o MENU.
 L'LFO continua a girare.
 
 - L'LFO si muove **attorno al valore impostato** e non lo cambia: spento

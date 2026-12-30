@@ -106,6 +106,10 @@ Filtro ⇒ Filter
 Leggera ⇒ Light
 Media ⇒ Medium
 Forte ⇒ Strong
+Risonanza ⇒ Resonance
+Corsa ⇒ Travel
+Rapida ⇒ Quick
+Scattante ⇒ Snappy
 SERVE AUX STEREO ⇒ NEEDS STEREO AUX
 ALZA AUX 1 ⇒ RAISE AUX 1
 ALZA SUB-MIX ⇒ RAISE SUB-MIX

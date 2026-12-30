@@ -64,7 +64,7 @@ use text::{Text, dialog};
 
 config_keys! {
     namespace "octo";
-    // How much the channels' filters ring. Up to 1.25 the place was a part of
+    // How much the channels' filters ring, and from bit 4 how their knobs travel. Up to 1.25 the place was a part of
     // OCTO's one sound, a number over 2.
     FILTER_RING: u32 = { id: 5, schema: 1, default: 1 };
 }
@@ -84,10 +84,15 @@ menu_items! {
     SUBMENU => "1/4 puntato" => action(seq_delay);
     SUBMENU => "1/2" => action(seq_delay);
     SUBMENU => "1 battuta" => action(seq_delay);
-    MIXER => "Filtro" => submenu(open_filter);
-    SUBMENU => "Leggera" => action(filter_ring);
-    SUBMENU => "Media" => action(filter_ring);
-    SUBMENU => "Forte" => action(filter_ring);
+    MIXER => "Filtro" => submenu(open_settings);
+    SUBMENU => "Risonanza" => submenu(open_filter);
+    LEVEL_3 => "Leggera" => action(filter_ring);
+    LEVEL_3 => "Media" => action(filter_ring);
+    LEVEL_3 => "Forte" => action(filter_ring);
+    SUBMENU => "Corsa" => submenu(open_travel);
+    LEVEL_3 => "Normale" => action(filter_travel);
+    LEVEL_3 => "Rapida" => action(filter_travel);
+    LEVEL_3 => "Scattante" => action(filter_travel);
     MAIN => "OCTO" => submenu(open_octo);
     SUBMENU => "Spento" => action(octo_off);
     SUBMENU => "Acceso" => action(octo_on);
@@ -891,6 +896,7 @@ settings! {
     open_seq_tempo(seq::option(seq::OWN_TEMPO_AT)), seq_tempo(|row| seq::choose(seq::OWN_TEMPO_AT, row));
     open_seq_tap(seq::option(seq::TAP_AT)), seq_tap(|row| seq::choose(seq::TAP_AT, row));
     open_filter(filter::ring()), filter_ring(|row| filter::choose_ring(row));
+    open_travel(filter::travel()), filter_travel(|row| filter::choose_travel(row));
     open_seq_delay(seq::delay_row()), seq_delay(|row| seq::choose_delay(row));
     open_seq_chase(seq::option(seq::CHASE_AT)), seq_chase(|row| seq::choose(seq::CHASE_AT, row));
     open_seq_output(seq::option(seq::OUTPUT_AT)), seq_output(|row| seq::choose(seq::OUTPUT_AT, row));

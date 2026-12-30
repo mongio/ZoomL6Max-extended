@@ -36,6 +36,7 @@ Dal firmware 1.29 i valori si leggono dal mixer appena ti colleghi e seguono que
 <label>Filtro dei canali <span class="pill">FREQ tenuto</span></label> ⇒ <label>Channel filters <span class="pill">hold FREQ</span></label>
 <button id="filterOn">ACCESO</button> ⇒ <button id="filterOn">ON</button>
 aria-label="Risonanza del filtro"><option value="0">Risonanza leggera</option><option value="1">Risonanza media</option><option value="2">Risonanza forte</option> ⇒ aria-label="Filter resonance"><option value="0">Light resonance</option><option value="1">Medium resonance</option><option value="2">Strong resonance</option>
+aria-label="Corsa del filtro"><option value="0">Corsa normale</option><option value="1">Corsa rapida</option><option value="2">Corsa scattante</option> ⇒ aria-label="Filter travel"><option value="0">Normal travel</option><option value="1">Quick travel</option><option value="2">Snappy travel</option>
 Il pulsante del canale dice se il filtro ce l'ha. A sinistra chiude dagli alti fino al silenzio, a destra dai bassi. ⇒ The channel's button says whether it has the filter. To the left it closes from the highs down to silence, to the right from the lows.
 <label for="delayTime">Delay a tempo col sequencer</label> ⇒ <label for="delayTime">Delays in time with the sequencer</label>
 <span class="hint">TIMELAG, SCIA e CORO DELAY.</span> ⇒ <span class="hint">TIMELAG, SCIA and CORO DELAY.</span>

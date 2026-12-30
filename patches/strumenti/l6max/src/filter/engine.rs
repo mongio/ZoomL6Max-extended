@@ -11,7 +11,7 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
-use super::math::exp2;
+use super::math::{exp2, root};
 
 pub const FRAMES: usize = 64;
 /// The knob's middle, of 0-127.
@@ -33,13 +33,25 @@ const FLAT: f32 = 1.848;
 const ONE: u32 = 10;
 const ROOM: u32 = 14;
 
+/// How the knob travels: the same steps all along; quicker near the middle, where
+/// little is heard; quicker still.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Travel {
+    Even,
+    Quick,
+    Snappy,
+}
+
 /// Cutoff for a place of the knob, and whether what passes is above it.
-pub fn cutoff(knob: f32) -> (f32, bool) {
-    if knob > CENTRE {
-        (20.0 * exp2((knob - CENTRE) * (9.23 / 63.0)), true)
-    } else {
-        (20_000.0 * exp2((knob - CENTRE) * (9.4 / 64.0)), false)
-    }
+pub fn cutoff(knob: f32, travel: Travel) -> (f32, bool) {
+    let above = knob > CENTRE;
+    let way = if above { (knob - CENTRE) * (1.0 / 63.0) } else { (CENTRE - knob) * (1.0 / 64.0) };
+    let way = match travel {
+        Travel::Even => way,
+        Travel::Quick => 0.5 * (way + root(way)),
+        Travel::Snappy => root(way),
+    };
+    (if above { 20.0 * exp2(way * 9.23) } else { 20_000.0 * exp2(way * -9.4) }, above)
 }
 
 /// The last steps to the left: from all of it to nothing.
@@ -134,7 +146,7 @@ impl Channel {
 
     /// One block of a channel's sides, samples of the mixer in place. True if
     /// it did something.
-    pub fn run(&mut self, on: bool, knob: f32, ring: f32, hertz: f32, sides: &mut [&mut [f32; FRAMES]]) -> bool {
+    pub fn run(&mut self, on: bool, knob: f32, ring: f32, travel: Travel, hertz: f32, sides: &mut [&mut [f32; FRAMES]]) -> bool {
         if self.wet == 0.0 && !on {
             return false;
         }
@@ -178,7 +190,7 @@ impl Channel {
         let mut coefficients = [[0.0f32; 6]; FRAMES / PART];
         for (n, c) in coefficients.iter_mut().enumerate() {
             let knob = if from == to { to } else { from + (to - from) * (n + 1) as f32 / parts as f32 };
-            let g = warp(cutoff(knob).0, hertz);
+            let g = warp(cutoff(knob, travel).0, hertz);
             for (k, c) in [FLAT, damp].into_iter().zip(c.chunks_exact_mut(3)) {
                 if let [a, b, d] = c {
                     *a = 1.0 / (1.0 + g * (g + k));

@@ -1,5 +1,6 @@
 //! Il filtro da DJ provato sul computer.
-use super::filter::*;
+use super::filter::{cutoff as cutoff_of, *};
+fn cutoff(knob: f32) -> (f32, bool) { cutoff_of(knob, Travel::Even) }
 use super::RATES;
 
 const FULL: f32 = 4_294_967_296.0;
@@ -12,7 +13,7 @@ fn through(rate: f32, x: &[f32], mut knob: impl FnMut(usize) -> Knob) -> Vec<f32
         let k = knob(n);
         let mut a: [f32; FRAMES] = std::array::from_fn(|i| block[i] * FULL);
         let mut b = a;
-        channel.run(k.on, k.at, k.ring, rate, &mut [&mut a, &mut b]);
+        channel.run(k.on, k.at, k.ring, Travel::Even, rate, &mut [&mut a, &mut b]);
         assert_eq!(a, b, "i due lati sono uguali");
         out.extend(a.map(|y| y / FULL));
     }
@@ -93,7 +94,7 @@ fn roughness(y: &[f32]) -> f32 { y.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2])
     let mut channel = Channel::NEW;
     let mut a = [0.1 * FULL; FRAMES]; let mut b = a;
     let t = std::time::Instant::now();
-    for _ in 0..75000 { a = [0.1 * FULL; FRAMES]; b = a; channel.run(true, 40.0, 3.5, 48000.0, &mut [&mut a, &mut b]); }
+    for _ in 0..75000 { a = [0.1 * FULL; FRAMES]; b = a; channel.run(true, 40.0, 3.5, Travel::Even, 48000.0, &mut [&mut a, &mut b]); }
     println!("100 s di un canale stereo in {:?} {}", t.elapsed(), a[3] + b[3]);
 }
 /// FILTRO=cartella: una passata su un file f32 mono, da ascoltare o disegnare.
@@ -102,4 +103,12 @@ fn roughness(y: &[f32]) -> f32 { y.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2])
         let g: Vec<String> = (0..10).map(|n| format!("{:6.1}", gain(48000.0, at, ring, 31.25 * 2.0f32.powi(n), 0.02))).collect();
         println!("ring {ring} manopola {at} ({:5.0} Hz): {}", cutoff(at).0, g.join(" "));
     } }
+}
+#[test] fn travels() {
+    for t in [Travel::Even, Travel::Quick, Travel::Snappy] {
+        // Gli estremi sono gli stessi, e in mezzo non torna mai indietro.
+        for end in [0.0, 127.0] { assert!((cutoff_of(end, t).0 / cutoff(end).0 - 1.0).abs() < 1e-3); }
+        for n in 0..127 { let (a, b) = (cutoff_of(n as f32, t), cutoff_of(n as f32 + 1.0, t)); assert!(a.1 != b.1 || b.0 > a.0); }
+        println!("{:?}", [63.0, 60.0, 56.0, 48.0, 32.0, 16.0, 65.0, 68.0, 72.0, 80.0, 96.0, 112.0].map(|k| cutoff_of(k, t).0.round()));
+    }
 }

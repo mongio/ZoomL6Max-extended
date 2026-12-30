@@ -24,7 +24,7 @@ use crate::rust::prelude::*;
 
 #[path = "engine.rs"]
 mod engine;
-use engine::{CENTRE, Channel, FRAMES, RINGS, cutoff};
+use engine::{CENTRE, Channel, FRAMES, RINGS, Travel, cutoff};
 
 /// The page of FREQ, as the mixer numbers its modes.
 pub const MODE: u32 = 1;
@@ -36,7 +36,8 @@ static STATE: Filters = Filters {
     knobs: [const { AtomicU32::new(MIDDLE) }; CHANNELS],
     moves: [const { AtomicU32::new(0) }; CHANNELS],
 };
-/// Which of the menu's three; read from the settings with the first use.
+/// How much they ring, one of the menu's three, and in bits 4-5 how the knobs
+/// travel; read from the settings with the first use.
 #[unsafe(link_section = ".data.octo")]
 static RING: AtomicU32 = AtomicU32::new(1);
 /// The audio's own.
@@ -74,26 +75,50 @@ pub fn set_knob(channel: usize, to: u32) {
     }
 }
 
-pub fn ring() -> u32 {
+/// Both choices, as they are kept.
+pub fn ways() -> u32 {
     RING.load(Relaxed)
 }
 
+pub fn ring() -> u32 {
+    ways() & 15
+}
+
+pub fn travel() -> u32 {
+    ways() >> 4
+}
+
 pub fn choose_ring(which: u32) {
-    let which = which.min(RINGS.len() as u32 - 1);
-    if RING.swap(which, Relaxed) != which {
+    choose(which, travel());
+}
+
+pub fn choose_travel(which: u32) {
+    choose(ring(), which);
+}
+
+pub fn choose(ring: u32, travel: u32) {
+    let both = ring.min(2) | travel.min(2) << 4;
+    if RING.swap(both, Relaxed) != both {
+        edit::stale();
         let _ = unsafe { Config::connect() }.and_then(|config| {
-            super::FILTER_RING.stage(&config, which)?;
+            super::FILTER_RING.stage(&config, both)?;
             config.request_save()
         });
     }
+}
+
+fn travels() -> Travel {
+    [Travel::Even, Travel::Quick, Travel::Snappy].get(travel() as usize).copied().unwrap_or(Travel::Even)
 }
 
 /// With the task.
 pub fn read_settings() {
     let kept = unsafe { Config::connect() }.and_then(|config| super::FILTER_RING.read(&config));
     // The place was another setting's once.
-    if let Ok(which @ 0..=2) = kept {
-        RING.store(which, Relaxed);
+    if let Ok(both) = kept.map_err(|_| ()) {
+        if both & 15 <= 2 && both >> 4 <= 2 {
+            RING.store(both, Relaxed);
+        }
     }
 }
 
@@ -110,8 +135,8 @@ unsafe fn filters_block() {
     if on || BUSY.load(Relaxed) != 0 {
         let running = unsafe { &mut *core::ptr::addr_of_mut!(RUNNING) };
         let planes = dsp_live_input_planes.address() as *mut [f32; FRAMES];
-        let ring = RINGS.get(RING.load(Relaxed) as usize).copied().unwrap_or(1.0);
-        let hertz = hertz() as f32;
+        let ring = RINGS.get(self::ring() as usize).copied().unwrap_or(1.0);
+        let (travel, hertz) = (travels(), hertz() as f32);
         let mut busy = false;
         for (n, channel) in running.iter_mut().enumerate() {
             let knob = knob(n);
@@ -119,10 +144,10 @@ unsafe fn filters_block() {
             let wanted = on && knob & USED != 0;
             busy |= if n < 4 {
                 let one = unsafe { &mut *planes.add(n) };
-                channel.run(wanted, at, ring, hertz, &mut [one])
+                channel.run(wanted, at, ring, travel, hertz, &mut [one])
             } else {
                 let (left, right) = unsafe { (&mut *planes.add(2 * n - 4), &mut *planes.add(2 * n - 3)) };
-                channel.run(wanted, at, ring, hertz, &mut [left, right])
+                channel.run(wanted, at, ring, travel, hertz, &mut [left, right])
             };
         }
         BUSY.store(u32::from(busy), Relaxed);
@@ -195,7 +220,7 @@ pub fn show(n: usize) {
     let knob = knob(n);
     let title = Text::new().put(b"FILTRO ").put(NAMES.get(n).copied().unwrap_or(b""));
     let title = if knob & USED != 0 { title } else { title.put(b" OFF") };
-    let (hz, above) = cutoff((knob & 0x7f) as f32);
+    let (hz, above) = cutoff((knob & 0x7f) as f32, travels());
     let hz = (hz + 0.5) as u32;
     let text = Text::new();
     let text = match knob & 0x7f {

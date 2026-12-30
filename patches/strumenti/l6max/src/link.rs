@@ -71,7 +71,7 @@ const PUT_PAD: u8 = 0x16;
 /// Which option, value.
 const PAD_OPTION: u8 = 0x17;
 /// The channels' filters (1.9): what, value (14 bits). 0 the switch, 1 how much they
-/// ring, 2-9 a channel's knob, 0-127, with 128 more if it has its filter.
+/// ring and, from bit 4, how the knobs travel, 2-9 a channel's knob, 0-127, with 128 more if it has its filter.
 const FILTER: u8 = 0x18;
 /// The LFOs (1.9, `comune/lfo_ask.rs`). Scene (4: now), which one, its word packed.
 const LFO: u8 = 0x19;
@@ -333,7 +333,7 @@ impl Link {
             report.into_iter().for_each(|byte| block.byte(byte.into()));
         } else if which == MOVERS {
             block.byte(u32::from(filter::on()));
-            block.byte(filter::ring());
+            block.byte(filter::ways());
             (0..8).for_each(|n| block.byte(filter::knob(n)));
             let mut report: lfo_ask::Report = [lfo_ask::NOT_KEPT; 10];
             lfo::ask(lfo_ask::REPORT, report.as_mut_ptr() as u32);
@@ -528,7 +528,7 @@ impl Link {
                 let value = number(1) | number(2) << 7;
                 match which {
                     0 => filter::set_on(value != 0),
-                    1 => filter::choose_ring(value),
+                    1 => filter::choose(value & 15, value >> 4),
                     2..=9 => filter::set_knob(which as usize - 2, value),
                     _ => return,
                 }
