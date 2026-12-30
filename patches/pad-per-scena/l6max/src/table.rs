@@ -8,11 +8,14 @@
 use core::ptr::addr_of_mut;
 
 use super::{
-    CHANGE_FADE, CHANGE_RESTART, PADS, alone, fade_in_ms, fade_out_and_wait, fade_out_ms, pad_playing,
+    CHANGE_FADE, CHANGE_RESTART, PADS, alone, enabled, fade_in_ms, fade_out_and_wait, fade_out_ms, pad_playing,
     paused_mode, recall_alone, recall_pad_params, send_percent, set_pause, wait_assignments,
 };
 use super::files::{self, COMMON, NO_FOLDER};
+use super::pad_ask::{self as ask, Ask};
 use super::page::{Text, dialog};
+use core::sync::atomic::{AtomicU32, Ordering::*};
+use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
 
 pub(crate) const SCENES: usize = 4;
@@ -85,8 +88,31 @@ struct Table {
 #[unsafe(link_section = ".data.pad_per_scena")]
 static mut TABLE: Table = Table { slots: [[EMPTY; PADS]; SCENES], alone: [KEEP; SCENES], buffer: [0; FILE_LEN] };
 
-fn table() -> &'static mut Table {
-    unsafe { &mut *addr_of_mut!(TABLE) }
+/// The table belongs to one task at a time: the panel's saves a scene, the pads'
+/// own one changes it and does what the editor asks. Nobody keeps it while pads
+/// fade.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static TAKEN: AtomicU32 = AtomicU32::new(0);
+/// Changes with the table's file.
+#[unsafe(link_section = ".data.pad_per_scena")]
+pub(crate) static MARK: AtomicU32 = AtomicU32::new(0);
+
+fn with_table<T>(body: impl FnOnce(&mut Table) -> T) -> T {
+    let mut waited = 0;
+    // Longer than any card takes; then somebody is lost and the pads go on.
+    while TAKEN.compare_exchange(0, 1, AcqRel, Acquire).is_err() && waited < 3000 {
+        unsafe { task_delay(2) };
+        waited += 2;
+    }
+    let out = body(unsafe { &mut *addr_of_mut!(TABLE) });
+    TAKEN.store(0, Release);
+    out
+}
+
+/// One at a time, as the scenes have it (KEEP: they do not say). Only to look at.
+pub(crate) fn alone_of(scene: usize) -> u8 {
+    let all = unsafe { core::ptr::addr_of!(TABLE.alone).read_volatile() };
+    all.get(scene).copied().unwrap_or(KEEP)
 }
 
 // ---------------------------------------------------------------- text
@@ -421,6 +447,7 @@ unsafe fn store(table: &mut Table) -> bool {
     let Ok(mut file) = (unsafe { File::create(FILE_PATH.as_ptr()) }) else {
         return false;
     };
+    MARK.fetch_add(1, Relaxed);
     let written = unsafe { file.write_all(&table.buffer) };
     let closed = unsafe { file.close() };
     written.is_ok() && closed.is_ok()
@@ -546,18 +573,24 @@ unsafe fn apply_file(slot: &Slot, pad: usize) -> bool {
 
 /// Scene worker: change the pads for `scene`.
 pub(crate) unsafe fn switch(scene: usize, change: u32) {
-    let table = table();
-    unsafe { load(table) };
-    let Some(pads) = table.slots.get(scene).copied() else { return };
-
-    match table.alone.get(scene) {
-        Some(&v) if v != KEEP => recall_alone(v != 0),
+    let (pads, alone) = with_table(|table| {
+        unsafe { load(table) };
+        (table.slots.get(scene).copied(), table.alone.get(scene).copied())
+    });
+    let Some(pads) = pads else { return };
+    match alone {
+        Some(v) if v != KEEP => recall_alone(v != 0),
         _ => {}
     }
+    unsafe { apply(&pads, 0b1111, change) };
+}
 
+/// Pads' own task: the pads of `mask` as their slots say.
+unsafe fn apply(pads: &[Slot; PADS], mask: u32, change: u32) {
+    let listed = || pads.iter().enumerate().filter(|(pad, _)| mask & 1 << *pad != 0);
     let mut changing = 0u32;
     let mut was_playing = 0u32;
-    for (pad, slot) in pads.iter().enumerate() {
+    for (pad, slot) in listed() {
         if unsafe { file_changes(slot, pad) } {
             changing |= 1 << pad;
             if pad_playing(pad) {
@@ -569,7 +602,7 @@ pub(crate) unsafe fn switch(scene: usize, change: u32) {
         unsafe { fade_out_and_wait(was_playing) };
     }
     let mut queued = 0u32;
-    for (pad, slot) in pads.iter().enumerate() {
+    for (pad, slot) in listed() {
         if slot.level != KEEP {
             unsafe { apply_level(pad, slot.level) };
         }
@@ -606,46 +639,205 @@ pub(crate) unsafe fn switch(scene: usize, change: u32) {
 
 /// Has the scene pads of its own?
 pub(crate) unsafe fn has_pads(scene: usize) -> bool {
-    let table = table();
-    unsafe { load(table) };
-    table
-        .slots
-        .get(scene)
-        .is_some_and(|pads| pads.iter().any(|slot| slot.name[0] != UNTOUCHED || slot.level != KEEP))
+    with_table(|table| {
+        unsafe { load(table) };
+        table
+            .slots
+            .get(scene)
+            .is_some_and(|pads| pads.iter().any(|slot| slot.name[0] != UNTOUCHED || slot.level != KEEP))
+    })
 }
 
 /// After a scene save: remember the pads of that scene and write the file.
 pub(crate) unsafe fn remember(scene: usize) {
-    let table = table();
-    unsafe { load(table) };
-    for pad in 0..PADS {
-        let name = unsafe { pad_file(pad) };
-        let level = unsafe { sound_pad_level(pad as u32) };
-        let mode = if paused_mode(pad) { MODE_PAUSE } else { unsafe { sound_pad_mode(pad as u32) } };
-        let folder = unsafe { files::folder_of(sound_pad_settings_path(pad as u32)) };
-        let Some(slot) = slot(table, scene, pad) else { continue };
-        slot.folder = folder as u8;
-        slot.level = if level <= 59 { level } else { KEEP };
-        slot.mode = if mode <= MODE_PAUSE { mode } else { KEEP };
-        slot.fade_in = fade_in_ms(pad).min(MAX_FADE_MS) as u16;
-        slot.fade_out = fade_out_ms(pad).min(MAX_FADE_MS) as u16;
-        slot.send = send_percent(pad).min(100) as u8;
-        if name.len() > NAME_LEN {
-            slot.name[0] = UNTOUCHED;
-            continue;
-        }
-        let mut out = slot.name.iter_mut();
-        for &c in name {
-            if let Some(s) = out.next() {
-                *s = c;
+    with_table(|table| {
+        unsafe { load(table) };
+        for pad in 0..PADS {
+            if let Some(slot) = slot(table, scene, pad) {
+                unsafe { current(pad, slot) };
             }
         }
-        if let Some(s) = out.next() {
-            *s = 0;
+        if let Some(slot) = table.alone.get_mut(scene) {
+            *slot = u8::from(alone());
+        }
+        unsafe { store(table) };
+    });
+}
+
+/// A pad as it is now.
+unsafe fn current(pad: usize, slot: &mut Slot) {
+    let name = unsafe { pad_file(pad) };
+    let level = unsafe { sound_pad_level(pad as u32) };
+    let mode = if paused_mode(pad) { MODE_PAUSE } else { unsafe { sound_pad_mode(pad as u32) } };
+    slot.folder = unsafe { files::folder_of(sound_pad_settings_path(pad as u32)) } as u8;
+    slot.level = if level <= 59 { level } else { KEEP };
+    slot.mode = if mode <= MODE_PAUSE { mode } else { KEEP };
+    slot.fade_in = fade_in_ms(pad).min(MAX_FADE_MS) as u16;
+    slot.fade_out = fade_out_ms(pad).min(MAX_FADE_MS) as u16;
+    slot.send = send_percent(pad).min(100) as u8;
+    slot.set_name(name);
+}
+
+// ---------------------------------------------------------------- the editor
+
+impl Slot {
+    /// One too long leaves the pad as it is.
+    fn set_name(&mut self, name: &[u16]) {
+        let fits = name.len() <= NAME_LEN;
+        let mut letters = name.iter().copied().take_while(|_| fits);
+        for to in self.name.iter_mut() {
+            *to = letters.next().unwrap_or(0);
+        }
+        if !fits {
+            self.name[0] = UNTOUCHED;
         }
     }
-    if let Some(slot) = table.alone.get_mut(scene) {
-        *slot = u8::from(alone());
+
+    fn kind(&self) -> u32 {
+        match self.name[0] {
+            UNTOUCHED => ask::LEAVE,
+            0 => ask::EMPTY,
+            _ => ask::FILE,
+        }
     }
-    unsafe { store(table) };
+
+    /// Where its file is in the list, under zero if it is not.
+    fn index(&self, pad: usize) -> i32 {
+        let folder = if u32::from(self.folder) == NO_FOLDER { pad as u32 } else { u32::from(self.folder) };
+        files::find(folder, self.name.as_ptr())
+    }
+}
+
+fn recording() -> bool {
+    unsafe { rec_mode.read() != 0 }
+}
+
+/// Pads' own task: what the editor asked.
+pub(crate) unsafe fn answer(ask: &mut Ask) {
+    let (scene, pad) = (ask.scene as usize, ask.pad as usize);
+    ask.result = ask::BAD;
+    if (scene >= SCENES && ask.scene != ask::NOW) || pad >= PADS {
+        return;
+    }
+    if ask.what == ask::READ {
+        let mut slot = EMPTY;
+        if ask.scene == ask::NOW {
+            unsafe { current(pad, &mut slot) };
+        } else {
+            with_table(|table| {
+                // The editor goes through a scene from its first pad.
+                if pad == 0 && unsafe { fs_ready() } != 0 {
+                    unsafe { load(table) };
+                }
+                if let Some(there) = table.slots.get(scene).and_then(|pads| pads.get(pad)) {
+                    slot = *there;
+                }
+            });
+        }
+        let small = |v: u8| if v == KEEP { ask::NOTHING } else { u32::from(v) };
+        let wide = |v: u16| if v == KEEP16 { ask::NOTHING } else { u32::from(v) };
+        ask.kind = slot.kind();
+        ask.found = u32::from(ask.kind != ask::FILE || slot.index(pad) >= 0);
+        (ask.level, ask.mode, ask.send) = (small(slot.level), small(slot.mode), small(slot.send));
+        (ask.fade_in, ask.fade_out) = (wide(slot.fade_in), wide(slot.fade_out));
+        ask.folder = if u32::from(slot.folder) == NO_FOLDER { ask::NOTHING } else { u32::from(slot.folder) };
+        for (to, from) in ask.name.iter_mut().zip(slot.name) {
+            *to = if ask.kind == ask::FILE { from } else { 0 };
+        }
+        ask.result = ask::DONE;
+        return;
+    }
+    if unsafe { fs_ready() } == 0 {
+        ask.result = ask::NO_CARD;
+        return;
+    }
+    // The card is the recorder's.
+    if recording() {
+        ask.result = ask::RECORDING;
+        return;
+    }
+    let here = enabled() && super::scene_in_force() == Some(ask.scene);
+    if ask.what == ask::ALONE {
+        if scene >= SCENES {
+            return;
+        }
+        let written = with_table(|table| {
+            unsafe { load(table) };
+            if let Some(to) = table.alone.get_mut(scene) {
+                *to = if ask.kind <= 1 { ask.kind as u8 } else { KEEP };
+            }
+            unsafe { store(table) }
+        });
+        if here && ask.kind <= 1 {
+            recall_alone(ask.kind != 0);
+        }
+        ask.result = if written { ask::DONE } else { ask::NO_CARD };
+        return;
+    }
+    let small = |v: u32, most: u32| if v <= most { v as u8 } else { KEEP };
+    let wide = |v: u32| if v <= MAX_FADE_MS { v as u16 } else { KEEP16 };
+    let mut new = Slot {
+        level: small(ask.level, 59),
+        mode: small(ask.mode, u32::from(MODE_PAUSE)),
+        fade_in: wide(ask.fade_in),
+        fade_out: wide(ask.fade_out),
+        send: small(ask.send, 100),
+        folder: small(ask.folder, COMMON),
+        ..EMPTY
+    };
+    match ask.kind {
+        ask::LEAVE => {}
+        ask::EMPTY => new.name = [0; NAME_LEN + 1],
+        ask::FILE => {
+            let len = ask.name.iter().position(|&c| c == 0).unwrap_or(ask::NAME + 2);
+            let Some(name) = ask.name.get(..len).filter(|name| !name.is_empty() && name.len() <= NAME_LEN) else { return };
+            new.set_name(name);
+            let index = new.index(pad);
+            if index < 0 {
+                ask.result = ask::MISSING;
+                return;
+            }
+            // The path is in a buffer all the pads share: taken from here at once.
+            let path = unsafe { sound_pad_file_path(pad as u32, index as u32) };
+            match unsafe { sound_pad_validate_file(path, pad as u32, index as u32) } {
+                0 => {}
+                4 => {
+                    ask.result = ask::TO_CONVERT;
+                    return;
+                }
+                _ => {
+                    ask.result = ask::WRONG_FORMAT;
+                    return;
+                }
+            }
+            new.folder = unsafe { files::folder_of(path) } as u8;
+            // As the card writes it.
+            new.set_name(unsafe { basename(path) });
+        }
+        _ => return,
+    }
+    ask.result = ask::DONE;
+    if ask.scene != ask::NOW {
+        let written = with_table(|table| {
+            unsafe { load(table) };
+            if let Some(to) = slot(table, scene, pad) {
+                *to = new;
+            }
+            unsafe { store(table) }
+        });
+        if !written {
+            ask.result = ask::NO_CARD;
+        }
+        if !here {
+            return;
+        }
+    }
+    let mut pads = [EMPTY; PADS];
+    if let Some(to) = pads.get_mut(pad) {
+        *to = new;
+    }
+    unsafe { apply(&pads, 1 << pad, super::scene_change()) };
+    if ask.scene == ask::NOW {
+        super::save_pad_params();
+    }
 }

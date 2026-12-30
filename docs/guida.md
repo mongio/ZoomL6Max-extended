@@ -19,7 +19,7 @@ Tutto quello che L6max Extended 1.8 aggiunge al mixer, in ordine d'uso. Per i de
 3. Per i preset di GRANA servono otto campioni: `python3 scripts/campioni-grana.py CARTELLA` li crea, poi vanno copiati in
    `SOUND_PAD/COMUNE`.
 4. Sul mixer: **Menu → System → Firmware → Firmware Update → Execute**, poi spegni e riaccendi. REC lampeggia per circa
-   un minuto. Alla fine il mixer mostra **1.44**. C'è anche il firmware in inglese: suona uguale e legge gli stessi file.
+   un minuto. Alla fine il mixer mostra **1.45**. C'è anche il firmware in inglese: suona uguale e legge gli stessi file.
 
 Per tornare indietro si fa lo stesso con il `L6max.bin` 1.10 di Zoom.
 
@@ -131,6 +131,9 @@ In **Menu → Sound Pad**:
 | **Pad insieme** | Normale, oppure Uno alla volta: il pad nuovo entra mentre l'altro sfuma |
 | **Pad per scena** | Acceso o Spento |
 | **Pad al cambio** | al cambio di scena un pad che suona si ferma, sfuma, oppure sfuma e riparte con il campione nuovo |
+
+**Dall'editor** (scheda Pad) prepari tutte le scene in una volta: campione, modo, livello, fade in, fade out e mandata effetti di ogni pad, e *Uno alla volta*.
+[Come si fa](editor.md#pad-per-scena)
 
 **Pausa**: un clic parte, il successivo mette in pausa, quello dopo riprende da lì quando rilasci. Tenendo premuto 1,3 secondi si
 riavvolge.

@@ -44,8 +44,7 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 - WAV dal computer alla microSD: basta il File Transfer di Zoom (Menu → USB File Transfer) con *Prepara i campioni* dell'editor,
   scegliendo SOUND_PAD/COMUNE sul disco del mixer. Niente altro da fare (Mario, 28/12).
 - Fatto nella 1.4: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
-- Restano solo sul mixer: LFO, fade e mandata EFX dei pad, Pausa, pad uno alla volta, parametri dei nostri effetti, scelta
-  dell'effetto nei banchi Room e Spring. Con il collegamento nuovo si possono aggiungere.
+- Restano solo sul mixer: gli LFO. Con il collegamento nuovo si possono aggiungere.
 
 ## Frequenza di campionamento
 - Fatto nella 1.4: 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
@@ -90,8 +89,9 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
   tocca suonando.
 - **Regola di Mario (29/12)**: il tempo del sequencer lo cambia solo chi lo comanda apposta o il clock esterno. Gli effetti possono seguirlo, mai il
   contrario; il TAP degli effetti resta separato.
+- In prova nella 1.45: **pad per scena dall'editor** (chiesto da Mario il 30/12): campione, modo con Pausa, livello, fade, mandata effetti, uno alla volta, copia fra scene, conversione sul mixer.
 - Nell'editor della 1.44: *Apri la microSD del mixer* (chiesto da Mario il 30/12, come sull'editor della L6). Provato solo nell'emulatore.
-- In prova nella 1.44: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
+- Approvata sul mixer (30/12), 1.44: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
 - **Da decidere (domanda di Mario, 30/12)**: *Delay a tempo* fuori da Menu → Sequencer, fra le opzioni degli effetti. Proposta: Menu → Mixer, sotto Effetto Room ed
   Effetto Spring; nell'editor, nella scheda Effetti.

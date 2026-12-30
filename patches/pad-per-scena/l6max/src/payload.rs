@@ -29,7 +29,8 @@
 
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering::*};
 
-use crate::rust::config::Config;
+use crate::firmware::rec_mode;
+use crate::rust::config::{Config, ConfigError};
 use crate::rust::prelude::*;
 
 #[path = "table.rs"]
@@ -40,6 +41,9 @@ mod files;
 mod play_mode;
 #[path = "../../../comune/page.rs"]
 mod page;
+#[path = "../../../comune/pad_ask.rs"]
+mod pad_ask;
+use pad_ask::{Ask, Report};
 
 config_keys! {
     namespace "pad-per-scena";
@@ -529,20 +533,22 @@ fn notify(ok: bool) -> u32 {
     0
 }
 
+/// A preference, and keep it.
+fn keep(stage: impl FnOnce(&Config) -> Result<(), ConfigError>) -> bool {
+    unsafe { Config::connect() }
+        .and_then(|config| {
+            stage(&config)?;
+            config.request_save()
+        })
+        .is_ok()
+}
+
 fn save_change(v: u32) -> u32 {
-    let result = unsafe { Config::connect() }.and_then(|config| {
-        SCENE_CHANGE.stage(&config, v)?;
-        config.request_save()
-    });
-    notify(result.is_ok())
+    notify(keep(|config| SCENE_CHANGE.stage(config, v)))
 }
 
 fn set_enabled(on: bool) -> u32 {
-    let result = unsafe { Config::connect() }.and_then(|config| {
-        ENABLED.stage(&config, on)?;
-        config.request_save()
-    });
-    notify(result.is_ok())
+    notify(keep(|config| ENABLED.stage(config, on)))
 }
 
 /// Pausa mode needs the stock one-shot mode underneath.
@@ -828,24 +834,28 @@ pub unsafe fn pad_per_scena_save(index: u32) {
 /// The pads change on a worker task, so fades never block the panel.
 unsafe fn wake_worker(scene: u32) {
     PENDING_SCENE.store(scene, Release);
+    if !unsafe { wake() } {
+        // No task: change the pads here, without fades.
+        unsafe { table::switch(scene as usize, CHANGE_STOP) };
+    }
+}
+
+/// False if there is no worker.
+unsafe fn wake() -> bool {
     let mut wake = WAKE.load(Acquire);
     if wake.is_null() {
-        let Some(semaphore) = (unsafe { Semaphore::new_empty() }) else {
-            unsafe { table::switch(scene as usize, CHANGE_STOP) };
-            return;
-        };
+        let Some(semaphore) = (unsafe { Semaphore::new_empty() }) else { return false };
         wake = unsafe { core::mem::transmute::<Semaphore, *mut u8>(semaphore) };
         WAKE.store(wake, Release);
         if unsafe { spawn_task(worker, c"PadScena", 1024, core::ptr::null_mut(), 10) }.is_err() {
             WAKE.store(core::ptr::null_mut(), Release);
-            // No task: change the pads here, without fades.
-            unsafe { table::switch(scene as usize, CHANGE_STOP) };
-            return;
+            return false;
         }
     }
     let semaphore = unsafe { core::mem::transmute::<*mut u8, Semaphore>(wake) };
     unsafe { semaphore.give() };
     core::mem::forget(semaphore);
+    true
 }
 
 unsafe extern "C" fn worker(_: *mut u8) {
@@ -861,6 +871,123 @@ unsafe extern "C" fn worker(_: *mut u8) {
         if (scene as usize) < table::SCENES {
             unsafe { table::switch(scene as usize, scene_change()) };
         }
+        if MAIL_STATE.compare_exchange(POSTED, WORKING, AcqRel, Acquire).is_ok() {
+            ensure_cache();
+            unsafe { table::answer(&mut *core::ptr::addr_of_mut!(MAIL)) };
+            MAIL_STATE.store(ANSWERED, Release);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the editor
+
+/// What the editor asked last (`comune/pad_ask.rs`), and how far it is.
+#[unsafe(link_section = ".data.pad_per_scena")]
+static mut MAIL: Ask = Ask::NEW;
+#[unsafe(link_section = ".data.pad_per_scena")]
+static MAIL_STATE: AtomicU32 = ZERO;
+const FREE: u32 = 0;
+const WORKING: u32 = 1;
+const POSTED: u32 = 2;
+const ANSWERED: u32 = 3;
+
+#[function_entry_hook(mixer_apply_channel_parameter)]
+unsafe fn pad_editor(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) {
+    if channel != page::DIALOG_MAGIC || mode != pad_ask::PADS || absolute != 0 {
+        return hook_continue(channel, mode, absolute, delta, value);
+    }
+    ensure_cache();
+    unsafe {
+        match value {
+            pad_ask::REPORT => report(&mut *(delta as *mut Report)),
+            pad_ask::POST => {
+                let ask = delta as *mut Ask;
+                let free = MAIL_STATE.compare_exchange(FREE, WORKING, AcqRel, Acquire).is_ok();
+                if free {
+                    core::ptr::addr_of_mut!(MAIL).write(ask.read());
+                    MAIL_STATE.store(POSTED, Release);
+                    if !wake() {
+                        MAIL_STATE.store(FREE, Release);
+                    }
+                }
+                (&raw mut (*ask).done).write_volatile(u32::from(free));
+            }
+            pad_ask::COLLECT => {
+                let ask = delta as *mut Ask;
+                let ready = MAIL_STATE.load(Acquire) == ANSWERED;
+                if ready {
+                    ask.write(core::ptr::addr_of!(MAIL).read());
+                    MAIL_STATE.store(FREE, Release);
+                }
+                (&raw mut (*ask).done).write_volatile(u32::from(ready));
+            }
+            _ => {
+                let [option, value] = (delta as *const [u32; 2]).read();
+                set_option(option, value);
+            }
+        }
+    }
+    hook_done()
+}
+
+unsafe fn set_option(option: u32, value: u32) {
+    let pad = option.wrapping_sub(pad_ask::PLAY);
+    match option {
+        pad_ask::FOLLOW_SCENES => {
+            keep(|config| ENABLED.stage(config, value != 0));
+        }
+        pad_ask::CHANGE => {
+            keep(|config| SCENE_CHANGE.stage(config, value.min(CHANGE_RESTART)));
+        }
+        pad_ask::ALONE_NOW => {
+            set_alone(value != 0);
+        }
+        _ if pad >= PADS as u32 => {}
+        _ if value != 0 => unsafe { sound_pad_play(pad, 0) },
+        // As its button does, with the fade.
+        _ => {
+            IN_EVENT.fetch_add(1, AcqRel);
+            unsafe { sound_pad_stop(pad) };
+            IN_EVENT.fetch_sub(1, AcqRel);
+        }
+    }
+}
+
+unsafe fn report(out: &mut Report) {
+    let card = u32::from(unsafe { fs_ready() } != 0) | u32::from(unsafe { rec_mode.read() } != 0) << 1;
+    let mut out = out.iter_mut();
+    let mut put = |value: u32| {
+        if let Some(to) = out.next() {
+            *to = value as u8;
+        }
+    };
+    [u32::from(enabled()), scene_change(), PADS_ALONE.load(Relaxed), scene_in_force().unwrap_or(pad_ask::NOW), card]
+        .into_iter()
+        .for_each(&mut put);
+    for pad in 0..PADS {
+        put(if state(pad) == 0 { 0 } else { 1 + u32::from(phase(pad) == PAUSED) });
+    }
+    for scene in 0..table::SCENES {
+        put(u32::from(table::alone_of(scene)));
+    }
+    let mut mark = files::count() as u32;
+    for pad in 0..PADS {
+        put(u32::from(unsafe { sound_pad_level(pad as u32) }));
+        put(if paused_mode(pad) { 3 } else { u32::from(unsafe { sound_pad_mode(pad as u32) }) });
+        for value in [fade_in_ms(pad), fade_out_ms(pad)] {
+            put(value);
+            put(value >> 8);
+        }
+        put(send_percent(pad));
+        let path = unsafe { sound_pad_settings_path(pad as u32) };
+        for n in 0..table::len16(path) {
+            mark = (mark ^ u32::from(unsafe { *path.add(n) })).wrapping_mul(0x0100_0193);
+        }
+        mark = mark.wrapping_mul(0x0100_0193);
+    }
+    for mark in [table::MARK.load(Relaxed), mark ^ mark >> 16] {
+        put(mark);
+        put(mark >> 8);
     }
 }
 

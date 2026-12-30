@@ -3,7 +3,7 @@
 [Italiano](../editor.md) · **English**
 
 A single file, `editor/l6max-editor-en.html`, with no external libraries. It works in Chrome and Edge with WebMIDI (it needs the
-SysEx permission), on Android too. It is made for 1.8 (the mixer shows 1.44) and also works with older versions; with 1.3
+SysEx permission), on Android too. It is made for 1.8 (the mixer shows 1.45) and also works with older versions; with 1.3
 the OCTO and GRANA pages stay off.
 
 If your mixer runs the Italian firmware, hover over a knob to see what the mixer calls it.
@@ -22,14 +22,14 @@ choose them in the **MIDI ports** tab: *Mixer Control* for CCs and notes, *Edito
 
 - **Mixer**: 8 channels (EQ, sub-mix, AUX 1/2, EFX send, pan, level, mute), scenes A–D, effect type, CH5/CH6 MONO, USB,
   compressor. The values are read from the mixer when you connect and follow what you do there, scenes included.
-- **Pads**: each pad's file, mode, level, MIDI note, clock sync, play and stop.
+- **Pads**: the pads of every scene (see [below](#pads-per-scene)), MIDI note and clock sync. With firmware older than 1.45: file, mode, level and play of the pads as they are.
 - **Prepare samples**, on the same tab: converts MP3, M4A, FLAC, OGG and WAV into 24-bit WAV at the mixer's rate, inside the browser.
   The files go to your downloads, or straight into the folder you choose (with the card open on the computer, `SOUND_PAD/COMUNE`).
 - **Open the mixer's microSD**: the card appears on the computer like a USB stick, without taking it out. It is Zoom's USB File Transfer, driven from
   here. The mixer refuses while it records. When you are done, eject it from the computer and press *Ejected: back to the mixer*: the editor connects again
   and reads the files. While it is open the mixer can neither read nor write the card, so what you change meanwhile in effects, scenes and presets may be
   lost.
-- **Pads per scene**: only for the stock firmware. With Extended the mixer does it by itself.
+- **Pads per scene**: only there with firmware older than 1.45, and only useful with the stock one.
 - **Effects**: the effect in use, *all* for Room and Spring, every value of our effects (from firmware 1.34) and the two parameters of
   each stock effect.
 - **OCTO**, **GRANA** and **Sequencer**: see below.
@@ -66,3 +66,16 @@ From firmware 1.7, in either language. Changes work both ways, as for the synths
 - Start and stop, and which synth is on.
 
 The message format is described in the [Italian page](../editor.md#i-messaggi-nostri).
+
+## Pads per scene
+
+From firmware 1.45, in the Pads tab. At the top choose **Scene A–D**, or **Now** for the pads as they are at this moment.
+
+- **For each pad**: sample, mode (One-shot, Loop, Hold, Pause), level, fade in, fade out, effect send. **Pads together**: Normal or One at a time.
+- **It saves by itself** on the microSD card, in `SOUND_PAD/SCENEPAD.TXT`. If you change the scene that is active on the mixer, you hear it at once.
+- **Leave as it is**: recalling the scene does not change that pad. **No sample**: the pad stays empty.
+- **A scene never saved on the mixer**: prepare its pads, then hold its SCENE button. The pads you prepared stay.
+- **Copy these pads into** another scene, from a scene or from Now.
+- **A WAV at another sample rate**: the editor offers to convert it on the mixer, into a copy or in place of the original. Long files take time.
+- **Play** and **Stop** are for the pad as it is now, so they only show in Now and in the active scene. Stop uses the fade out.
+- While the mixer records the pads cannot be changed. What you change on the mixer is updated here by itself.

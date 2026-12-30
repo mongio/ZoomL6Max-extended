@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.8 (il mixer mostra 1.44; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.8 (the mixer shows 1.44; based on Zoom 1.10); also works from 1.3 on
+per firmware Extended 1.8 (il mixer mostra 1.45; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.8 (the mixer shows 1.45; based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -33,7 +33,38 @@ Richiama la scena salvata sul mixer. ⇒ Recalls the scene saved on the mixer.
 <button data-global="93">COMPRESSORE</button> ⇒ <button data-global="93">COMPRESSOR</button>
 Rilegge tutti i valori dal mixer">Leggi stato< ⇒ Reads every value from the mixer again">Read state<
 Dal firmware 1.29 i valori si leggono dal mixer appena ti colleghi e seguono quello che fai lì. Con i firmware precedenti si aggiornano solo i controlli che tocchi. ⇒ From firmware 1.29 the values are read from the mixer as soon as you connect, and follow what you do there. With older firmware only the controls you touch are updated.
-<h2>Sound pad</h2> ⇒ <h2>Sound pads</h2>
+<h2 id="padStockTitle">Sound pad</h2> ⇒ <h2 id="padStockTitle">Sound pads</h2>
+<h2>Pad per scena</h2> ⇒ <h2>Pads per scene</h2>
+<button data-ps="0">Scena A</button><button data-ps="1">Scena B</button><button data-ps="2">Scena C</button><button data-ps="3">Scena D</button><button data-ps="4">Adesso</button> ⇒ <button data-ps="0">Scene A</button><button data-ps="1">Scene B</button><button data-ps="2">Scene C</button><button data-ps="3">Scene D</button><button data-ps="4">Now</button>
+<label>Pad insieme</label><button data-v="0">Normale</button><button data-v="1">Uno alla volta</button> ⇒ <label>Pads together</label><button data-v="0">Normal</button><button data-v="1">One at a time</button>
+<span>Copia questi pad in</span> <select id="padCopy" aria-label="Copia questi pad in"><option value="">scegli…</option><option value="0">Scena A</option><option value="1">Scena B</option><option value="2">Scena C</option><option value="3">Scena D</option></select> ⇒ <span>Copy these pads into</span> <select id="padCopy" aria-label="Copy these pads into"><option value="">choose…</option><option value="0">Scene A</option><option value="1">Scene B</option><option value="2">Scene C</option><option value="3">Scene D</option></select>
+<label for="padFollow">I pad seguono le scene</label><select id="padFollow"><option value="1">Sì</option> ⇒ <label for="padFollow">The pads follow the scenes</label><select id="padFollow"><option value="1">Yes</option>
+<label for="padChange">Se un pad suona quando cambi scena</label><select id="padChange"><option value="0">Si ferma</option><option value="1">Sfuma</option><option value="2">Sfuma e riparte</option> ⇒ <label for="padChange">If a pad is playing when the scene changes</label><select id="padChange"><option value="0">It stops</option><option value="1">It fades</option><option value="2">It fades and restarts</option>
+const MODES = ['One-shot', 'Loop', 'Hold', 'Pausa']; ⇒ const MODES = ['One-shot', 'Loop', 'Hold', 'Pause'];
+const PAD_WHY = ['Salvato', 'Il file non è sulla scheda', 'Formato non adatto: serve un WAV mono o stereo a 16, 24 o 32 bit', 'La microSD non è pronta', 'Il mixer sta registrando: riprova dopo', 'Il mixer non ha accettato il nome', 'frequenza diversa da quella del mixer']; ⇒ const PAD_WHY = ['Saved', 'The file is not on the card', 'Wrong format: it takes a mono or stereo WAV at 16, 24 or 32 bits', 'The microSD card is not ready', 'The mixer is recording: try again later', 'The mixer did not accept the name', 'not at the mixer\'s sample rate'];
+text: 'Salvo…' ⇒ text: 'Saving…'
+|| 'Errore'), bad: ⇒ || 'Error'), bad:
+text: 'Nessuna risposta dal mixer' ⇒ text: 'No answer from the mixer'
+`Copiati nella scena ${'ABCD'[to]}` : 'Non tutti copiati' ⇒ `Copied into scene ${'ABCD'[to]}` : 'Not all copied'
+'Il mixer sta convertendo. Con i file lunghi ci vuole un po’: non spegnerlo.' ⇒ 'The mixer is converting. Long files take a while: do not switch it off.'
+'Conversione non riuscita: c’è posto sulla scheda?' ⇒ 'Conversion failed: is there room on the card?'
+<button data-k="play">▶︎ Suona</button> ⇒ <button data-k="play">▶︎ Play</button>
+aria-label="Campione del pad ${p + 1}" ⇒ aria-label="Sample of pad ${p + 1}"
+<label>Modo<select data-k="mode"> ⇒ <label>Mode<select data-k="mode">
+<label>Livello<output> ⇒ <label>Level<output>
+<label>Mandata effetti<output> ⇒ <label>Effect send<output>
+on ? 'Nota MIDI e clock' : 'Sound pad' ⇒ on ? 'MIDI note and clock' : 'Sound pads'
+>Lascia com’è< ⇒ >Leave as it is<
+>Nessun campione< ⇒ >No sample<
+ (nome troppo lungo)' ⇒  (name too long)'
+ (non trovato)</option> ⇒  (not found)</option>
+'Il mixer sta registrando: i pad si modificano dopo.' : !s.card ? 'microSD assente, o aperta sul computer.' : s.scene < 4 ? `Sul mixer è attiva la scena ${'ABCD'[s.scene]}.` : 'Sul mixer nessuna scena è attiva.' ⇒ 'The mixer is recording: change the pads later.' : !s.card ? 'No microSD card, or it is open on the computer.' : s.scene < 4 ? `Scene ${'ABCD'[s.scene]} is active on the mixer.` : 'No scene is active on the mixer.'
+'I pad come sono in questo momento. Per tenerli in una scena copiali lì, oppure tieni premuto SCENE sul mixer.' ⇒ 'The pads as they are right now. To keep them in a scene copy them there, or hold SCENE on the mixer.'
+`Si salva subito sulla microSD. Se la scena ${'ABCD'[scene]} non esiste ancora sul mixer, prepara i pad qui e poi tieni premuto il suo tasto: restano questi.` ⇒ `Saved at once on the microSD card. If scene ${'ABCD'[scene]} does not exist on the mixer yet, prepare the pads here, then hold its button: these stay.`
+playing === 2 ? '■ In pausa' : playing ? '■ Ferma' : '▶︎ Suona' ⇒ playing === 2 ? '■ Paused' : playing ? '■ Stop' : '▶︎ Play'
+{ text: 'Il file non è sulla scheda', bad: true } ⇒ { text: 'The file is not on the card', bad: true }
+['Converti in una copia', 2], ['Converti e sostituisci', 1] ⇒ ['Convert into a copy', 2], ['Convert and replace', 1]
+'conversione: ' ⇒ 'conversion: '
 I file vengono dalle cartelle <b>SOUND_PAD/COMUNE</b> e <b>PAD1…PAD4</b> della microSD: con Extended sono un elenco solo per tutti i pad. Servono WAV a <b class="wavRate">48 kHz</b>, come il mixer. ⇒ The files come from the folders <b>SOUND_PAD/COMUNE</b> and <b>PAD1…PAD4</b> of the microSD card: with Extended they are one list for all the pads. They must be WAV files at <b class="wavRate">48 kHz</b>, like the mixer.
 <th>File</th><th>Modo</th><th>Livello</th><th>Nota MIDI</th><th>Sync clock</th> ⇒ <th>File</th><th>Mode</th><th>Level</th><th>MIDI note</th><th>Clock sync</th>
 >Rileggi i file della SD< ⇒ >Read the card's files again<

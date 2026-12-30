@@ -42,6 +42,8 @@ mod octo;
 mod presets;
 #[path = "paper.rs"]
 mod paper;
+#[path = "../../../comune/pad_ask.rs"]
+mod pad_ask;
 #[path = "seq/mod.rs"]
 mod seq;
 #[path = "text.rs"]

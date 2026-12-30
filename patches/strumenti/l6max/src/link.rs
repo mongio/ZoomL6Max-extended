@@ -8,6 +8,7 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
+use super::pad_ask::{self, Ask};
 use super::presets::{BANKS, Bank, COUNT, PART};
 use super::text::{DIALOG_MAGIC, Text, dialog};
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
@@ -58,6 +59,16 @@ const STEPS: u8 = 0x12;
 const PUT_STEPS: u8 = 0x13;
 /// Only from here: 1 while it goes, the step that sounds plus one.
 const BEATING: u8 = 0x14;
+/// The pads (1.8, `comune/pad_ask.rs`). Scene (4: now), pad; the answer has both, what
+/// it has (0 leave, 1 nothing, 2 a file), whether the file is there, level, mode,
+/// fades (14 bits), send, folder and the name packed, 16 bits a letter. 0x7f and
+/// 0x3fff: left as it is.
+const PAD: u8 = 0x15;
+/// The same without "there"; the answer: scene, pad, how it went. With pad 0x7f the
+/// scene's "one at a time" instead: 0, 1, 0x7f.
+const PUT_PAD: u8 = 0x16;
+/// Which option, value.
+const PAD_OPTION: u8 = 0x17;
 /// Only from here: how the processor is.
 const METER: u8 = 0x0f;
 
@@ -69,7 +80,9 @@ const EFFECTS: u32 = 4;
 /// And the sequencer. Its presets are long: READ and WRITE have a part of them
 /// after the place, and one that is not there is a part 0 without words.
 const SEQUENCER: u32 = 5;
-const FOLLOWED: usize = 5;
+/// And the pads: `pad_ask::Report`.
+const PADS: u32 = 6;
+const FOLLOWED: usize = 6;
 const AT_ONCE: usize = 8;
 
 #[unsafe(link_section = ".data.octo")]
@@ -235,14 +248,23 @@ pub struct Link {
     sent_at: [u32; FOLLOWED],
     metered_at: u32,
     beat: (u32, u32),
+    /// The pads' task is at something, for an answer with this number.
+    waiting: Option<u8>,
 }
 
 impl Link {
-    pub const NEW: Self = Self { asked_at: [None; FOLLOWED], whole: [false; FOLLOWED], sent_at: [0; FOLLOWED], metered_at: 0, beat: (0, 0) };
+    pub const NEW: Self = Self { asked_at: [None; FOLLOWED], whole: [false; FOLLOWED], sent_at: [0; FOLLOWED], metered_at: 0, beat: (0, 0), waiting: None };
 
     /// Every 20 ms.
     pub unsafe fn step(&mut self) {
         tell_display();
+        if self.waiting.is_some() {
+            let mut ask = Ask::NEW;
+            if posted(pad_ask::COLLECT, &mut ask) {
+                self.tell_pad(&ask);
+                self.waiting = None;
+            }
+        }
         let mut buffer = [0; 256];
         for _ in 0..4 {
             let Some(message) = QUEUE.pop(&mut buffer) else { break };
@@ -288,6 +310,11 @@ impl Link {
         let mut block = Block::NEW;
         if which == MIXER {
             unsafe { mixer_values(&mut block) };
+        } else if which == PADS {
+            let mut report: pad_ask::Report = [0; 45];
+            pads(pad_ask::REPORT, report.as_mut_ptr() as u32);
+            let report = unsafe { (&raw const report).read_volatile() };
+            report.into_iter().for_each(|byte| block.byte(byte.into()));
         } else if which == EFFECTS {
             let mut halves = [0u16; 3 + 5 * 8];
             effects(0, halves.as_mut_ptr() as u32);
@@ -317,6 +344,38 @@ impl Link {
         *sent = block;
     }
 
+    fn tell_pad(&self, ask: &Ask) {
+        let small = |v: u32| v.min(0x7f);
+        let wide = |v: u32| v.min(0x3fff);
+        if self.waiting == Some(PUT_PAD) {
+            let pad = if ask.what == pad_ask::ALONE { 0x7f } else { ask.pad };
+            return send(Out::new(PUT_PAD).plain(ask.scene).plain(pad).plain(ask.result));
+        }
+        let name = ask.name.iter().take_while(|&&c| c != 0).flat_map(|c| c.to_le_bytes());
+        send(
+            Out::new(PAD)
+                .plain(ask.scene)
+                .plain(ask.pad)
+                .plain(ask.kind)
+                .plain(ask.found)
+                .plain(small(ask.level))
+                .plain(small(ask.mode))
+                .wide(wide(ask.fade_in))
+                .wide(wide(ask.fade_out))
+                .plain(small(ask.send))
+                .plain(small(ask.folder))
+                .packed(name),
+        );
+    }
+
+    /// To the pads' own task: what it says comes back in a later step.
+    fn ask_pads(&mut self, command: u8, mut ask: Ask) {
+        if self.waiting.is_none() && posted(pad_ask::POST, &mut ask) {
+            self.waiting = Some(command);
+        }
+        // Or else the editor asks again: it waits for each answer.
+    }
+
     unsafe fn answer(&mut self, message: &[u8]) {
         let Some((&command, rest)) = message.split_first() else { return };
         let number = |n: usize| rest.get(n).map_or(0, |b| u32::from(*b));
@@ -342,6 +401,36 @@ impl Link {
             (STEPS, _) => {
                 let eight = which % 8;
                 send(Out::new(STEPS).plain(eight).packed((0..8).flat_map(|n| seq::step_bytes(eight * 8 + n))));
+            }
+            (PAD, _) => self.ask_pads(PAD, Ask { scene: which, pad: number(1), ..Ask::NEW }),
+            (PUT_PAD, _) if number(1) == 0x7f => {
+                self.ask_pads(PUT_PAD, Ask { what: pad_ask::ALONE, scene: which, kind: number(2), ..Ask::NEW });
+            }
+            (PUT_PAD, _) => {
+                let wide = |n: usize| number(n) | number(n + 1) << 7;
+                let mut ask = Ask {
+                    what: pad_ask::WRITE,
+                    scene: which,
+                    pad: number(1),
+                    kind: number(2),
+                    level: number(3),
+                    mode: number(4),
+                    fade_in: wide(5),
+                    fade_out: wide(7),
+                    send: number(9),
+                    folder: number(10),
+                    ..Ask::NEW
+                };
+                let mut bytes = unpacked(rest.get(11..).unwrap_or(&[]));
+                for to in &mut ask.name {
+                    let (Some(low), Some(high)) = (bytes.next(), bytes.next()) else { break };
+                    *to = u16::from_le_bytes([low, high]);
+                }
+                self.ask_pads(PUT_PAD, ask);
+            }
+            (PAD_OPTION, _) => {
+                let words = [which, number(1)];
+                pads(pad_ask::OPTION, words.as_ptr() as u32);
             }
             (HELLO, _) => send(
                 Out::new(HELLO)
@@ -421,7 +510,7 @@ impl Link {
                     let out = Out::new(FILES).wide(n as u32).wide(count as u32);
                     send(match grana::files::File::at(n) {
                         Some(file) => {
-                            let name = file.letters().take(48).flat_map(u16::to_le_bytes);
+                            let name = file.letters().take(64).flat_map(u16::to_le_bytes);
                             out.plain(file.folder()).packed(file.hash().to_le_bytes().into_iter().chain(name))
                         }
                         None => out,
@@ -440,6 +529,17 @@ impl Link {
             _ => {}
         }
     }
+}
+
+/// pad-per-scena answers: see `comune/pad_ask.rs`.
+fn pads(what: u32, at: u32) {
+    unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, pad_ask::PADS, 0, at as i32, what) };
+}
+
+fn posted(what: u32, ask: &mut Ask) -> bool {
+    pads(what, &raw mut *ask as u32);
+    // Written behind the compiler's back.
+    unsafe { (&raw const ask.done).read_volatile() != 0 }
 }
 
 /// The effects' own patch answers (0x106): see `keeper.rs` in efx-loader.

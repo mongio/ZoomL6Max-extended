@@ -3,7 +3,7 @@
 **Italiano** · [English](en/editor.md)
 
 Un solo file, `editor/l6max-editor.html`, senza librerie esterne. Funziona in Chrome ed Edge con WebMIDI (serve il
-permesso SysEx), anche su Android. È fatto per la 1.8 (il mixer mostra 1.44) e va anche con le precedenti; con la 1.3 le
+permesso SysEx), anche su Android. È fatto per la 1.8 (il mixer mostra 1.45) e va anche con le precedenti; con la 1.3 le
 pagine OCTO e GRANA restano spente.
 
 La versione inglese, `editor/l6max-editor-en.html`, si genera da quella italiana con `python3 scripts/editor-inglese.py`.
@@ -32,14 +32,13 @@ Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer
 - **Mixer**: 8 canali (alti, freq. medi, medi, bassi, sub-mix, AUX 1/2, mandata EFX, pan, livello, mute), scene A–D, tipo
   effetto, CH5/CH6 MONO, USB, compressore. Dalla 1.29 i valori si leggono dal mixer appena ti colleghi e seguono quello che
   fai lì, scene comprese.
-- **Pad**: file dalla SD per ogni pad, modo (one-shot/loop/hold), livello, nota MIDI, sync al clock, play/stop.
+- **Pad**: i pad di ogni scena (vedi [sotto](#pad-per-scena)), nota MIDI e sync al clock. Con i firmware prima della 1.45: file, modo, livello e play dei pad del momento.
 - **Prepara i campioni**, nella stessa scheda: converte MP3, M4A, FLAC, OGG e WAV in WAV a 24 bit alla frequenza del mixer. Fa tutto
   il browser. I file vanno tra i download, o direttamente nella cartella che scegli (con la microSD aperta sul computer, `SOUND_PAD/COMUNE`).
 - **Apri la microSD del mixer**: la scheda compare sul computer come una chiavetta, senza toglierla. È USB File Transfer di Zoom, comandato da qui. Durante
   una registrazione il mixer rifiuta. Quando hai finito espellila dal computer e premi *Ho espulso: torna al mixer*: l'editor si ricollega e rilegge i file.
   Finché è aperta il mixer non può leggere né scrivere la scheda, quindi quello che cambi intanto su effetti, scene e preset può andare perso.
-- **Pad per scena**: serve solo con il firmware di serie. Con Extended li fa il mixer da solo.
-  Vedi [pad-per-scena.md](pad-per-scena.md).
+- **Pad per scena**: compare solo con i firmware prima della 1.45, e serve solo con quello di serie. Vedi [pad-per-scena.md](pad-per-scena.md).
 - **Effetti**: l'effetto in uso, la voce *Tutti* per Room e Spring, tutti i valori dei nostri effetti (dal firmware 1.34) e i due
   parametri di ogni effetto di serie.
 - **OCTO**, **GRANA** e **Sequencer**: vedi sotto.
@@ -77,6 +76,19 @@ Dal firmware 1.7. Come per gli strumenti, quello che cambi qui si muove sul mixe
 - **Pattern**: lo stesso riquadro dei preset, con i banchi da esportare e importare come file `SEQ….BIN`.
 - Avvio e arresto, e quale strumento è acceso.
 
+
+## Pad per scena
+
+Dal firmware 1.45, nella scheda Pad. In alto scegli **Scena A–D**, oppure **Adesso** per i pad come sono in questo momento.
+
+- **Per ogni pad**: campione, modo (One-shot, Loop, Hold, Pausa), livello, fade in, fade out, mandata effetti. **Pad insieme**: Normale o Uno alla volta.
+- **Si salva da solo** sulla microSD, in `SOUND_PAD/SCENEPAD.TXT`. Se cambi la scena attiva sul mixer, lo senti subito.
+- **Lascia com'è**: richiamando la scena quel pad non cambia. **Nessun campione**: il pad resta vuoto.
+- **Una scena mai salvata sul mixer**: prepara i pad, poi tieni premuto il suo tasto SCENE. I pad preparati restano.
+- **Copia questi pad in** un'altra scena, da una scena o da Adesso.
+- **Un WAV con un'altra frequenza**: l'editor propone di convertirlo sul mixer, in una copia o al posto dell'originale. Con i file lunghi ci vuole tempo.
+- **Suona** e **Ferma** valgono per il pad com'è adesso, quindi si vedono solo in Adesso e nella scena attiva. Ferma usa il fade out.
+- Mentre il mixer registra i pad non si modificano. Quello che cambi sul mixer, qui si aggiorna da solo.
 ## I messaggi nostri
 
 `F0 52 00 00 4D <comando> … F7`, sulla porta Editor. 4D non è fra i numeri che il firmware Zoom conosce (2B, 31, 45, 46, 52,
@@ -93,6 +105,9 @@ con i sette bassi prima; «…8» vuol dire byte interi impacchettati sette in o
 | `07` banco | quale, banco | – |
 | `08` leggi | quale, primo posto, quanti (otto) | per ognuno: quale, banco, posto, parole…8 |
 | `09` scrivi | quale, banco, posto, parole…8 | quale, banco, posto, 1 = preso |
+| `15` pad (1.45) | scena (4 = adesso), pad | gli stessi, poi cosa ha (0 lascia, 1 niente, 2 un file), il file c'è, livello, modo (3 = Pausa), fade in, fade out (14 bit), mandata, cartella (4 = COMUNE), nome impacchettato (16 bit per lettera). 7F e 3FFF = lascia |
+| `16` scrivi il pad (1.45) | come sopra, senza "il file c'è"; con pad 7F: scena, 7F, uno alla volta (0, 1, 7F) | scena, pad, esito: 0 fatto, 1 manca il file, 2 formato, 3 scheda, 4 registra, 5 non valido, 6 da convertire. Uno per volta: si aspetta la risposta |
+| `17` pad, opzioni (1.45) | 0 seguono le scene, 1 al cambio, 2 uno alla volta adesso, 8–11 suona (1) o ferma (0) il pad; valore | – |
 | `0A` ordine | quale, cosa, valore (14 bit) | 0 acceso, 1 HOLD, 2 canale; GRANA: 3 uscite, 4 pad, 5 ingresso, 6 muto, 7 congela, 8 registra, 9 salva la presa, 10 strato |
 | `0A` del sequencer | 5, 1, 1 o 0 | avvia o ferma |
 | `0B` campioni | primo (14 bit) | otto alla volta: numero, quanti, cartella, (codice, nome UTF-16)…8 |

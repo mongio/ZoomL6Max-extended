@@ -116,6 +116,22 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 #oursCards .card h2{display:flex;align-items:center;gap:8px}
 #oursCards .card h2 button{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
 #drop.over{border-color:var(--acc)}
+#padScenes[hidden],#padStockHint[hidden],nav button[hidden]{display:none}
+.padcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+@media (max-width:900px){.padcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.padcards{grid-template-columns:1fr}}
+.padc{text-align:left;padding:10px;min-width:0}
+.padc.playing{border-color:var(--ok)}
+.padc h3{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.padc h3 button{font-weight:400}
+.padc label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin-top:9px;color:var(--dim)}
+.padc label output{color:var(--text)}
+.padc label select,.padc label input{grid-column:1/-1;width:100%}
+.padc>select{width:100%}
+.padc .note{min-height:18px;margin-top:8px;color:var(--dim)}
+.padc .note.bad{color:var(--bad)}
+#padTable.lite :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(7)){display:none}
+#padTable.lite{width:auto}
 #cardOpen{margin-bottom:12px;border-color:var(--acc)}
 #cardOpen[hidden]{display:none}
 #cardOpen .row{margin:0}
@@ -155,7 +171,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 1.8 (il mixer mostra 1.44; base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per firmware Extended 1.8 (il mixer mostra 1.45; base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
   <button id="btnConnect" class="primary">Connetti</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -209,9 +225,25 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 
 <!-- PADS -->
 <section id="tab-pads">
+  <div class="card" id="padScenes" hidden>
+    <h2>Pad per scena</h2>
+    <div class="row">
+      <button data-ps="0">Scena A</button><button data-ps="1">Scena B</button><button data-ps="2">Scena C</button><button data-ps="3">Scena D</button><button data-ps="4">Adesso</button>
+      <span class="status" id="padActive"></span>
+    </div>
+    <div class="hint" id="padHint"></div>
+    <div class="padcards" id="padCards"></div>
+    <div class="row" id="padAlone"><label>Pad insieme</label><button data-v="0">Normale</button><button data-v="1">Uno alla volta</button>
+      <span style="flex:1"></span>
+      <span>Copia questi pad in</span> <select id="padCopy" aria-label="Copia questi pad in"><option value="">scegli…</option><option value="0">Scena A</option><option value="1">Scena B</option><option value="2">Scena C</option><option value="3">Scena D</option></select>
+      <span class="status" id="padCopied" aria-live="polite"></span>
+    </div>
+    <div class="row"><label for="padFollow">I pad seguono le scene</label><select id="padFollow"><option value="1">Sì</option><option value="0">No</option></select></div>
+    <div class="row"><label for="padChange">Se un pad suona quando cambi scena</label><select id="padChange"><option value="0">Si ferma</option><option value="1">Sfuma</option><option value="2">Sfuma e riparte</option></select></div>
+  </div>
   <div class="card">
-    <h2>Sound pad</h2>
-    <div class="hint">I file vengono dalle cartelle <b>SOUND_PAD/COMUNE</b> e <b>PAD1…PAD4</b> della microSD: con Extended sono un elenco solo per tutti i pad. Servono WAV a <b class="wavRate">48 kHz</b>, come il mixer.</div>
+    <h2 id="padStockTitle">Sound pad</h2>
+    <div class="hint" id="padStockHint">I file vengono dalle cartelle <b>SOUND_PAD/COMUNE</b> e <b>PAD1…PAD4</b> della microSD: con Extended sono un elenco solo per tutti i pad. Servono WAV a <b class="wavRate">48 kHz</b>, come il mixer.</div>
     <table id="padTable">
       <thead><tr><th>Pad</th><th>File</th><th>Modo</th><th>Livello</th><th>Nota MIDI</th><th>Sync clock</th><th></th></tr></thead>
       <tbody></tbody>
@@ -674,7 +706,10 @@ async function startSession() {
     st.session = true;
     startKeepAlive();
     setStatus('Collegato');
-    if (!g[30]) await loadFiles();
+    // Appena acceso, o con la scheda appena tornata, il mixer può non aver fatto in tempo a rispondere.
+    if (!ext.ok) setTimeout(() => { if (st.session && !ext.ok) hello(); }, 3000);
+    // Dalla 1.45 i pad si leggono appena il mixer risponde.
+    if (!g[30] && !ext.pads) await loadFiles();
   } catch (e) {
     setStatus(ext.ok ? 'Collegati mixer, OCTO e GRANA. Per pad e impostazioni il mixer deve stare sulla schermata principale: poi premi Connetti'
       : 'Il mixer non risponde (' + e.message + '). Deve essere sulla schermata principale, non in un menu.');
@@ -703,7 +738,7 @@ async function cardMode(open) {
   }
   // Se la risposta si è persa con la USB, lo stato lo dice il mixer.
   st.session = false;
-  if (!open) { ext.filesOf = -1; Object.values(INST).forEach(i => { i.tableBank = -1; }); }
+  if (!open) { ext.filesOf = -1; pads.marks = ''; pads.files = -1; Object.values(INST).forEach(i => { i.tableBank = -1; }); }
   for (let t = 0; t < 8 && !st.session; t++) {
     await sleep(2500);
     if (st.session) break;
@@ -827,6 +862,7 @@ function selectScene(n) {
 /* ---------------- Pads ---------------- */
 async function loadFiles() {
   if (!st.edOut) return;
+  if (ext.pads) { if (!st.global || !st.global.sdCardReaderMode) { await readFiles(); renderPads(); await readPads(); } return; }
   for (let pad = 0; pad < 4; pad++) {
     await queued(async () => {
       const list = [];
@@ -953,6 +989,249 @@ async function applyScenePads(s) {
   renderPads();
 }
 
+/* ---------------- Pad per scena (firmware 1.45) ---------------- */
+const FADES = [0, 20, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
+const MODES = ['One-shot', 'Loop', 'Hold', 'Pausa'];
+const PAD_WHY = ['Salvato', 'Il file non è sulla scheda', 'Formato non adatto: serve un WAV mono o stereo a 16, 24 o 32 bit', 'La microSD non è pronta', 'Il mixer sta registrando: riprova dopo', 'Il mixer non ha accettato il nome', 'frequenza diversa da quella del mixer'];
+const NOW = 4, KEEP = 0x7f, KEEP14 = 0x3fff, COMMON = 4;
+const pads = { scene: NOW, slots: {}, notes: {}, timers: {}, chain: Promise.resolve(), marks: '', files: -1, converting: false, cards: [] };
+const padKey = (s, p) => s * 4 + p;
+const padBlank = () => ({ kind: 0, found: 1, level: KEEP, mode: KEEP, fin: KEEP14, fout: KEEP14, send: KEEP, folder: KEEP, name: '' });
+/** Una domanda per volta: il mixer risponde quando ha finito con la scheda. */
+function askPads(cmd, args, ms) {
+  const p = pads.chain.then(async () => {
+    for (let t = 0; ; t++) {
+      const a = answer((c, b) => c === cmd && b[0] === args[0] && b[1] === args[1], ms);
+      say(cmd, ...args);
+      try { return await a; } catch (e) { if (t === 2 || !ext.pads) throw e; }
+    }
+  });
+  pads.chain = p.catch(() => {});
+  return p;
+}
+async function readPad(s, p) {
+  const b = await askPads(ASK.PAD, [s, p], 3000);
+  const raw = unpack78(b.slice(12));
+  let name = '';
+  for (let i = 0; i + 1 < raw.length; i += 2) name += String.fromCharCode(raw[i] | raw[i + 1] << 8);
+  if (!pads.timers[padKey(s, p)]) pads.slots[padKey(s, p)] = { kind: b[2], found: b[3], level: b[4], mode: b[5], fin: rd14(b, 6), fout: rd14(b, 8), send: b[10], folder: b[11], name };
+  renderPadScenes();
+}
+async function readPads(scenes = [NOW, 0, 1, 2, 3]) {
+  try { for (const s of scenes) for (let p = 0; p < 4; p++) await readPad(s, p); } catch (e) { log('err', 'pad: ' + e.message); }
+}
+/** Lo stato dei pad: arriva quando cambia, finché la scheda Pad è aperta. */
+function padState(b) {
+  const first = !ext.pads, wide = n => b[n] | b[n + 1] << 8;
+  const s = ext.pads = { follow: b[0], change: b[1], alone: b[2], scene: b[3], card: !!(b[4] & 1), recording: !!(b[4] & 2), playing: b.slice(5, 9), alones: b.slice(9, 13) };
+  for (let p = 0; p < 4; p++) {
+    const n = 13 + 7 * p, now = pads.slots[padKey(NOW, p)];
+    if (now && !pads.timers[padKey(NOW, p)]) Object.assign(now, { level: b[n], mode: b[n + 1], fin: wide(n + 2), fout: wide(n + 4), send: b[n + 6] });
+  }
+  const marks = [s.card, wide(41)].join(), files = s.card ? wide(43) : -1;
+  if (first) { pads.slots = {}; pads.notes = {}; renderPadTabs(); }
+  if (files !== pads.files) {
+    pads.files = files;
+    if (s.card) { readFiles().then(renderPadScenes); if (!first && marks === pads.marks) readPads([NOW]); }
+  }
+  if (marks !== pads.marks) {
+    pads.marks = marks;
+    clearTimeout(pads.again);
+    if (s.card) pads.again = setTimeout(readPads, first ? 0 : 700);
+  }
+  renderPadScenes();
+}
+function changePad(p, what) {
+  const s = pads.scene, slot = pads.slots[padKey(s, p)];
+  if (!slot) return;
+  Object.assign(slot, what);
+  // Un pad lasciato com'è non ha ancora valori suoi: prende quelli di adesso.
+  if (slot.kind && s !== NOW) {
+    const now = pads.slots[padKey(NOW, p)] || {};
+    for (const [f, none, start] of [['level', KEEP, 49], ['mode', KEEP, 1], ['fin', KEEP14, 0], ['fout', KEEP14, 0], ['send', KEEP, 0]]) if (slot[f] === none) slot[f] = now[f] === undefined || now[f] === none ? start : now[f];
+  }
+  writePadSoon(s, p, slot);
+}
+function writePadSoon(s, p, slot) {
+  const k = padKey(s, p);
+  clearTimeout(pads.timers[k]);
+  pads.notes[k] = { text: 'Salvo…' };
+  pads.timers[k] = setTimeout(async () => { delete pads.timers[k]; try { await writePad(s, p, { ...slot }); } catch (e) {} }, 250);
+  renderPadScenes();
+}
+async function writePad(s, p, slot) {
+  const k = padKey(s, p), name = [];
+  if (slot.kind === 2) for (const c of slot.name) name.push(c.charCodeAt(0) & 0xff, c.charCodeAt(0) >> 8);
+  let note;
+  try {
+    const b = await askPads(ASK.PUT_PAD, [s, p, slot.kind, slot.level, slot.mode, ...u14(slot.fin), ...u14(slot.fout), slot.send, slot.kind === 2 ? slot.folder : KEEP, ...pack78(name)], 9000);
+    note = { text: (b[2] === 6 ? slot.name + ': ' : '') + (PAD_WHY[b[2]] || 'Errore'), bad: b[2] !== 0, convert: b[2] === 6 ? slot : null };
+  } catch (e) { note = { text: 'Nessuna risposta dal mixer', bad: true }; }
+  if (pads.timers[k]) return !note.bad;
+  pads.notes[k] = note;
+  if (!note.bad) setTimeout(() => { if (pads.notes[k] === note) { delete pads.notes[k]; renderPadScenes(); } }, 2000);
+  // Rifiutato: si torna a quello che ha il mixer. Da convertire: resta scelto, in attesa.
+  if (!note.bad || !note.convert) await readPad(s, p).catch(() => {});
+  if (s !== NOW && ext.pads && ext.pads.scene === s) await readPad(NOW, p).catch(() => {});
+  renderPadScenes();
+  return !note.bad;
+}
+async function copyPads(to) {
+  const from = pads.scene, alone = from === NOW ? ext.pads.alone : ext.pads.alones[from];
+  let ok = true;
+  for (let p = 0; p < 4; p++) ok = await writePad(to, p, { ...pads.slots[padKey(from, p)] }) && ok;
+  if (alone < 2) await askPads(ASK.PUT_PAD, [to, KEEP, alone], 9000).catch(() => { ok = false; });
+  $('#padCopied').textContent = ok ? `Copiati nella scena ${'ABCD'[to]}` : 'Non tutti copiati';
+  setTimeout(() => { $('#padCopied').textContent = ''; }, 3000);
+}
+/** Il mixer converte da sé, passando dal pad com'è adesso, che poi torna quello di prima. 1 sostituisce il file, 2 ne fa una copia. */
+async function convertPad(p, option) {
+  const s = pads.scene, k = padKey(s, p), slot = pads.notes[k] && pads.notes[k].convert;
+  if (!slot || pads.converting) return;
+  pads.converting = true;
+  pads.notes[k] = { text: 'Il mixer sta convertendo. Con i file lunghi ci vuole un po’: non spegnerlo.' };
+  renderPadScenes();
+  const before = { ...pads.slots[padKey(NOW, p)] };
+  let done = false;
+  try {
+    const at = ext.files.findIndex(f => f && f.name === slot.name && f.folder === slot.folder);
+    const e = await queued(() => request(zoom(0x46, 0x01, p, ...u14be(at)), d => d[4] === 0x45 && d[5] === 0x01 && d[6] === p));
+    const asked = waitFor(d => d[4] === 0x31 && d[5] === 0x10 && d[6] === 0x06, 4000);
+    sendEditor(zoom(0x31, 0x05, ...e.slice(6, -1)));
+    await asked;
+    const ended = waitFor(d => d[4] === 0x45 && d[5] === 0x06, 900000);
+    sendEditor(zoom(0x31, 0x12, 0x06, option));
+    await ended;
+    await sleep(600);
+    await readPad(NOW, p);
+    const now = pads.slots[padKey(NOW, p)];
+    done = now.kind === 2 && (option === 1 || now.name !== slot.name);
+    if (done) {
+      await readFiles();
+      const values = { ...slot, name: now.name, folder: now.folder };
+      if (s !== NOW) await writePad(NOW, p, before);
+      done = await writePad(s, p, values);
+    }
+  } catch (e) { log('err', 'conversione: ' + e.message); }
+  if (!done) pads.notes[k] = { text: 'Conversione non riuscita: c’è posto sulla scheda?', bad: true };
+  pads.converting = false;
+  renderPadScenes();
+}
+const fadeTime = v => v < 1000 ? v + ' ms' : (v / 1000).toFixed(1).replace('.', ',') + ' s';
+const fadeStep = v => { const i = FADES.findIndex(f => f >= v); return i < 0 ? FADES.length - 1 : i; };
+function buildPadScenes() {
+  for (let p = 0; p < 4; p++) {
+    const el = document.createElement('div');
+    el.className = 'strip padc';
+    el.innerHTML = `<h3><span>Pad ${p + 1}</span><button data-k="play">▶︎ Suona</button></h3>
+      <select data-k="file" aria-label="Campione del pad ${p + 1}"></select>
+      <label>Modo<select data-k="mode">${MODES.map((m, i) => `<option value="${i}">${m}</option>`).join('')}</select></label>
+      <label>Livello<output></output><input type="range" data-k="level" min="0" max="59"></label>
+      <label>Fade in<output></output><input type="range" data-k="fin" min="0" max="${FADES.length - 1}"></label>
+      <label>Fade out<output></output><input type="range" data-k="fout" min="0" max="${FADES.length - 1}"></label>
+      <label>Mandata effetti<output></output><input type="range" data-k="send" min="0" max="100" step="5"></label>
+      <div class="note" aria-live="polite"></div>`;
+    $('#padCards').appendChild(el);
+    const q = k => el.querySelector(`[data-k="${k}"]`), c = { el, note: el.querySelector('.note') };
+    for (const k of ['play', 'file', 'mode', 'level', 'fin', 'fout', 'send']) c[k] = q(k);
+    c.play.addEventListener('click', () => say(ASK.PAD_OPTION, 8 + p, ext.pads.playing[p] ? 0 : 1));
+    c.file.addEventListener('change', () => {
+      const v = c.file.value, f = v[0] === 'f' && ext.files[+v.slice(1)];
+      if (v === 'lost') return;
+      changePad(p, f ? { kind: 2, folder: f.folder, name: f.name, found: 1 } : { kind: v === '=' ? 0 : 1, folder: KEEP, name: '', found: 1 });
+    });
+    c.mode.addEventListener('change', () => changePad(p, { mode: +c.mode.value }));
+    for (const [k, read] of [['level', v => v], ['fin', v => FADES[v]], ['fout', v => FADES[v]], ['send', v => v]]) c[k].addEventListener('input', () => changePad(p, { [k]: read(+c[k].value) }));
+    pads.cards.push(c);
+  }
+  $$('#padScenes [data-ps]').forEach(b => b.addEventListener('click', () => { pads.scene = +b.dataset.ps; renderPadScenes(); }));
+  $$('#padAlone button').forEach(b => b.addEventListener('click', () => {
+    const v = +b.dataset.v;
+    if (pads.scene === NOW) say(ASK.PAD_OPTION, 2, v); else askPads(ASK.PUT_PAD, [pads.scene, KEEP, v], 9000).catch(() => {});
+  }));
+  $('#padFollow').addEventListener('change', e => say(ASK.PAD_OPTION, 0, +e.target.value));
+  $('#padChange').addEventListener('change', e => say(ASK.PAD_OPTION, 1, +e.target.value));
+  $('#padCopy').addEventListener('change', e => { const v = e.target.value; e.target.value = ''; if (v !== '') copyPads(+v); });
+}
+/** Con il firmware 1.45 la tabella tiene solo nota MIDI e clock, e la scheda del firmware di serie sparisce. */
+function renderPadTabs() {
+  const on = !!ext.pads;
+  $('#padScenes').hidden = !on;
+  $('#padTable').classList.toggle('lite', on);
+  $('#padStockTitle').textContent = on ? 'Nota MIDI e clock' : 'Sound pad';
+  $('#padStockHint').hidden = on;
+  $('#tabs [data-tab="scenepads"]').hidden = on;
+}
+function put(el, prop, v) { if (el[prop] !== v) el[prop] = v; }
+function padFiles(c, p, slot) {
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const own = slot.folder === KEEP ? p : slot.folder;
+  let at = -1;
+  if (slot.kind === 2) {
+    at = ext.files.findIndex(f => f && f.folder === own && same(f.name, slot.name));
+    if (at < 0) at = ext.files.findIndex(f => f && same(f.name, slot.name));
+  }
+  const lost = slot.kind === 2 && at < 0, sign = [pads.scene === NOW, ext.files.length, pads.files, ext.readingFiles, lost && slot.name].join('|');
+  if (c.sign !== sign) {
+    c.sign = sign;
+    const group = d => ext.files.map((f, i) => f && f.folder === d ? `<option value="f${i}" ${f.name.length > 60 ? 'disabled' : ''}>${esc(f.name.replace(/\.wav$/i, ''))}${f.name.length > 60 ? ' (nome troppo lungo)' : ''}</option>` : '').join('');
+    c.file.innerHTML = (pads.scene === NOW ? '' : '<option value="=">Lascia com’è</option>') + '<option value="-">Nessun campione</option>'
+      + (lost ? `<option value="lost">${esc(slot.name)} (non trovato)</option>` : '')
+      + [COMMON, p, ...[0, 1, 2, 3].filter(n => n !== p)].map(d => { const o = group(d); return o && `<optgroup label="${FOLDERS[d]}">${o}</optgroup>`; }).join('');
+  }
+  put(c.file, 'value', slot.kind === 0 ? (pads.scene === NOW ? '-' : '=') : slot.kind === 1 ? '-' : lost ? 'lost' : 'f' + at);
+}
+function renderPadScenes() {
+  const s = ext.pads;
+  if (!s || !pads.cards.length) return;
+  const scene = pads.scene, free = s.card && !s.recording && !pads.converting;
+  $$('#padScenes [data-ps]').forEach(b => { const on = +b.dataset.ps === scene; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  put($('#padActive'), 'textContent', s.recording ? 'Il mixer sta registrando: i pad si modificano dopo.' : !s.card ? 'microSD assente, o aperta sul computer.' : s.scene < 4 ? `Sul mixer è attiva la scena ${'ABCD'[s.scene]}.` : 'Sul mixer nessuna scena è attiva.');
+  put($('#padHint'), 'textContent', scene === NOW ? 'I pad come sono in questo momento. Per tenerli in una scena copiali lì, oppure tieni premuto SCENE sul mixer.'
+    : `Si salva subito sulla microSD. Se la scena ${'ABCD'[scene]} non esiste ancora sul mixer, prepara i pad qui e poi tieni premuto il suo tasto: restano questi.`);
+  pads.cards.forEach((c, p) => {
+    const k = padKey(scene, p), slot = pads.slots[k] || padBlank(), known = !!pads.slots[k], own = known && (scene === NOW || slot.kind !== 0);
+    padFiles(c, p, slot);
+    put(c.file, 'disabled', !free || !known);
+    const playing = s.playing[p];
+    c.el.classList.toggle('playing', playing === 1);
+    put(c.play, 'textContent', playing === 2 ? '■ In pausa' : playing ? '■ Ferma' : '▶︎ Suona');
+    // Suona il pad com'è adesso: di un'altra scena sarebbe quello sbagliato.
+    put(c.play, 'hidden', scene !== NOW && scene !== s.scene);
+    put(c.play, 'disabled', !s.card);
+    put(c.mode, 'value', slot.mode < 4 ? String(slot.mode) : '');
+    put(c.mode, 'disabled', !free || !own);
+    const range = (el, there, value, text) => {
+      put(el, 'disabled', !free || !own);
+      if (document.activeElement !== el || !pads.timers[k]) put(el, 'value', String(there ? value() : 0));
+      put(el.parentNode.querySelector('output'), 'textContent', own && there ? text() : '–');
+    };
+    range(c.level, slot.level < 60, () => slot.level, () => levelDb(slot.level));
+    range(c.fin, slot.fin <= 5000, () => fadeStep(slot.fin), () => fadeTime(slot.fin));
+    range(c.fout, slot.fout <= 5000, () => fadeStep(slot.fout), () => fadeTime(slot.fout));
+    range(c.send, slot.send <= 100, () => slot.send, () => slot.send + ' %');
+    const note = pads.notes[k] || (slot.kind === 2 && !slot.found && s.card ? { text: 'Il file non è sulla scheda', bad: true } : null);
+    const text = note ? note.text : '', sign = text + (note && note.convert ? '+' : '');
+    if (c.said !== sign) {
+      c.said = sign;
+      c.note.textContent = text;
+      c.note.classList.toggle('bad', !!(note && note.bad));
+      if (note && note.convert) for (const [label, option] of [['Converti in una copia', 2], ['Converti e sostituisci', 1]]) {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.addEventListener('click', () => convertPad(p, option));
+        c.note.append(' ', b);
+      }
+    }
+  });
+  const alone = scene === NOW ? s.alone : s.alones[scene];
+  $$('#padAlone button').forEach(b => { b.classList.toggle('on', +b.dataset.v === alone); b.disabled = !free; });
+  $$('#padCopy option').forEach(o => { o.hidden = o.disabled = o.value !== '' && +o.value === scene; });
+  put($('#padCopy'), 'disabled', !free || [0, 1, 2, 3].some(p => !pads.slots[padKey(scene, p)]));
+  put($('#padFollow'), 'value', String(s.follow));
+  put($('#padChange'), 'value', String(s.change));
+}
+
 /* ---------------- Effects ---------------- */
 function renderFx() {
   const box = $('#fxGrid');
@@ -1077,7 +1356,7 @@ $('#btnCcDefault').addEventListener('click', () => {
    Messaggi nostri sulla porta Editor, F0 52 00 00 4D <comando> ... F7. Li capisce il firmware
    Extended dalla 1.29 (patches/strumenti/l6max/src/link.rs), gli altri li ignorano.
    I byte oltre 127 viaggiano come nei messaggi Zoom, sette in otto (pack78). */
-const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16, MOVED: 17, STEPS: 18, PUT_STEPS: 19, BEATING: 20 };
+const ASK = { HELLO: 0, FOLLOW: 1, SET: 2, LOAD: 3, SAVE: 4, NAME: 5, EMPTY: 6, BANK: 7, READ: 8, WRITE: 9, ORDER: 10, FILES: 11, SOURCE: 12, KEEP: 13, METER: 15, EFFECT: 16, MOVED: 17, STEPS: 18, PUT_STEPS: 19, BEATING: 20, PAD: 21, PUT_PAD: 22, PAD_OPTION: 23 };
 const ORDER = { ON: 0, HOLD: 1, CHANNEL: 2, OUTPUTS: 3, PADS: 4, INPUT: 5, MUTE: 6, FREEZE: 7, TAKE: 8, SAVE_TAKE: 9, LAYER: 10 };
 const PLACES = 32, BANKS = 16, ALL_CHANNELS = 17;
 const INST = {
@@ -1120,7 +1399,7 @@ function heard(d) {
   }
   if (cmd === ASK.FOLLOW) {
     const b = unpack78(a.slice(1));
-    if (a[0] === 3) mixerValues(b); else if (a[0] === 4) oursState(b); else if (INST[a[0]]) instState(INST[a[0]], b);
+    if (a[0] === 6) padState(b); else if (a[0] === 3) mixerValues(b); else if (a[0] === 4) oursState(b); else if (INST[a[0]]) instState(INST[a[0]], b);
   } else if (cmd === ASK.METER) {
     ext.meter = { on: a[0], level: a[1], own: rd14(a, 2), all: rd14(a, 4), most: rd14(a, 6), mhz: rd14(a, 8) };
     Object.values(INST).forEach(renderMeter);
@@ -1136,6 +1415,13 @@ async function hello() {
   if (ok !== ext.ok) log('info', ok ? 'OCTO e GRANA: collegati' : 'OCTO e GRANA: questo firmware non risponde (serve Extended 1.29 o più nuovo)');
   ext.ok = ok;
   INST[5].s = null;
+  ext.pads = null;
+  if (ok) {
+    const p = answer((c, a) => c === ASK.FOLLOW && a[0] === 6, 600);
+    say(ASK.FOLLOW, 6, 1);
+    await p.catch(() => {});
+  }
+  renderPadTabs();
   renderExt();
   follow(true);
 }
@@ -1143,7 +1429,7 @@ async function hello() {
 function follow(all) {
   if (!ext.ok || document.hidden) return;
   const tab = $('#tabs button.active').dataset.tab;
-  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : tab === 'fx' ? 4 : tab === 'seq' ? 5 : 0;
+  const which = tab === 'mixer' ? 3 : tab === 'octo' ? 1 : tab === 'grana' ? 2 : tab === 'fx' ? 4 : tab === 'seq' ? 5 : tab === 'pads' ? 6 : 0;
   if (which) say(ASK.FOLLOW, which, all ? 1 : 0);
 }
 setInterval(() => {
@@ -2399,7 +2685,7 @@ $('#scenePadsImport').addEventListener('change', e => {
 buildOcto(); buildGrana(); buildSeq(); buildOurs();
 Object.values(INST).forEach(i => { buildBar(i); buildPresets(i); if (!i.seq) buildPiano(i); });
 renderExt();
-buildStrips(); renderPads(); renderScenePads(); renderFx(); renderSettings(); renderAux(); renderCcMap();
+buildStrips(); buildPadScenes(); renderPads(); renderScenePads(); renderFx(); renderSettings(); renderAux(); renderCcMap();
 log('info', 'Editor pronto. Premi Connetti (Chrome chiede il permesso per la SysEx).');
 </script>
 </body>
