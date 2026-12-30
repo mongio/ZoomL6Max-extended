@@ -44,7 +44,7 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
 - WAV dal computer alla microSD: basta il File Transfer di Zoom (Menu → USB File Transfer) con *Prepara i campioni* dell'editor,
   scegliendo SOUND_PAD/COMUNE sul disco del mixer. Niente altro da fare (Mario, 28/12).
 - Fatto nella 1.4: pagine OCTO e GRANA, preset e banchi via USB, valori del mixer letti al collegamento.
-- Restano solo sul mixer: gli LFO. Con il collegamento nuovo si possono aggiungere.
+- **In lista (Mario, 30/12)**: i due LFO di ogni scena nell'editor. Serve anche il firmware; si fa insieme agli altri cambiamenti della prossima revisione.
 
 ## Frequenza di campionamento
 - Fatto nella 1.4: 44,1 kHz da Menu → System → Sample Rate, per lavorare con altri strumenti. Vale per tutto: OCTO,
