@@ -346,6 +346,7 @@ NEL PASSO ⇒ IN THE STEP
 COMUNE ⇒ COMMON
 DEL PATTERN ⇒ PATTERN'S
 SEGUI I PASSI ⇒ FOLLOW STEPS
+MIXER SU MIDI ⇒ MIXER TO MIDI
 DELAY A TEMPO ⇒ DELAYS IN TIME
 1/8 PUNTATO ⇒ 1/8 DOTTED
 1/4 PUNTATO ⇒ 1/4 DOTTED
@@ -358,6 +359,7 @@ Delay a tempo ⇒ Delays in time
 1/4 terzina ⇒ 1/4 triplet
 1/4 puntato ⇒ 1/4 dotted
 Segui i passi ⇒ Follow steps
+Mixer su MIDI OUT ⇒ Mixer to MIDI OUT
 Si ⇒ Yes
 Uscita ⇒ Output
 Interno ⇒ Internal

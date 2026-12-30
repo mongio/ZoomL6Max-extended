@@ -48,7 +48,7 @@ An encoder per step. Pressing the same button again opens its second page.
 |---|---|---|---|
 | 1 | length, 1–64 | swing, straight or 51–75 % | choose |
 | 2 | division, 1/1 to 1/32 with triplets | arpeggio: off, up, down, up and down, random | load |
-| 3 | tempo, 30–300 BPM | arpeggio rate | save (5 clicks) |
+| 3 | tempo, 10–300 BPM | arpeggio rate | save (5 clicks) |
 | 4 | scale (16) | common velocity | clear (5 clicks) |
 | 5 | root | CC number of HIGH | name: position |
 | 6 | inversions: fixed or auto | CC number of FREQ | name: letter |
@@ -71,6 +71,7 @@ What you choose once is in **Menu → Sequencer**, not under the encoders.
 | TAP | **On**: on the sequencer's pages it beats the sequencer's tempo. **Off**: there it beats the effect's time, as on the rest of the mixer |
 | Follow steps | **Yes**: the eight steps under the encoders are always the ones that sound |
 | Output | internal, MIDI OUT, both |
+| Mixer to MIDI OUT | **No**: only the sequencer's notes, CCs and clock leave the jack. **Yes**: the pads' notes, the knobs and the scenes of the mixer too, as stock |
 | MIDI channel | 1–16 |
 | Clock | internal, external |
 | Send clock | yes, no |

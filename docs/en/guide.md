@@ -245,6 +245,9 @@ parts. [Instructions](https://github.com/derekstavis/zoom-l6-hacks/tree/main/pat
 - **OCTO and GRANA** listen to the MIDI IN jack and to USB (the Mixer Control port), on channel 8 to begin with. Change it in
   **Menu → OCTO → Hold, MIDI** or **Menu → GRANA → Outputs, MIDI**.
 - **The mixer from the MIDI IN jack**: **Menu → Mixer → Mixer by MIDI IN → On**. It starts off.
+- **MIDI OUT is the sequencer's.** Stock, the mixer also sends a note for each pad that plays (60, 62, 64, 65), a CC for each knob and the scene
+  changes there, and a synth on that jack takes them for its own. If you need them: **Menu → Sequencer → Mixer to MIDI OUT → Yes**. USB always has
+  them.
 - **Long SysEx messages** go from MIDI IN to USB whole.
 
 ## 44.1 kHz
@@ -268,6 +271,7 @@ with the mixer on its main screen. Mixer, pads, settings, OCTO, GRANA, sequencer
 | PAD 1 / FILE MISSING | that scene's sample is no longer on the card |
 | A pad does not take a file | the WAV is not at the mixer's sample rate |
 | SET SUB-MIX | the chosen output needs the SUB OUT switch on SUB-MIX |
+| A synth on MIDI OUT gets stuck with the pads | it gets the pads' notes too: Menu → Sequencer → Mixer to MIDI OUT → No |
 | The editor does not connect | leave the mixer's menus and press Connect; otherwise choose the ports in the MIDI ports tab |
 | A phone records silence | turn up the mixer's main output |
 

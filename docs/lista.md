@@ -93,6 +93,8 @@ sono nel [README](../README.md); qui restano quelle da fare e le regole.
 - Fatto nella 1.8: *Apri la microSD del mixer* nell'editor.
 - Fatto nella 1.8: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
+- **In prova nella 1.48 (30/12)**: note dei pad, manopole e scene fuori dal MIDI OUT (Mixer su MIDI OUT: No); tempo del sequencer 10-300 BPM; TAP degli
+  effetti: niente colpi sotto i 200 ms.
 - **In prova nella 1.47 (30/12)**: pagina degli LFO con il suo display e HIGH tenuto, MUTE che leggono gli encoder; delay a tempo da 1/32 terzina a 1 battuta;
   puntati e 1/4 terzina nel SYNC degli LFO; corsa del filtro a scelta.
 - **Da fare in una prova MIDI a parte**: i SysEx dal computer verso MIDI OUT (USB) passano da un anello di 2048 byte di Zoom che si sovrascrive. Mentre il

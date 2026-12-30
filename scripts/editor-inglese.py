@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per la prova 1.47 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for test 1.47 of the Extended firmware (based on Zoom 1.10); also works from 1.3 on
+per la prova 1.48 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for test 1.48 of the Extended firmware (based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -394,6 +394,7 @@ name: 'Note MIDI', choices: ['Al massimo 4', 'Tutte'] ⇒ name: 'MIDI notes', ch
 name: 'Tempo', choices: ['Comune', 'Del pattern'] ⇒ name: 'Tempo', choices: ['Common', 'The pattern\'s']
 choices: ['Dell\'effetto', 'Del sequencer'] ⇒ choices: ['The effect\'s', 'The sequencer\'s']
 name: 'Segui i passi', choices: ['No', 'Sì'] ⇒ name: 'Follow steps', choices: ['No', 'Yes']
+name: 'Mixer su MIDI OUT', choices: ['No', 'Sì'] ⇒ name: 'Mixer to MIDI OUT', choices: ['No', 'Yes']
 name: 'Delay a tempo', choices: ['Spento', '1/16', '1/8 terzina', '1/8', '1/8 puntato', '1/4 terzina', '1/4', '1/4 puntato', '1/2', '1/32 terzina', '1/32', '1/16 terzina', '1 battuta'] ⇒ name: 'Delays in time', choices: ['Off', '1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2', '1/32 triplet', '1/32', '1/16 triplet', '1 bar']
 ['Suona', 'Muto', 'Saltato'] ⇒ ['Plays', 'Muted', 'Skipped']
 name: 'Nota', on: ⇒ name: 'Note', on:

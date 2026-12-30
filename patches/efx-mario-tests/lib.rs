@@ -161,11 +161,16 @@ mod tests {
         assert_eq!(shown(480), ["TEMPO 480 MS", "125 BPM"]);
         assert_eq!(shown(470), ["TEMPO 470 MS", "127.7 BPM"]);
         assert_eq!(shown(3400), ["TEMPO 3400 MS", "17.6 BPM"]);
-        assert_eq!(shown(16_000), ["TEMPO 16000 MS", "3.8 BPM"]);
+        assert_eq!(shown(16_000), ["TEMPO", "16000 MS"]);
+        assert_eq!(shown(6000), ["TEMPO 6000 MS", "10 BPM"]);
+        assert_eq!(shown(200), ["TEMPO 200 MS", "300 BPM"]);
+        assert_eq!(shown(115), ["TEMPO", "115 MS"]);
 
         let mut taps = Taps::NEW;
         assert_eq!(taps.tap(1000), None);
+        assert_eq!(taps.tap(1100), None);
         assert_eq!(taps.tap(1500), Some(500));
+        assert_eq!(taps.tap(1560), None);
         assert_eq!(taps.tap(2010), Some(505));
         for n in 0..8 { taps.tap(2010 + 400 * (n + 1)); }
         assert_eq!(taps.tap(2010 + 3600), Some(400));

@@ -46,7 +46,7 @@ Un encoder per passo. Lo stesso pulsante premuto di nuovo apre la seconda pagina
 |---|---|---|---|
 | 1 | lunghezza, 1–64 | swing, dritto o 51–75 % | scegli |
 | 2 | divisione, da 1/1 a 1/32 con terzine | arpeggio: spento, su, giù, su e giù, a caso | carica |
-| 3 | tempo, 30–300 BPM | velocità dell'arpeggio | salva (5 scatti) |
+| 3 | tempo, 10–300 BPM | velocità dell'arpeggio | salva (5 scatti) |
 | 4 | scala (16) | velocity generale | svuota (5 scatti) |
 | 5 | tonica | numero del CC di HIGH | posto nel nome |
 | 6 | rivolti: fermi o auto | numero del CC di FREQ | lettera |
@@ -69,6 +69,7 @@ Quello che si sceglie una volta sta in **Menu → Sequencer**, non sotto gli enc
 | TAP | **Acceso**: sulle pagine del sequencer batte il suo tempo. **Spento**: lì batte il tempo dell'effetto, come sul resto del mixer |
 | Segui i passi | **Sì**: gli otto passi sotto gli encoder sono sempre quelli che suonano |
 | Uscita | interno, MIDI OUT, tutti e due |
+| Mixer su MIDI OUT | **No**: dalla presa escono solo note, CC e clock del sequencer. **Sì**: anche le note dei pad, le manopole e le scene del mixer, come di serie |
 | Canale MIDI | 1–16 |
 | Clock | interno, esterno |
 | Invia clock | sì, no |

@@ -169,6 +169,9 @@ menu_items! {
     LEVEL_3 => "Interno" => action(seq_output);
     LEVEL_3 => "MIDI OUT" => action(seq_output);
     LEVEL_3 => "Tutti e due" => action(seq_output);
+    SUBMENU => "Mixer su MIDI OUT" => submenu(open_seq_mixer);
+    LEVEL_3 => "No" => action(seq_mixer);
+    LEVEL_3 => "Si" => action(seq_mixer);
     SUBMENU => "Canale MIDI" => submenu(open_seq_channel);
     LEVEL_3 => "1" => action(seq_channel);
     LEVEL_3 => "2" => action(seq_channel);
@@ -900,6 +903,7 @@ settings! {
     open_seq_delay(seq::delay_row()), seq_delay(|row| seq::choose_delay(row));
     open_seq_chase(seq::option(seq::CHASE_AT)), seq_chase(|row| seq::choose(seq::CHASE_AT, row));
     open_seq_output(seq::option(seq::OUTPUT_AT)), seq_output(|row| seq::choose(seq::OUTPUT_AT, row));
+    open_seq_mixer(seq::option(seq::MIXER_AT)), seq_mixer(|row| seq::choose(seq::MIXER_AT, row));
     open_seq_channel(seq::option(seq::CHANNEL_AT)), seq_channel(|row| seq::choose(seq::CHANNEL_AT, row));
     open_seq_clock(seq::option(seq::FOLLOW_AT)), seq_clock(|row| seq::choose(seq::FOLLOW_AT, row));
     open_seq_send(seq::option(seq::SEND_AT)), seq_send(|row| seq::choose(seq::SEND_AT, row));

@@ -246,6 +246,8 @@ A–D mettono in muto le parti. [Istruzioni](https://github.com/derekstavis/zoom
 - **OCTO e GRANA** ricevono dalla presa MIDI IN e dall'USB (porta Mixer Control), sul canale 8 di partenza. Si cambia in
   **Menu → OCTO → Hold, MIDI** o **Menu → GRANA → Uscite, MIDI**.
 - **Il mixer dalla presa MIDI IN**: **Menu → Mixer → Mixer da MIDI IN → Acceso**. Di partenza è spento.
+- **MIDI OUT è del sequencer.** Di serie il mixer ci manda anche una nota per ogni pad che suona (60, 62, 64, 65), un CC per ogni manopola e il
+  cambio di scena, che un synth collegato lì prende per suoi. Se ti servono: **Menu → Sequencer → Mixer su MIDI OUT → Sì**. Sull'USB ci sono sempre.
 - **SysEx lunghi**: da MIDI IN a USB passano interi.
 
 ## 44,1 kHz
@@ -269,5 +271,6 @@ mixer sulla schermata principale. Mixer, pad, impostazioni, OCTO, GRANA, sequenc
 | PAD 1 / FILE ASSENTE | il campione di quella scena non è più sulla scheda |
 | Un pad non prende il file | il WAV non è alla frequenza del mixer |
 | METTI SUB-MIX | l'uscita scelta vuole l'interruttore del SUB OUT su SUB-MIX |
+| Un synth sul MIDI OUT si inceppa con i pad | riceve anche le note dei pad: Menu → Sequencer → Mixer su MIDI OUT → No |
 | L'editor non si collega | esci dai menu del mixer e premi Connetti; altrimenti scegli le porte nella scheda Porte MIDI |
 | Il telefono registra muto | alza il volume generale del mixer |

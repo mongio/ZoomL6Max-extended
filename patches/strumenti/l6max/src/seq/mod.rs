@@ -97,6 +97,8 @@ cells! {
     CHASE = 0;
     /// The delays of the effects: 0 their own time, or a place of `FIGURES`, plus one.
     DELAY = 0;
+    /// 1 = what the mixer says of itself goes to MIDI OUT too, as it does stock.
+    MIXER_OUT = 0;
     /// The time they were last told, ms.
     DELAY_TOLD = 0;
     /// The clock from outside, a quarter at a time: clocks and tick it began with.
@@ -206,6 +208,15 @@ fn ensure_task() {
     {
         TASK.store(0, Release);
     }
+}
+
+/// The knobs' Control Change, the notes of the pads (60, 62, 64 and 65 at first)
+/// and the scenes' Program Change: on the jack they reach the synth that the
+/// sequencer plays, and a pad's note lasts as long as its sound. USB has them
+/// anyway.
+#[function_entry_hook(mixer_midi_not_on_din)]
+pub unsafe fn seq_mixer_midi() -> u32 {
+    if MIXER_OUT.load(Relaxed) == 0 { hook_done(1) } else { hook_continue() }
 }
 
 /// Bytes for MIDI OUT, together.
@@ -827,6 +838,7 @@ pub const OWN_TEMPO_AT: usize = 22;
 pub const TAP_AT: usize = 23;
 pub const CHASE_AT: usize = 24;
 pub const DELAY_AT: usize = 25;
+pub const MIXER_AT: usize = 26;
 
 /// What an encoder of the pages of AUX 1 turns.
 fn spot(page: usize, encoder: u32) -> usize {
@@ -848,7 +860,7 @@ pub fn choose(at: usize, row: u32) {
     }
 }
 
-const TEMPO_LOW: u32 = 30;
+const TEMPO_LOW: u32 = 10;
 const TEMPO_HIGH: u32 = 300;
 
 /// Its cell, name, lowest and highest value.
@@ -880,6 +892,7 @@ fn place(at: usize) -> Option<(&'static AtomicU32, &'static [u8], u32, u32)> {
         TAP_AT => (&TAP_ON, b"TAP", 0, 1),
         CHASE_AT => (&CHASE, b"SEGUI I PASSI", 0, 1),
         DELAY_AT => (&DELAY, b"DELAY A TEMPO", 0, FIGURES.len() as u32),
+        MIXER_AT => (&MIXER_OUT, b"MIXER SU MIDI", 0, 1),
         _ => return None,
     })
 }
@@ -924,7 +937,7 @@ pub fn show_common(at: usize) {
         WHOLE_AT => two(b"MAX 4", b"TUTTE"),
         OWN_TEMPO_AT => two(b"COMUNE", b"DEL PATTERN"),
         TAP_AT => two(b"SPENTO", b"ACCESO"),
-        CHASE_AT => two(b"NO", b"SI"),
+        CHASE_AT | MIXER_AT => two(b"NO", b"SI"),
         DELAY_AT => {
             let figure = v.checked_sub(1).and_then(|n| FIGURES.get(n as usize));
             Text::new().put(figure.map_or(b"SPENTO", |f| f.1))
@@ -1052,7 +1065,7 @@ pub fn page_mutes(page: usize) -> u32 {
 
 /// How many values version 1.7 had; the later ones go last.
 const PLACES: usize = 22;
-const PLACES_NOW: usize = 26;
+const PLACES_NOW: usize = 27;
 /// Bytes of a step: note, chord, state (16 bits); length, force, chance, times;
 /// the four controls.
 pub const STEP_BYTES: usize = 10;
@@ -1152,6 +1165,7 @@ pub static BANK: Bank = Bank {
         let bits = FOLLOW.load(Relaxed) | OUTPUT.load(Relaxed) << 1 | SEND_CLOCK.load(Relaxed) << 3 | WHOLE.load(Relaxed) << 4;
         // TAP is on where nothing was stored.
         let bits = bits | OWN_TEMPO.load(Relaxed) << 5 | (TAP_ON.load(Relaxed) ^ 1) << 6 | CHASE.load(Relaxed) << 7 | DELAY.load(Relaxed) << 8;
+        let bits = bits | MIXER_OUT.load(Relaxed) << 12;
         [TEMPO.load(Relaxed), CHANNEL.load(Relaxed), bits, LAST.load(Relaxed)]
     },
     set: |[tempo, channel, bits, last]| {
@@ -1165,6 +1179,7 @@ pub static BANK: Bank = Bank {
         OWN_TEMPO.store(bits >> 5 & 1, Relaxed);
         TAP_ON.store(bits >> 6 & 1 ^ 1, Relaxed);
         CHASE.store(bits >> 7 & 1, Relaxed);
+        MIXER_OUT.store(bits >> 12 & 1, Relaxed);
         DELAY.store((bits >> 8 & 15).min(FIGURES.len() as u32), Relaxed);
     },
     fill,
