@@ -24,6 +24,12 @@ use crate::rust::prelude::*;
 
 #[path = "edit.rs"]
 mod edit;
+#[path = "filter/mod.rs"]
+mod filter;
+#[path = "../../../comune/filter_ask.rs"]
+mod filter_ask;
+#[path = "../../../comune/lfo_ask.rs"]
+mod lfo_ask;
 #[path = "grana/mod.rs"]
 mod grana;
 #[path = "guard.rs"]
@@ -56,19 +62,26 @@ use text::{Text, dialog};
 
 config_keys! {
     namespace "octo";
-    // The one sound versions 1.25 and 1.26 kept: read once, for a preset.
-    // Four values of 0-100 a word (`sound_word`).
-    SOUND_1: u32 = { id: 1, schema: 1, default: 0xffff_ffff };
-    SOUND_2: u32 = { id: 2, schema: 1, default: 0xffff_ffff };
-    SOUND_3: u32 = { id: 3, schema: 1, default: 0xffff_ffff };
-    SOUND_4: u32 = { id: 4, schema: 1, default: 0xffff_ffff };
-    SOUND_5: u32 = { id: 5, schema: 1, default: 0xffff_ffff };
-    // Two notes a word, tenths of a semitone.
-    NOTES_1: u32 = { id: 6, schema: 1, default: 0xffff_ffff };
-    NOTES_2: u32 = { id: 7, schema: 1, default: 0xffff_ffff };
+    // How much the channels' filters ring. Up to 1.25 the place was a part of
+    // OCTO's one sound, a number over 2.
+    FILTER_RING: u32 = { id: 5, schema: 1, default: 1 };
 }
 
 menu_items! {
+    MIXER => "Delay a tempo" => submenu(open_seq_delay);
+    SUBMENU => "Spento" => action(seq_delay);
+    SUBMENU => "1/16" => action(seq_delay);
+    SUBMENU => "1/8 terzina" => action(seq_delay);
+    SUBMENU => "1/8" => action(seq_delay);
+    SUBMENU => "1/8 puntato" => action(seq_delay);
+    SUBMENU => "1/4 terzina" => action(seq_delay);
+    SUBMENU => "1/4" => action(seq_delay);
+    SUBMENU => "1/4 puntato" => action(seq_delay);
+    SUBMENU => "1/2" => action(seq_delay);
+    MIXER => "Filtro" => submenu(open_filter);
+    SUBMENU => "Leggera" => action(filter_ring);
+    SUBMENU => "Media" => action(filter_ring);
+    SUBMENU => "Forte" => action(filter_ring);
     MAIN => "OCTO" => submenu(open_octo);
     SUBMENU => "Spento" => action(octo_off);
     SUBMENU => "Acceso" => action(octo_on);
@@ -138,16 +151,6 @@ menu_items! {
     SUBMENU => "TAP" => submenu(open_seq_tap);
     LEVEL_3 => "Spento" => action(seq_tap);
     LEVEL_3 => "Acceso" => action(seq_tap);
-    SUBMENU => "Delay a tempo" => submenu(open_seq_delay);
-    LEVEL_3 => "Spento" => action(seq_delay);
-    LEVEL_3 => "1/16" => action(seq_delay);
-    LEVEL_3 => "1/8 terzina" => action(seq_delay);
-    LEVEL_3 => "1/8" => action(seq_delay);
-    LEVEL_3 => "1/8 puntato" => action(seq_delay);
-    LEVEL_3 => "1/4 terzina" => action(seq_delay);
-    LEVEL_3 => "1/4" => action(seq_delay);
-    LEVEL_3 => "1/4 puntato" => action(seq_delay);
-    LEVEL_3 => "1/2" => action(seq_delay);
     SUBMENU => "Segui i passi" => submenu(open_seq_chase);
     LEVEL_3 => "No" => action(seq_chase);
     LEVEL_3 => "Si" => action(seq_chase);
@@ -414,6 +417,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         grana::find_clock();
     }
     find_effect();
+    filter::read_settings();
     let mut keeper = grana::Keeper::NEW;
     let mut viewer = grana::Viewer::NEW;
     let mut sequencer = seq::screen::Viewer::NEW;
@@ -472,6 +476,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         unsafe { link.step() };
         edit::long_step();
         edit::refresh();
+        edit::blink();
         seq::work(&mut playing);
         let page = edit::active().and_then(grana_page);
         // Out, the meter's page has nothing to draw: it is there to measure.
@@ -557,6 +562,8 @@ const TO_THE_RIGHT: &[u8] = b"A DESTRA";
 /// OCTO's pages have their numbers, GRANA's and the sequencer's start here.
 const GRANA_PAGES: usize = 16;
 const SEQ_PAGES: usize = 32;
+/// The channels' filters have one.
+const FILTER_PAGE: usize = 64;
 
 /// One of OCTO's with a picture: not the meter's.
 fn octo_page(page: usize) -> bool {
@@ -569,23 +576,26 @@ fn grana_page(page: usize) -> Option<usize> {
 }
 
 fn seq_page(page: usize) -> Option<usize> {
-    page.checked_sub(SEQ_PAGES)
+    page.checked_sub(SEQ_PAGES).filter(|&page| page < FILTER_PAGE - SEQ_PAGES)
 }
 
 /// Somebody here may want the encoders.
 fn somebody() -> bool {
-    INSTRUMENT.load(Relaxed) != 0 || seq::open()
+    INSTRUMENT.load(Relaxed) != 0 || seq::open() || filter::on()
 }
 
 fn is_setup(page: usize) -> bool {
     page == octo::SETUP || page == GRANA_PAGES + grana::SETUP
 }
 
-/// The page of a mixer button: the sequencer's if it is open, or else for the
-/// instrument that is on.
+/// The page of a mixer button: the sequencer's if it is open, or else the filters'
+/// or for the instrument that is on.
 fn page_of_mode(mode: u32) -> Option<usize> {
     if seq::open() {
         return seq::page_of_mode(mode).map(|page| SEQ_PAGES + page);
+    }
+    if mode == filter::MODE {
+        return filter::on().then_some(FILTER_PAGE);
     }
     match INSTRUMENT.load(Relaxed) {
         OCTO => octo::page_of_mode(mode),
@@ -594,7 +604,15 @@ fn page_of_mode(mode: u32) -> Option<usize> {
     }
 }
 
+/// How the page's rings are drawn: from the left, or from the middle.
+fn page_pattern(page: usize) -> u32 {
+    u32::from(page == FILTER_PAGE)
+}
+
 fn page_row(page: usize, encoder: u32) -> u32 {
+    if page == FILTER_PAGE {
+        return filter::row(encoder);
+    }
     if let Some(page) = seq_page(page) {
         return seq::page_row(page, encoder);
     }
@@ -605,6 +623,9 @@ fn page_row(page: usize, encoder: u32) -> u32 {
 }
 
 fn page_turn(page: usize, encoder: u32, delta: i32) {
+    if page == FILTER_PAGE {
+        return filter::turn(encoder, delta);
+    }
     if let Some(page) = seq_page(page) {
         return seq::page_turn(page, encoder, delta);
     }
@@ -615,7 +636,11 @@ fn page_turn(page: usize, encoder: u32, delta: i32) {
 }
 
 /// What encoder `encoder` does and where it is, without moving it.
+/// On the filters' page the button is the filter's, and at once.
 fn page_look(page: usize, encoder: u32) {
+    if page == FILTER_PAGE {
+        return filter::mute_button(encoder);
+    }
     quiet(1500);
     if let Some(page) = seq_page(page) {
         return seq::page_look(page, encoder);
@@ -650,6 +675,9 @@ fn page_tap(page: usize, encoder: u32) {
 
 /// The mutes' lamps that are lit on a page, a bit each.
 fn page_mutes(page: usize) -> u32 {
+    if page == FILTER_PAGE {
+        return filter::lamps();
+    }
     match seq_page(page) {
         Some(page) => seq::page_mutes(page),
         None => grana_page(page).map_or(0, grana::page_mutes),
@@ -657,6 +685,9 @@ fn page_mutes(page: usize) -> u32 {
 }
 
 fn show_page(page: usize, arrived: bool) {
+    if page == FILTER_PAGE {
+        return filter::show_switch();
+    }
     if let Some(page) = seq_page(page) {
         return seq::show_page(page);
     }
@@ -670,7 +701,7 @@ fn show_page(page: usize, arrived: bool) {
 fn turn_page(mode: u32, again: bool) {
     if seq::open() {
         seq::turn_page(mode, again);
-    } else if grana::on() {
+    } else if grana::on() && mode != filter::MODE {
         grana::turn_page(mode, again);
     }
 }
@@ -678,26 +709,6 @@ fn turn_page(mode: u32, again: bool) {
 // ---------------------------------------------------------------- menu
 
 const NOTICE_DONE: u32 = 0x0f;
-
-/// The sound versions 1.25 and 1.26 of OCTO kept in the mixer's settings, if any.
-fn old_sound() -> Option<([u32; octo::SOUNDS], [u32; 4])> {
-    let config = unsafe { Config::connect() }.ok()?;
-    let (mut sound, mut notes) = ([0; octo::SOUNDS], [0; 4]);
-    let keys: [&'static Preference<u32>; 5] = [&SOUND_1, &SOUND_2, &SOUND_3, &SOUND_4, &SOUND_5];
-    for (four, key) in sound.chunks_mut(4).zip(keys) {
-        let packed = key.read(&config).ok().filter(|&v| v != u32::MAX)?;
-        for (n, v) in four.iter_mut().enumerate() {
-            *v = packed >> (8 * n) & 0xff;
-        }
-    }
-    for (two, key) in notes.chunks_mut(2).zip([&NOTES_1, &NOTES_2]) {
-        let packed = key.read(&config).ok().filter(|&v| v != u32::MAX)?;
-        for (n, v) in two.iter_mut().enumerate() {
-            *v = packed >> (16 * n) & 0xffff;
-        }
-    }
-    Some((sound, notes))
-}
 
 /// One at a time: the other one goes out.
 fn start(which: u32) {
@@ -848,6 +859,7 @@ settings! {
     open_grana_outputs(grana::outputs()), grana_outputs(|row| grana::set_setting(2, row));
     open_seq_tempo(seq::option(seq::OWN_TEMPO_AT)), seq_tempo(|row| seq::choose(seq::OWN_TEMPO_AT, row));
     open_seq_tap(seq::option(seq::TAP_AT)), seq_tap(|row| seq::choose(seq::TAP_AT, row));
+    open_filter(filter::ring()), filter_ring(|row| filter::choose_ring(row));
     open_seq_delay(seq::option(seq::DELAY_AT)), seq_delay(|row| seq::choose(seq::DELAY_AT, row));
     open_seq_chase(seq::option(seq::CHASE_AT)), seq_chase(|row| seq::choose(seq::CHASE_AT, row));
     open_seq_output(seq::option(seq::OUTPUT_AT)), seq_output(|row| seq::choose(seq::OUTPUT_AT, row));

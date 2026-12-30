@@ -31,6 +31,10 @@ mod view_tests;
 mod octo_view_tests;
 #[path = "host-tests-seq.rs"]
 mod seq_tests;
+#[path = "l6max/src/filter/engine.rs"]
+mod filter;
+#[path = "host-tests-filter.rs"]
+mod filter_tests;
 use engine::*;
 use grana::Values;
 use math::exp2;

@@ -43,6 +43,10 @@ config_keys! {
 mod lfo;
 #[path = "../../../comune/page.rs"]
 mod page;
+#[path = "../../../comune/filter_ask.rs"]
+mod filter_ask;
+#[path = "../../../comune/lfo_ask.rs"]
+mod lfo_ask;
 
 // What the page asks (one page per LFO).
 const PAGES: usize = 2;
@@ -340,6 +344,11 @@ pub unsafe fn aux_stereo_pan_text(channel: u32, mode: u32, absolute: u32, delta:
     if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x10a {
         // The sequencer asks what came from outside.
         unsafe { (delta as u32 as *mut [u32; 5]).write_volatile(lfo::heard()) };
+        return hook_done();
+    }
+    if channel == page::DIALOG_MAGIC && absolute == 0 && mode == lfo_ask::LFOS {
+        // The web editor, through the instruments' patch.
+        unsafe { lfo::asked(value, delta as u32) };
         return hook_done();
     }
     if channel == page::DIALOG_MAGIC && absolute == 0 && mode == 0x107 {

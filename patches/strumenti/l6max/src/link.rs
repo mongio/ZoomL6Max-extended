@@ -8,11 +8,12 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
+use super::lfo_ask;
 use super::pad_ask::{self, Ask};
 use super::presets::{BANKS, Bank, COUNT, PART};
 use super::text::{DIALOG_MAGIC, Text, dialog};
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
-use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, grana, hertz, megahertz, now, octo, quiet, seq, switch};
+use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, filter, grana, hertz, megahertz, now, octo, quiet, seq, switch};
 use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
 use core::sync::atomic::{AtomicU32, Ordering::*};
@@ -69,6 +70,11 @@ const PAD: u8 = 0x15;
 const PUT_PAD: u8 = 0x16;
 /// Which option, value.
 const PAD_OPTION: u8 = 0x17;
+/// The channels' filters (1.9): what, value (14 bits). 0 the switch, 1 how much they
+/// ring, 2-9 a channel's knob, 0-127, with 128 more if it has its filter.
+const FILTER: u8 = 0x18;
+/// The LFOs (1.9, `comune/lfo_ask.rs`). Scene (4: now), which one, its word packed.
+const LFO: u8 = 0x19;
 /// Only from here: how the processor is.
 const METER: u8 = 0x0f;
 
@@ -82,7 +88,10 @@ const EFFECTS: u32 = 4;
 const SEQUENCER: u32 = 5;
 /// And the pads: `pad_ask::Report`.
 const PADS: u32 = 6;
-const FOLLOWED: usize = 6;
+/// And the filters and the LFOs: the switch, how much they ring, the eight knobs;
+/// then `lfo_ask::Report`.
+const MOVERS: u32 = 7;
+const FOLLOWED: usize = 7;
 const AT_ONCE: usize = 8;
 
 #[unsafe(link_section = ".data.octo")]
@@ -151,6 +160,8 @@ const NAMED: u32 = 4;
 const LAYER: u32 = 5;
 /// The sequencer's page, step.
 const STEP: u32 = 6;
+/// What of the filters.
+const FILTERED: u32 = 7;
 /// The effects' patch says these: `what` (1-4), its two numbers.
 const FROM_EFFECTS: u32 = 8;
 #[unsafe(link_section = ".data.octo")]
@@ -191,6 +202,11 @@ fn tell_display() {
             dialog(b"NOME", if name.get().is_empty() { b"-" } else { name.get() });
         }
         LAYER => grana::show_source(b as usize),
+        FILTERED => match a {
+            0 => filter::show_switch(),
+            2.. => filter::show(a as usize - 2),
+            _ => {}
+        },
         _ => {
             let mut said = [0u8; 48];
             let words = [kind.wrapping_sub(FROM_EFFECTS), a, b, said.as_mut_ptr() as u32];
@@ -315,6 +331,14 @@ impl Link {
             pads(pad_ask::REPORT, report.as_mut_ptr() as u32);
             let report = unsafe { (&raw const report).read_volatile() };
             report.into_iter().for_each(|byte| block.byte(byte.into()));
+        } else if which == MOVERS {
+            block.byte(u32::from(filter::on()));
+            block.byte(filter::ring());
+            (0..8).for_each(|n| block.byte(filter::knob(n)));
+            let mut report: lfo_ask::Report = [lfo_ask::NOT_KEPT; 10];
+            lfos(lfo_ask::REPORT, report.as_mut_ptr() as u32);
+            let report = unsafe { (&raw const report).read_volatile() };
+            report.into_iter().for_each(|word| block.word(word));
         } else if which == EFFECTS {
             let mut halves = [0u16; 3 + 5 * 8];
             effects(0, halves.as_mut_ptr() as u32);
@@ -500,6 +524,23 @@ impl Link {
                     news(FROM_EFFECTS + which, number(1), number(2));
                 }
             }
+            (FILTER, _) => {
+                let value = number(1) | number(2) << 7;
+                match which {
+                    0 => filter::set_on(value != 0),
+                    1 => filter::choose_ring(value),
+                    2..=9 => filter::set_knob(which as usize - 2, value),
+                    _ => return,
+                }
+                news(FILTERED, which, 0);
+                edit::stale();
+            }
+            (LFO, _) => {
+                let mut bytes = unpacked(rest.get(2..).unwrap_or(&[]));
+                let word = [(); 4].map(|()| bytes.next().unwrap_or(0xff));
+                let words = [which, number(1), u32::from_le_bytes(word)];
+                lfos(lfo_ask::PUT, words.as_ptr() as u32);
+            }
             (MOVED, _) => news(FROM_EFFECTS + 4, which, 0),
             (FILES, _) => {
                 let (from, count) = ((number(0) | number(1) << 7) as usize, grana::files::count());
@@ -534,6 +575,11 @@ impl Link {
 /// pad-per-scena answers: see `comune/pad_ask.rs`.
 fn pads(what: u32, at: u32) {
     unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, pad_ask::PADS, 0, at as i32, what) };
+}
+
+/// aux-stereo answers: see `comune/lfo_ask.rs`.
+fn lfos(what: u32, at: u32) {
+    unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, lfo_ask::LFOS, 0, at as i32, what) };
 }
 
 fn posted(what: u32, ask: &mut Ask) -> bool {

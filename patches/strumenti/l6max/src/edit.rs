@@ -11,12 +11,15 @@
 //! out (the one used last), on its first page. Held longer on its own pages it
 //! gives way to the other one.
 //!
+//! FREQ held turns the channels' filters on and off (`filter/`); while they are on
+//! its page is theirs, whoever has the others.
+//!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{GRANA, INSTRUMENT, OCTO, ensure_task, last_used, name, start, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
+use super::{FILTER_PAGE, GRANA, INSTRUMENT, OCTO, ensure_task, last_used, name, start, filter, filter_ask, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_pattern, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -111,7 +114,7 @@ pub fn refresh() {
     let setup = SETUP_OPEN.load(Relaxed) as usize;
     let page = if setup != 0 {
         Some(setup - 1)
-    } else if somebody() && (seq::open() || OWN.load(Relaxed) != 0) {
+    } else if somebody() && (seq::open() || OWN.load(Relaxed) != 0 || mode == filter::MODE) {
         page_of_mode(mode)
     } else {
         None
@@ -126,9 +129,9 @@ pub fn refresh() {
 }
 
 /// TAP and its lamp belong to the page: always, unless the sequencer leaves them
-/// to the effect.
+/// to the effect, as the filters do.
 fn tap_here(page: usize) -> bool {
-    seq_page(page).is_none() || seq::tap_on()
+    page != FILTER_PAGE && (seq_page(page).is_none() || seq::tap_on())
 }
 
 fn effect_was_open() -> bool {
@@ -138,13 +141,13 @@ fn effect_was_open() -> bool {
 
 /// On these mixer pages TAP takes the encoders for the instrument.
 fn tap_takes(mode: u32) -> bool {
-    mode != EFX_MODE && page_of_mode(mode).is_some()
+    mode != EFX_MODE && mode != filter::MODE && page_of_mode(mode).is_some()
 }
 
 fn change(page: Option<usize>) {
     let to = page.map_or(0, |n| n as u32 + 1);
     let from = ACTIVE.swap(to, AcqRel);
-    let stale = STALE.swap(0, AcqRel) != 0 && page.is_some();
+    let stale = STALE.swap(0, AcqRel) != 0 && page.is_some() || page == Some(FILTER_PAGE) && filter::rings_moved();
     if from == to {
         mute_step(page);
         if !stale {
@@ -153,7 +156,7 @@ fn change(page: Option<usize>) {
     }
     for ring in 0..8u32 {
         match page {
-            Some(n) => draw(ring, 0, page_row(n, ring)),
+            Some(n) => draw(ring, page_pattern(n), page_row(n, ring)),
             None => {
                 let stock = STOCK_RING.get(ring as usize).map_or(NONE, |s| s.load(Relaxed));
                 if stock != NONE {
@@ -162,11 +165,19 @@ fn change(page: Option<usize>) {
             }
         }
     }
-    // The sequencer's lights are not the instrument's.
-    let steps = |n: u32| n.checked_sub(1).and_then(|n| seq_page(n as usize)).is_some();
-    if (from == 0) != (to == 0) || steps(from) != steps(to) {
-        unsafe { l6max_panel_led_value_store(TAP_LED, 0, if to != 0 { 0x10 } else { 0 }) };
-        BEATING.store(1, Relaxed);
+    // The sequencer's lights are not the instrument's, nor the filters', which
+    // leave TAP's alone.
+    let kind = |n: u32| match n.checked_sub(1) {
+        None => 0,
+        Some(n) if n as usize == FILTER_PAGE => 1,
+        Some(n) => 2 + u32::from(seq_page(n as usize).is_some()),
+    };
+    let (before, after) = (kind(from), kind(to));
+    if before != after {
+        if before > 1 || after > 1 {
+            unsafe { l6max_panel_led_value_store(TAP_LED, 0, if after > 1 { 0x10 } else { 0 }) };
+            BEATING.store(1, Relaxed);
+        }
         mute_lamps(to != 0);
     }
     mute_step(page);
@@ -229,7 +240,7 @@ pub unsafe fn octo_ring(ring: u32, pattern: u32, value: u32) {
         if let Some(stock) = STOCK_RING.get(ring as usize) {
             stock.store((pattern & 0xff) << 16 | value & 0xffff, Relaxed);
             if let Some(n) = active() {
-                return hook_continue(ring, 0, page_row(n, ring));
+                return hook_continue(ring, page_pattern(n), page_row(n, ring));
             }
         }
     }
@@ -305,9 +316,34 @@ pub unsafe fn octo_mute_lamp(slot: u32, mode: u32, light: u32) {
             if active().is_some() {
                 return hook_done();
             }
+        } else if slot == FREQ_LED {
+            FREQ_LAMP.store((mode & 0xff) << 8 | light & 0xff, Relaxed);
+            if FREQ_BLINKS.load(Relaxed) != 0 {
+                return hook_done();
+            }
         }
     }
     hook_continue(slot, mode, light)
+}
+
+/// FREQ's lamp, which blinks while the filters are on: as the mixer wants it.
+const FREQ_LED: u32 = 0x12;
+#[unsafe(link_section = ".data.octo")]
+static FREQ_LAMP: AtomicU32 = AtomicU32::new(0);
+/// 0 = it is the mixer's, 1 out, 2 lit.
+#[unsafe(link_section = ".data.octo")]
+static FREQ_BLINKS: AtomicU32 = AtomicU32::new(0);
+
+/// At every step of the task.
+pub fn blink() {
+    let to = if filter::on() { 1 + u32::from(filter::beat()) } else { 0 };
+    if FREQ_BLINKS.swap(to, AcqRel) != to {
+        lamp(FREQ_LED as usize, match to {
+            0 => FREQ_LAMP.load(Relaxed),
+            1 => 0,
+            _ => 0x10,
+        });
+    }
 }
 
 /// TAP's lamp in the panel's matrix, and its slot among the stock code's: light,
@@ -406,12 +442,15 @@ pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
     hook_continue(event, context)
 }
 
+const KEY_FREQ: u32 = 0x16;
 const KEY_SUB_MIX: u32 = 0x1c;
 const KEY_LEVEL: u32 = 0x1e;
 /// Sent to the panel's own task: the sequencer opens, the instrument goes on.
 const EVENT_OPEN: u32 = 0x5345_5131;
 const EVENT_ENTER: u32 = 0x5345_5132;
 const EVENT_OTHER: u32 = 0x5345_5133;
+/// The filters, all on or all off.
+const EVENT_FILTERS: u32 = 0x5345_5134;
 const LONG_MS: u32 = 700;
 /// To the other instrument: the sound changes, so not by mistake.
 const LONGER_MS: u32 = 1500;
@@ -420,6 +459,8 @@ const LONGER_MS: u32 = 1500;
 static LEVEL_AT: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static SUB_MIX_AT: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".data.octo")]
+static FREQ_AT: AtomicU32 = AtomicU32::new(0);
 /// The same press, for the other instrument: it began on the pages of the one
 /// that is on.
 #[unsafe(link_section = ".data.octo")]
@@ -442,6 +483,22 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
             enter_instrument(key == EVENT_OTHER);
         }
         return true;
+    }
+    if key == EVENT_FILTERS {
+        if recorder() && !others() && !seq::open() {
+            filter::held();
+        }
+        return true;
+    }
+    if key == KEY_FREQ {
+        // The page turns at once, as with a short press; the sequencer has its own
+        // there.
+        let at = if kind == 0 && recorder() && !seq::open() { now().max(1) } else { 0 };
+        if kind <= 1 {
+            FREQ_AT.store(at, Release);
+            ensure_task();
+        }
+        return false;
     }
     if key == KEY_SUB_MIX {
         // The page turns at once, as with a short press.
@@ -490,9 +547,9 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
     true
 }
 
-/// From the task: LEVEL or SUB MIX is still down.
+/// From the task: LEVEL, SUB MIX or FREQ is still down.
 pub fn long_step() {
-    let held = [(&LEVEL_AT, LONG_MS, EVENT_OPEN), (&SUB_MIX_AT, LONG_MS, EVENT_ENTER), (&OTHER_AT, LONGER_MS, EVENT_OTHER)];
+    let held = [(&LEVEL_AT, LONG_MS, EVENT_OPEN), (&SUB_MIX_AT, LONG_MS, EVENT_ENTER), (&OTHER_AT, LONGER_MS, EVENT_OTHER), (&FREQ_AT, LONG_MS, EVENT_FILTERS)];
     for (at, long, event) in held {
         let since = at.load(Acquire);
         if since != 0 && now().wrapping_sub(since) >= long && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
@@ -536,7 +593,7 @@ pub unsafe fn octo_mode_button(mode: u32, event: u32) {
         return hook_continue(mode, event);
     }
     let mut arrived = false;
-    if event == 1 && somebody() && page_of_mode(mode).is_some() && effect_was_open() {
+    if event == 1 && somebody() && mode != filter::MODE && page_of_mode(mode).is_some() && effect_was_open() {
         // From the effect's values straight to the instrument's.
         TOLD.store(0, Release);
         tell(MINE);
@@ -580,6 +637,10 @@ pub unsafe fn octo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, v
         unsafe { (value_of(delta) as *mut [u32; 4]).write_volatile(grana::places()) };
         return hook_done();
     }
+    if channel == DIALOG_MAGIC && absolute == 0 && mode == filter_ask::FILTERS {
+        unsafe { value_of(delta).write_volatile(filter::place()) };
+        return hook_done();
+    }
     let Some(n) = active() else {
         return hook_continue(channel, mode, absolute, delta, value);
     };
@@ -588,7 +649,7 @@ pub unsafe fn octo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, v
     }
     if delta != 0 {
         page_turn(n, channel, delta);
-        draw(channel, 0, page_row(n, channel));
+        draw(channel, page_pattern(n), page_row(n, channel));
     }
     hook_done()
 }

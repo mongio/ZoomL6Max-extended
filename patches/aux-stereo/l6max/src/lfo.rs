@@ -34,6 +34,7 @@
 
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
+use super::filter_ask::{FILTERS, Filters, USED};
 use super::*;
 use crate::rust::config::{Config, ConfigKey, Preference};
 use crate::rust::sync::spawn_task;
@@ -79,9 +80,11 @@ const EQ_MID: u32 = 8;
 const EQ_HIGH: u32 = 9;
 const EQ_LOW: u32 = 10;
 const HEX: u32 = 11;
+/// The channel's own filter (1.9).
+const FILTER: u32 = 12;
 /// The order of the encoder: the numbers are in the saved settings.
-const DESTS: [u32; 12] =
-    [PAN, LEVEL, AUX1, AUX2, EFX, QUAD_SUB, QUAD_AUX, HEX, EQ_FREQ, EQ_MID, EQ_HIGH, EQ_LOW];
+const DESTS: [u32; 13] =
+    [PAN, LEVEL, AUX1, AUX2, EFX, QUAD_SUB, QUAD_AUX, HEX, FILTER, EQ_FREQ, EQ_MID, EQ_HIGH, EQ_LOW];
 /// The destinations that move a value of the channel (the others turn it).
 const VALUES: usize = 5;
 
@@ -104,8 +107,9 @@ const TOGETHER: u32 = 3;
 const PARAMETERS: usize = 8;
 
 const SHAPES: [&[u8]; 6] = [b"SENO", b"TRIANGOLO", b"RAMPA SU", b"RAMPA GIU", b"QUADRA", b"CASUALE"];
-/// Sync choices and their length in MIDI clocks (24 per quarter); 0 = off.
-const SYNCS: [(&[u8], u32); 9] = [
+/// Sync choices and their length in MIDI clocks (24 per quarter); 0 = off. The
+/// numbers are in the saved settings: `SYNC_ORDER` is the encoder's.
+const SYNCS: [(&[u8], u32); 11] = [
     (b"OFF", 0),
     (b"1/16", 6),
     (b"1/8", 12),
@@ -115,7 +119,10 @@ const SYNCS: [(&[u8], u32); 9] = [
     (b"2 BATT.", 192),
     (b"4 BATT.", 384),
     (b"8 BATT.", 768),
+    (b"1/16 TERZ.", 4),
+    (b"1/8 TERZ.", 8),
 ];
+const SYNC_ORDER: [u32; SYNCS.len()] = [0, 9, 1, 10, 2, 3, 4, 5, 6, 7, 8];
 
 /// Pan, channel 1, sine, about 0.5 Hz, no sync, depth 0 (off).
 const DEFAULT: Lfo = Lfo { dest: PAN, channel: 0, shape: 0, speed: 66, sync: 0, depth: 0, effect: 0, layers: 0 };
@@ -238,6 +245,52 @@ pub unsafe fn lfo_scene_save(index: u32) {
         });
     }
     action
+}
+
+// ----------------------------------------------------------- the editor
+
+/// See `comune/lfo_ask.rs`.
+pub unsafe fn asked(what: u32, at: u32) {
+    let at = at as *mut u32;
+    let Ok(config) = (unsafe { Config::connect() }) else { return };
+    match what {
+        lfo_ask::REPORT => {
+            for n in 0..COUNT {
+                unsafe { at.add(n).write(LFO_SETTINGS[n].load(Relaxed)) };
+                for scene in 0..SCENES {
+                    let kept = scene_key(scene, n).read(&config).unwrap_or(NONE);
+                    let kept = if Lfo::unpack(kept).is_some() { kept } else { NONE };
+                    unsafe { at.add(COUNT + scene * COUNT + n).write(kept) };
+                }
+            }
+        }
+        lfo_ask::PUT => {
+            let [scene, n, word] = unsafe { at.cast::<[u32; 3]>().read() };
+            let (Some(slot), true) = (LFO_SETTINGS.get(n as usize), Lfo::unpack(word).is_some()) else { return };
+            if scene == lfo_ask::NOW {
+                ensure_task();
+                slot.store(word, Relaxed);
+                unsafe { page::draw_rings() };
+                // On the card of the settings when it has been still for a while.
+                LIVE_AT.store(now().max(1), Release);
+            } else if (scene as usize) < SCENES {
+                let _ = scene_key(scene as usize, n as usize).stage(&config, word).and_then(|_| config.request_save());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The editor moved an LFO: when, 0 = it is kept.
+#[unsafe(link_section = ".data.aux_stereo")]
+static LIVE_AT: AtomicU32 = ZERO;
+
+/// From the task.
+fn keep_edited() {
+    let at = LIVE_AT.load(Acquire);
+    if at != 0 && now().wrapping_sub(at) > 2000 && LIVE_AT.compare_exchange(at, 0, AcqRel, Relaxed).is_ok() {
+        save_live();
+    }
 }
 
 // ----------------------------------------------------------- MIDI clock
@@ -683,6 +736,21 @@ fn grana() -> Option<Grana> {
         ADD_LAYERS.store(add, Release);
         (gains != 0 && turns != 0).then_some(Grana { on: state & 1 != 0, outputs: state >> 8, gains, turns })
     }
+}
+
+/// The channels' filters, which the instruments' patch has.
+fn filters() -> Option<&'static Filters> {
+    #[unsafe(link_section = ".data.aux_stereo")]
+    static PLACE: AtomicU32 = ZERO;
+    let mut at = PLACE.load(Relaxed);
+    if at == 0 {
+        unsafe {
+            mixer_apply_channel_parameter(page::DIALOG_MAGIC, FILTERS, 0, &raw mut at as i32, 0);
+            at = (&raw const at).read_volatile();
+        }
+        PLACE.store(at, Relaxed);
+    }
+    unsafe { (at as *const Filters).as_ref() }
 }
 
 /// Where layer `n` is when the circle is at `place`.
@@ -1148,7 +1216,11 @@ unsafe extern "C" fn task(_: *mut u8) {
         let mut eq_now = [0u32; CHANNELS];
         let mut parameters = [None::<f32>; PARAMETERS];
         let mut effect = 0;
-        let shown = shown_dest(unsafe { mixer_parameter_mode() });
+        let filters = filters();
+        let mut filter = [0.0f32; CHANNELS];
+        // With the filters on, FREQ's rings are theirs.
+        let shown = shown_dest(unsafe { mixer_parameter_mode() })
+            .filter(|dest| *dest != EQ_FREQ || !filters.is_some_and(|f| f.on.load(Relaxed) != 0));
         let mut rings = [None::<f32>; CHANNELS];
         let grana = grana();
         let mut layers = None;
@@ -1187,6 +1259,10 @@ unsafe extern "C" fn task(_: *mut u8) {
                 continue;
             }
             let channel = lfo.channel as usize & 7;
+            if lfo.dest == FILTER {
+                filter[channel] += offset;
+                continue;
+            }
             if shown == Some(lfo.dest) {
                 rings[channel] = Some(rings[channel].unwrap_or(0.0) + offset);
             }
@@ -1211,6 +1287,11 @@ unsafe extern "C" fn task(_: *mut u8) {
             let (lane, other) = lanes(channel);
             for l in [Some(lane), other].into_iter().flatten() {
                 wanted[l] |= rows_of(l, lfo.dest);
+            }
+        }
+        if let Some(filters) = filters {
+            for (to, offset) in filters.moves.iter().zip(filter) {
+                to.store(offset.to_bits(), Relaxed);
             }
         }
         if let Some(grana) = grana {
@@ -1261,6 +1342,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         parameters_before = parameters_now;
         follow_rings(&rings, shown, &mut drawn);
         unsafe { move_outputs(levels, pans) };
+        keep_edited();
         LFO_STEPS.fetch_add(1, Relaxed);
     }
 }
@@ -1272,6 +1354,10 @@ fn place_of(dest: u32) -> u32 {
     DESTS.iter().position(|d| *d == dest).unwrap_or(0) as u32
 }
 
+fn sync_place(sync: u32) -> u32 {
+    SYNC_ORDER.iter().position(|s| *s == sync).unwrap_or(0) as u32
+}
+
 pub fn ring_row(n: usize, encoder: u32) -> u32 {
     let lfo = setting(n);
     match encoder {
@@ -1281,7 +1367,7 @@ pub fn ring_row(n: usize, encoder: u32) -> u32 {
         1 => page::row(lfo.channel, TARGETS - 1),
         2 => page::row(lfo.shape, SHAPES.len() as u32 - 1),
         3 => page::row(lfo.speed, 127),
-        4 => page::row(lfo.sync, SYNCS.len() as u32 - 1),
+        4 => page::row(sync_place(lfo.sync), SYNCS.len() as u32 - 1),
         5 => page::row(lfo.depth, 100),
         6 if lfo.channel == GRANA => page::row(lfo.layers, FOLLOW.len() as u32 - 1),
         7 => page::row(n as u32, COUNT as u32 - 1),
@@ -1329,6 +1415,7 @@ fn dest_name(dest: u32) -> &'static [u8] {
         (QUAD_SUB, _) => b"QUAD SUB",
         (QUAD_AUX, _) => b"QUAD AUX",
         (HEX, _) => b"ESA",
+        (FILTER, _) => b"FILTRO",
         (EQ_FREQ, _) => b"EQ FREQ",
         (EQ_MID, _) => b"EQ MID",
         (EQ_HIGH, _) => b"EQ HIGH",
@@ -1382,6 +1469,9 @@ fn missing(lfo: Lfo) -> Option<&'static [u8]> {
     let (lane, _) = lanes(lfo.channel as usize & 7);
     let record = if lane < 4 { lane } else { lane & !1 };
     match lfo.dest {
+        FILTER if !filters().is_some_and(|f| f.on.load(Relaxed) != 0 && f.knobs[lfo.channel as usize & 7].load(Relaxed) & USED != 0) => {
+            Some(b"FILTRO SPENTO")
+        }
         EQ_FREQ if read_i8(RECORDS + RECORD * record + 4) == 64 => Some(b"ALZA MID"),
         QUAD_AUX | HEX if !stereo() => Some(b"SERVE AUX STEREO"),
         QUAD_SUB | HEX if from_master => Some(b"METTI SUB-MIX"),
@@ -1419,7 +1509,10 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
         }
         2 => lfo.shape = page::choose(lfo.shape, delta, SHAPES.len() as u32),
         3 => lfo.speed = page::slide(lfo.speed, if delta.abs() > 1 { delta.saturating_mul(3) } else { delta }, 127),
-        4 => lfo.sync = page::choose(lfo.sync, delta, SYNCS.len() as u32),
+        4 => {
+            let place = page::choose(sync_place(lfo.sync), delta, SYNCS.len() as u32);
+            lfo.sync = SYNC_ORDER.get(place as usize).copied().unwrap_or(0);
+        }
         5 => lfo.depth = page::slide(lfo.depth, delta.saturating_mul(2), 100),
         7 => {
             // The other LFO.

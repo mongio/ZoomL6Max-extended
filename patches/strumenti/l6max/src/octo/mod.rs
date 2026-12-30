@@ -418,12 +418,10 @@ fn give(words: &[u32]) {
     }
 }
 
-/// The factory's presets, and the one sound the test versions kept inside.
+/// The factory's presets.
 fn fill(bank: &Bank) -> usize {
     for (n, (name, sound, notes)) in FACTORY.iter().enumerate() {
         bank.make(n, name, |words| pack(words, |i| sound[i % SOUNDS].into(), |i| notes[i % VOICES].into()));
     }
-    let Some((sound, notes)) = super::old_sound() else { return 0 };
-    bank.make(FACTORY.len(), b"SALVATO", |words| pack(words, |i| sound[i % SOUNDS], |i| notes[i % VOICES]));
-    FACTORY.len()
+    0
 }
