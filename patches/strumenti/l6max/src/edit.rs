@@ -538,9 +538,7 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
         if !recorder() || others() {
         } else if HIGH_WITHIN.load(Relaxed) == 0 {
             show_lfo(lfo::last());
-        } else if let Some(n) = open_lfo() {
-            // The press had gone to the other one.
-            lfo::set_last(n ^ 1);
+        } else if open_lfo().is_some() {
             SETUP_OPEN.store(0, Release);
             refresh();
             quiet(1500);
@@ -556,9 +554,14 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
         if kind <= 1 {
             if key == KEY_FREQ {
                 FREQ_AT.store(at, Release);
-            } else {
+            } else if kind == 0 {
                 HIGH_WITHIN.store(u32::from(within), Relaxed);
                 HIGH_AT.store(at, Release);
+            } else if HIGH_AT.swap(0, AcqRel) != 0 && HIGH_WITHIN.load(Relaxed) != 0 {
+                // Short, on the LFOs' page: the other one.
+                if let Some(n) = open_lfo() {
+                    show_lfo(n ^ 1);
+                }
             }
             ensure_task();
         }
@@ -664,10 +667,10 @@ pub unsafe fn octo_mode_button(mode: u32, event: u32) {
         OWN.store(1, Release);
         arrived = true;
     }
-    if let (1, lfo::MODE, Some(n)) = (event, mode, open_lfo()) {
-        // HIGH goes to the other one.
+    if let (lfo::MODE, Some(_)) = (mode, open_lfo()) {
+        // HIGH on the LFOs' page: what it does is known when it is let go.
         let result = hook_continue(mode, event);
-        show_lfo(n ^ 1);
+        refresh();
         return result;
     }
     if event == 1 {
