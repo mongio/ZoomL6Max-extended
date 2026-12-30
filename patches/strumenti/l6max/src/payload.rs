@@ -415,6 +415,7 @@ unsafe extern "C" fn task(_: *mut u8) {
     let mut keeper = grana::Keeper::NEW;
     let mut viewer = grana::Viewer::NEW;
     let mut sequencer = seq::screen::Viewer::NEW;
+    let mut figures = octo::screen::Viewer::NEW;
     let mut link = link::Link::NEW;
     let mut shown_at = 0u32;
     let mut was_out = false;
@@ -474,10 +475,12 @@ unsafe extern "C" fn task(_: *mut u8) {
         // Out, the meter's page has nothing to draw: it is there to measure.
         let page = page.filter(|&page| page != grana::SETUP || grana::on());
         let steps = edit::active().and_then(seq_page);
-        if page.is_none() && steps.is_none() {
+        let octo = edit::active().is_some_and(octo_page);
+        if page.is_none() && steps.is_none() && !octo {
             grana::nothing();
         }
         unsafe { sequencer.step(steps) };
+        unsafe { figures.step(octo, octo::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).octo)) };
         unsafe { viewer.step(page, grana::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).grana)) };
         let free = (now().wrapping_sub(QUIET_UNTIL.load(Relaxed)) as i32) >= 0;
         if grana::on() && edit::recorder() && free && grana::follow_take() {
@@ -552,6 +555,11 @@ const TO_THE_RIGHT: &[u8] = b"A DESTRA";
 /// OCTO's pages have their numbers, GRANA's and the sequencer's start here.
 const GRANA_PAGES: usize = 16;
 const SEQ_PAGES: usize = 32;
+
+/// One of OCTO's with a picture: not the meter's.
+fn octo_page(page: usize) -> bool {
+    page < octo::SETUP
+}
 
 /// The page of GRANA's, if it is one.
 fn grana_page(page: usize) -> Option<usize> {

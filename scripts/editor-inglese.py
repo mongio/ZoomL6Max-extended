@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.8 (il mixer mostra 1.43; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.8 (the mixer shows 1.43; based on Zoom 1.10); also works from 1.3 on
+per firmware Extended 1.8 (il mixer mostra 1.44; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.8 (the mixer shows 1.44; based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate

@@ -38,6 +38,19 @@ With OCTO on, four buttons belong to it. **LEVEL, PAN, LOW, MID, FREQ and HIGH s
 - **MOD source**: PARTNER, the other voice of the pair; OTHER PAIR; ALL, all the others.
 - **Tuning**: turned slowly it moves by a tenth of a semitone, faster by more.
 
+## The display
+
+With OCTO's pages open the display shows **one figure for each pair**: voice 1 against 2 on the left, 3 against 4 on the right.
+
+- **Still**: the pair is in tune. Every right interval has its own figure: unison, fifth, fourth, octave.
+- **Turning**: the pair beats. The slower it turns, the closer you are. Above a little more than a turn a second it stays at that speed.
+- **Knotted**: that is MOD. Shape and MOD source change the drawing as they change the sound.
+- **Size**: the level, with attack and release. Voice 1 (or 3) makes it wider, voice 2 (or 4) taller.
+- If only one voice of the pair sounds, its wave is there in place of the figure. A voice at level 0 does not even have its name.
+
+The notes are at the bottom, the preset at the top. Turn an encoder and its name and value appear at the top. Press TAP or another button and the
+mixer's own screen is back.
+
 ## Presets and banks
 
 Sixteen banks of thirty-two slots. **Every bank is a file** in the root of the microSD card: `OCTO.BIN` is bank 1, `OCTO02.BIN`

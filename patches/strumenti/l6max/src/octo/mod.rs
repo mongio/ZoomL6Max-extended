@@ -11,7 +11,7 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 use super::presets::{self, Bank, COUNT, State};
 use super::text::{self, Text, dialog};
 use super::wire::Block;
-use super::{INSTRUMENT, UPPER, guard, linea, math, megahertz, quiet};
+use super::{INSTRUMENT, UPPER, guard, linea, math, megahertz, paper, quiet};
 use crate::rust::prelude::*;
 
 #[path = "engine.rs"]
@@ -20,8 +20,12 @@ mod engine;
 mod factory;
 #[path = "keys.rs"]
 pub mod keys;
+#[path = "screen.rs"]
+pub mod screen;
+#[path = "view.rs"]
+mod view;
 
-use engine::{Engine, FRAMES, LINE, Parameters, VOICES};
+use engine::{Engine, FRAMES, LINE, Parameters, Sight, VOICES};
 use factory::FACTORY;
 
 const DELAY_BYTES: usize = 4 * LINE;
@@ -198,6 +202,11 @@ pub unsafe fn synth(audio: &mut Audio, on: bool, level: u32) -> bool {
     true
 }
 
+/// For the display.
+pub fn sight(audio: *const Audio) -> Sight {
+    Sight(unsafe { &raw const (*audio).engine })
+}
+
 /// From the task, every 20 ms: nothing reads the delay's memory while it is 0.
 pub unsafe fn step() {
     if DELAY.load(Acquire) == 0 {
@@ -252,14 +261,19 @@ pub fn page_row(page: usize, encoder: u32) -> u32 {
     }
 }
 
-fn show_note(n: usize) {
+/// The nearest one to voice `n`'s.
+fn note_name(n: usize) -> Text {
     const LETTERS: [&[u8]; 12] =
         [b"DO", b"DO#", b"RE", b"RE#", b"MI", b"FA", b"FA#", b"SOL", b"SOL#", b"LA", b"LA#", b"SI"];
-    let note = note(n);
-    let whole = (note + 5) / 10;
-    let cents = (note as i32 - whole as i32 * 10) * 10;
+    let whole = (note(n) + 5) / 10;
     let name = LETTERS.get((whole % 12) as usize).copied().unwrap_or(b"");
-    let value = Text::new().put(name).number(whole / 12 - 1);
+    Text::new().put(name).number(whole / 12 - 1)
+}
+
+fn show_note(n: usize) {
+    let note = note(n) as i32;
+    let cents = (note - (note + 5) / 10 * 10) * 10;
+    let value = note_name(n);
     let value = match cents {
         0 => value,
         c => value.put(if c < 0 { b" -" } else { b" +" }).number(c.unsigned_abs()),

@@ -44,5 +44,5 @@ sedici campioni per volta, con i cicli scritti a mano per il Cortex-M7 e gli ste
 
 `l6max/linker/opt-level` chiede al toolkit di compilare per velocità: a `z` il ciclo dei grani chiama una funzione a ogni campione.
 
-`host-tests.rs`, `host-tests-grana.rs` e `host-tests-view.rs`: prove sul computer, a 48 e a 44,1 kHz (`GRANA_WAV` = la
+`host-tests.rs`, `host-tests-grana.rs`, `host-tests-view.rs` e `host-tests-octo.rs`: prove sul computer, a 48 e a 44,1 kHz (`GRANA_WAV` = la
 cartella dei campioni, per i livelli dei preset; `VISTA` = dove scrivere le immagini del display). `octo-tasti.toml` chiede ALSA; senza, le stesse prove col MIDI su file.

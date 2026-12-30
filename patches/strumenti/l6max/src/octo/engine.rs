@@ -9,6 +9,7 @@
 
 use super::linea::{CHUNK, blend, soften, tape};
 use super::math::exp2;
+use super::view::Seen;
 
 pub const VOICES: usize = 4;
 pub const FRAMES: usize = 64;
@@ -400,4 +401,56 @@ impl Engine {
 #[inline(always)]
 fn size(x: f32) -> f32 {
     f32::from_bits(x.to_bits() & 0x7fff_ffff)
+}
+
+/// A voice's sound at a point of its turn, before its envelope.
+#[inline(always)]
+pub fn raw(phase: f32, shape: f32) -> f32 {
+    let t = triangle(phase);
+    let x = clamp1(t * (0.8 + shape * 3.0));
+    let square = (x * 0.8) * (1.5 - 0.5 * x * x);
+    t + (square - t) * shape
+}
+
+/// The square root.
+#[inline(always)]
+pub fn root(x: f32) -> f32 {
+    #[cfg(target_arch = "arm")]
+    {
+        let y: f32;
+        unsafe {
+            core::arch::asm!("vsqrt.f32 {y}, {x}", y = lateout(sreg) y, x = in(sreg) x, options(pure, nomem, nostack));
+        }
+        y
+    }
+    #[cfg(not(target_arch = "arm"))]
+    x.sqrt()
+}
+
+/// The engine as the display sees it, while the interrupt goes on writing it.
+#[derive(Clone, Copy)]
+pub struct Sight(pub *const Engine);
+
+impl Sight {
+    /// The voices, all of the same block.
+    pub unsafe fn seen(self) -> Seen {
+        let read = || unsafe {
+            let voices = (&raw const (*self.0).voices).cast::<Voice>();
+            let mut seen = Seen::default();
+            for n in 0..VOICES {
+                let v = voices.add(n).read_volatile();
+                (seen.phase[n], seen.env[n], seen.dc[n], seen.note[n]) = (v.phase, v.env, v.dc, v.note);
+            }
+            seen
+        };
+        let mut seen = read();
+        for _ in 0..3 {
+            let again = read();
+            if again.phase == seen.phase {
+                break;
+            }
+            seen = again;
+        }
+        seen
+    }
 }

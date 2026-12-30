@@ -7,6 +7,10 @@ mod linea;
 mod math;
 #[path = "l6max/src/octo/engine.rs"]
 mod engine;
+#[path = "l6max/src/paper.rs"]
+mod paper;
+#[path = "l6max/src/octo/view.rs"]
+mod view;
 #[path = "l6max/src/octo/factory.rs"]
 mod factory;
 #[path = "l6max/src/grana/engine.rs"]
@@ -23,6 +27,8 @@ mod wire;
 mod grana_tests;
 #[path = "host-tests-view.rs"]
 mod view_tests;
+#[path = "host-tests-octo.rs"]
+mod octo_view_tests;
 #[path = "host-tests-seq.rs"]
 mod seq_tests;
 use engine::*;

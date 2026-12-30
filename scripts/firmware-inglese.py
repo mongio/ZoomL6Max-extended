@@ -422,7 +422,7 @@ efx-timelag/l6max/src/controls.rs efx-scia/l6max/src/controls.rs efx-orbital/l6m
 efx-loader/l6max/src/keeper.rs efx-loader/l6max/src/kept.rs efx-loader/l6max/src/said.rs efx-loader/l6max/src/variants.rs efx-loader/l6max/src/payload.rs
 efx-loader/l6max/src/controls.rs
 strumenti/l6max/src/payload.rs strumenti/l6max/src/edit.rs strumenti/l6max/src/link.rs strumenti/l6max/src/presets.rs strumenti/l6max/src/text.rs
-strumenti/l6max/src/octo/mod.rs strumenti/l6max/src/octo/keys.rs
+strumenti/l6max/src/octo/mod.rs strumenti/l6max/src/octo/keys.rs strumenti/l6max/src/octo/screen.rs strumenti/l6max/src/octo/view.rs
 strumenti/l6max/src/grana/mod.rs strumenti/l6max/src/grana/show.rs strumenti/l6max/src/grana/screen.rs strumenti/l6max/src/grana/view.rs
 strumenti/l6max/src/grana/slots.rs strumenti/l6max/src/grana/keys.rs
 strumenti/l6max/src/seq/mod.rs strumenti/l6max/src/seq/chords.rs strumenti/l6max/src/seq/player.rs strumenti/l6max/src/seq/screen.rs strumenti/l6max/src/seq/view.rs

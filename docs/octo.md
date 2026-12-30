@@ -37,6 +37,18 @@ Con OCTO acceso quattro pulsanti sono suoi. **LEVEL, PAN, LOW, MID, FREQ e HIGH 
 - **Sorgente MOD**: la voce compagna, l'altra coppia, tutte le altre.
 - **Intonazione**: girando piano si muove di un decimo di semitono, veloce di più.
 
+## Il display
+
+Con le pagine di OCTO aperte il display mostra **una figura per ogni coppia**: a sinistra la voce 1 contro la 2, a destra la 3 contro la 4.
+
+- **Ferma**: la coppia è intonata. Ogni intervallo giusto ha la sua figura: unisono, quinta, quarta, ottava.
+- **Gira**: la coppia batte. Più gira piano, più sei vicino. Oltre poco più di un giro al secondo resta a quella velocità.
+- **Si annoda**: è il MOD. Forma e sorgente MOD cambiano il disegno come cambiano il suono.
+- **Grandezza**: il livello, con attacco e rilascio. La voce 1 (o 3) allarga, la 2 (o 4) alza.
+- Se della coppia suona una voce sola, al posto della figura c'è la sua onda. Una voce a livello 0 non ha nemmeno il nome.
+
+In basso ci sono le note, in alto il preset. Girando un encoder, in alto compaiono nome e valore. TAP o un altro pulsante e torna la schermata del mixer.
+
 ## Preset e banchi
 
 Sedici banchi da trentadue posti. **Ogni banco è un file** nella radice della microSD: `OCTO.BIN` è il banco 1,

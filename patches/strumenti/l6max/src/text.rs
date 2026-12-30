@@ -2,18 +2,18 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
-use super::{edit, grana, grana_page, seq_page};
+use super::{edit, grana, grana_page, octo_page, seq_page};
 use crate::rust::prelude::*;
 
 /// efx-loader answers `mixer_apply_channel_parameter` on this channel.
 pub const DIALOG_MAGIC: u32 = 0x4c46_4f31;
 
-/// Up to 23 characters each; about 12 fit the value line. On GRANA's and
-/// the sequencer's pages they go into the picture, which nothing covers.
+/// Up to 23 characters each; about 12 fit the value line. On the pages
+/// with a picture they go into the picture, which nothing covers.
 pub fn dialog(title: &[u8], value: &[u8]) {
     // The meter's page has no picture while GRANA is out.
     let page = edit::active();
-    if page.and_then(seq_page).is_some() || page.and_then(grana_page).is_some_and(|page| page != grana::SETUP || grana::on()) {
+    if page.and_then(seq_page).is_some() || page.is_some_and(octo_page) || page.and_then(grana_page).is_some_and(|page| page != grana::SETUP || grana::on()) {
         return grana::say(title, value);
     }
     unsafe {
