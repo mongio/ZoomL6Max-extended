@@ -90,6 +90,7 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
   tocca suonando.
 - **Regola di Mario (29/12)**: il tempo del sequencer lo cambia solo chi lo comanda apposta o il clock esterno. Gli effetti possono seguirlo, mai il
   contrario; il TAP degli effetti resta separato.
+- Nell'editor della 1.44: *Apri la microSD del mixer* (chiesto da Mario il 30/12, come sull'editor della L6). Provato solo nell'emulatore.
 - In prova nella 1.44: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
 - **Da decidere (domanda di Mario, 30/12)**: *Delay a tempo* fuori da Menu → Sequencer, fra le opzioni degli effetti. Proposta: Menu → Mixer, sotto Effetto Room ed

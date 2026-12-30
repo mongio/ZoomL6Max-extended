@@ -24,7 +24,11 @@ choose them in the **MIDI ports** tab: *Mixer Control* for CCs and notes, *Edito
   compressor. The values are read from the mixer when you connect and follow what you do there, scenes included.
 - **Pads**: each pad's file, mode, level, MIDI note, clock sync, play and stop.
 - **Prepare samples**, on the same tab: converts MP3, M4A, FLAC, OGG and WAV into 24-bit WAV at the mixer's rate, inside the browser.
-  The files go to your downloads, or straight into the folder you choose (with the card in the computer, `SOUND_PAD/COMUNE`).
+  The files go to your downloads, or straight into the folder you choose (with the card open on the computer, `SOUND_PAD/COMUNE`).
+- **Open the mixer's microSD**: the card appears on the computer like a USB stick, without taking it out. It is Zoom's USB File Transfer, driven from
+  here. The mixer refuses while it records. When you are done, eject it from the computer and press *Ejected: back to the mixer*: the editor connects again
+  and reads the files. While it is open the mixer can neither read nor write the card, so what you change meanwhile in effects, scenes and presets may be
+  lost.
 - **Pads per scene**: only for the stock firmware. With Extended the mixer does it by itself.
 - **Effects**: the effect in use, *all* for Room and Spring, every value of our effects (from firmware 1.34) and the two parameters of
   each stock effect.

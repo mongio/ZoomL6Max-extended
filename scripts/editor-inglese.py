@@ -37,6 +37,13 @@ Dal firmware 1.29 i valori si leggono dal mixer appena ti colleghi e seguono que
 I file vengono dalle cartelle <b>SOUND_PAD/COMUNE</b> e <b>PAD1…PAD4</b> della microSD: con Extended sono un elenco solo per tutti i pad. Servono WAV a <b class="wavRate">48 kHz</b>, come il mixer. ⇒ The files come from the folders <b>SOUND_PAD/COMUNE</b> and <b>PAD1…PAD4</b> of the microSD card: with Extended they are one list for all the pads. They must be WAV files at <b class="wavRate">48 kHz</b>, like the mixer.
 <th>File</th><th>Modo</th><th>Livello</th><th>Nota MIDI</th><th>Sync clock</th> ⇒ <th>File</th><th>Mode</th><th>Level</th><th>MIDI note</th><th>Clock sync</th>
 >Rileggi i file della SD< ⇒ >Read the card's files again<
+>Apri la microSD del mixer< ⇒ >Open the mixer's microSD<
+La microSD si apre sul computer come una chiavetta. Prima ferma il registratore. Quando hai finito, espellila dal computer e torna al mixer da qui. ⇒ The microSD card opens on the computer like a USB stick. Stop the recorder first. When you are done, eject it from the computer and go back to the mixer from here.
+La microSD del mixer è aperta sul computer. ⇒ The mixer's microSD card is open on the computer.
+>Ho espulso: torna al mixer< ⇒ >Ejected: back to the mixer<
+'Prima collega il mixer' ⇒ 'Connect the mixer first'
+'Aspetta…' ⇒ 'Wait…'
+'Il mixer sta registrando: ferma il registratore e riprova' ⇒ 'The mixer is recording: stop the recorder and try again'
 <h2>Pad diversi per ogni scena</h2> ⇒ <h2>Different pads for every scene</h2>
 <b>Dal firmware Extended 0.3 i pad per scena li fa il mixer da solo</b>: salvi la scena tenendo premuto SCENE e i pad la seguono. Con la 0.4 il fade dei pad e il modo Pausa si regolano dal menu del mixer (Sound Pad); dalla 0.6 fade e mandata EFX anche per singolo pad (dalla 0.9 Sound Pad → Pad EFX e fade, con gli encoder), salvati con la scena; un pad in Pausa resta in Pausa anche se qui gli cambi modo, finché non scegli un altro Play Mode dal mixer. ⇒ <b>From firmware Extended 0.3 the mixer does pads per scene by itself</b>: hold SCENE to save the scene and the pads follow it. From 0.4 the pads' fades and the Pausa mode are set in the mixer's menu (Sound Pad); from 0.6 fades and EFX send are per pad too (from 0.9 Sound Pad → Pad EFX e fade, with the encoders) and saved with the scene. A pad in Pausa stays in Pausa even if you change its mode here, until you choose another Play Mode on the mixer.
 Questa scheda serve solo con il firmware di serie: sceglie i campioni per ogni scena e li riassegna quando cambi scena dall'editor. ⇒ This tab is only useful with the stock firmware: it chooses the samples for every scene and assigns them again when you change scene from the editor.

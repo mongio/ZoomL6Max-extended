@@ -34,7 +34,10 @@ Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer
   fai lì, scene comprese.
 - **Pad**: file dalla SD per ogni pad, modo (one-shot/loop/hold), livello, nota MIDI, sync al clock, play/stop.
 - **Prepara i campioni**, nella stessa scheda: converte MP3, M4A, FLAC, OGG e WAV in WAV a 24 bit alla frequenza del mixer. Fa tutto
-  il browser. I file vanno tra i download, o direttamente nella cartella che scegli (con la microSD nel computer, `SOUND_PAD/COMUNE`).
+  il browser. I file vanno tra i download, o direttamente nella cartella che scegli (con la microSD aperta sul computer, `SOUND_PAD/COMUNE`).
+- **Apri la microSD del mixer**: la scheda compare sul computer come una chiavetta, senza toglierla. È USB File Transfer di Zoom, comandato da qui. Durante
+  una registrazione il mixer rifiuta. Quando hai finito espellila dal computer e premi *Ho espulso: torna al mixer*: l'editor si ricollega e rilegge i file.
+  Finché è aperta il mixer non può leggere né scrivere la scheda, quindi quello che cambi intanto su effetti, scene e preset può andare perso.
 - **Pad per scena**: serve solo con il firmware di serie. Con Extended li fa il mixer da solo.
   Vedi [pad-per-scena.md](pad-per-scena.md).
 - **Effetti**: l'effetto in uso, la voce *Tutti* per Room e Spring, tutti i valori dei nostri effetti (dal firmware 1.34) e i due

@@ -116,6 +116,9 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 #oursCards .card h2{display:flex;align-items:center;gap:8px}
 #oursCards .card h2 button{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
 #drop.over{border-color:var(--acc)}
+#cardOpen{margin-bottom:12px;border-color:var(--acc)}
+#cardOpen[hidden]{display:none}
+#cardOpen .row{margin:0}
 .done{list-style:none;margin:8px 0 0;padding:0}
 .done li{padding:2px 0;color:var(--dim)}
 .done li.ok{color:var(--ok)}
@@ -176,6 +179,10 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 </nav>
 <main>
 
+<div class="card" id="cardOpen" hidden>
+  <div class="row"><span>La microSD del mixer è aperta sul computer.</span><button id="btnCardBack" class="primary">Ho espulso: torna al mixer</button><span class="status" aria-live="polite"></span></div>
+</div>
+
 <!-- MIXER -->
 <section id="tab-mixer" class="active">
   <div class="card">
@@ -209,7 +216,8 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
       <thead><tr><th>Pad</th><th>File</th><th>Modo</th><th>Livello</th><th>Nota MIDI</th><th>Sync clock</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
-    <div class="row"><button id="btnReloadFiles">Rileggi i file della SD</button><span class="status" id="sdInfo"></span></div>
+    <div class="row"><button id="btnReloadFiles">Rileggi i file della SD</button><button id="btnCardOpen">Apri la microSD del mixer</button><span class="status" id="cardSays" aria-live="polite"></span><span class="status" id="sdInfo"></span></div>
+    <div class="hint">La microSD si apre sul computer come una chiavetta. Prima ferma il registratore. Quando hai finito, espellila dal computer e torna al mixer da qui.</div>
   </div>
   <div class="card" id="drop">
     <h2>Prepara i campioni</h2>
@@ -480,7 +488,7 @@ const ERRORS = {
 /* ---------------- State ---------------- */
 const st = {
   access: null, mixIn: null, mixOut: null, edIn: null, edOut: null,
-  session: false, keepTimer: null, keepMiss: 0,
+  session: false, starting: 0, keepTimer: null, keepMiss: 0,
   global: null, cc: DEFAULT_CC.slice(), channel: 0,
   values: {},                // parameter id -> value 0..127
   files: [[], [], [], []],   // per pad: [{num, name, packed}]
@@ -647,6 +655,7 @@ async function connect() {
 }
 async function startSession() {
   stopKeepAlive();
+  st.starting = Date.now();
   st.session = false;
   setStatus('Collegamento in corso…');
   await hello();
@@ -657,18 +666,51 @@ async function startSession() {
     $('#devInfo').textContent = `${model} · firmware ${ver[0] === '0' ? ver.slice(1, 2) + '.' + ver.slice(2) : ver}`;
     const g = await request(zoom(0x2B), d => d[4] === 0x2A);
     parseGlobal(g);
+    cardNote();
     // Application version: 2.0.0.39 for the L6max, 2.1.0.0 for the L6.
     const v = id[8] === 0x0B ? [2, 1, 0, 0] : [2, 0, 0, 39];
     await request(zoom(0x45, 0x05, ...v.flatMap(u14)), d => d[4] === 0x00 && (d[5] === 0x11 || d[5] === 0x40));
-    try { showSd(await request(zoom(0x67, 0x01), d => d[4] === 0x67 && d[5] === 0x00)); } catch (e) {}
+    if (!g[30]) try { showSd(await request(zoom(0x67, 0x01), d => d[4] === 0x67 && d[5] === 0x00)); } catch (e) {}
     st.session = true;
     startKeepAlive();
     setStatus('Collegato');
-    await loadFiles();
+    if (!g[30]) await loadFiles();
   } catch (e) {
     setStatus(ext.ok ? 'Collegati mixer, OCTO e GRANA. Per pad e impostazioni il mixer deve stare sulla schermata principale: poi premi Connetti'
       : 'Il mixer non risponde (' + e.message + '). Deve essere sulla schermata principale, non in un menu.');
     log('err', 'sessione: ' + e.message);
+  }
+}
+/** La microSD del mixer sul computer (USB File Transfer). A ogni cambio la USB del mixer riparte: ci si ricollega. */
+function cardNote(text) {
+  const open = !!(st.global && st.global.sdCardReaderMode);
+  $('#cardOpen').hidden = !open;
+  $('#btnCardOpen').disabled = open;
+  $('#cardOpen .status').textContent = open && text || '';
+  $('#cardSays').textContent = !open && text || '';
+  if (open) $('#sdInfo').textContent = '';
+}
+async function cardMode(open) {
+  if (!st.session) { cardNote('Prima collega il mixer'); return; }
+  cardNote('Aspetta…');
+  stopKeepAlive();
+  let a = null;
+  try { a = await queued(() => request(zoom(0x31, 0x09, open ? 1 : 0), d => (d[4] === 0x00 && d[5] === 0x09) || (d[4] === 0x31 && d[5] === 0x10), 4000)); } catch (e) {}
+  if (a && a[4] === 0x31) {
+    startKeepAlive();
+    cardNote('Il mixer sta registrando: ferma il registratore e riprova');
+    return;
+  }
+  // Se la risposta si è persa con la USB, lo stato lo dice il mixer.
+  st.session = false;
+  if (!open) { ext.filesOf = -1; Object.values(INST).forEach(i => { i.tableBank = -1; }); }
+  for (let t = 0; t < 8 && !st.session; t++) {
+    await sleep(2500);
+    if (st.session) break;
+    // Il ritorno delle porte ha già fatto partire il collegamento.
+    if (Date.now() - st.starting < 4000) continue;
+    usePorts(listPorts());
+    if (st.edOut) await startSession();
   }
 }
 function startKeepAlive() {
@@ -2334,6 +2376,8 @@ $$('#tabs button').forEach(b => b.addEventListener('click', () => {
 }));
 $('#btnConnect').addEventListener('click', connect);
 $('#btnReloadFiles').addEventListener('click', loadFiles);
+$('#btnCardOpen').addEventListener('click', () => cardMode(true));
+$('#btnCardBack').addEventListener('click', () => cardMode(false));
 $('#btnApplyPorts').addEventListener('click', () => {
   if (!st.access) return;
   const get = (sel, map) => map.get(sel.value) || null;
