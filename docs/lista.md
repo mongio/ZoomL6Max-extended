@@ -93,8 +93,8 @@ sono nel [README](../README.md); qui restano quelle da fare e le regole.
 - Fatto nella 1.8: *Apri la microSD del mixer* nell'editor.
 - Fatto nella 1.8: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
-- **Da decidere (domanda di Mario, 30/12)**: *Delay a tempo* fuori da Menu → Sequencer, fra le opzioni degli effetti. Proposta: Menu → Mixer, sotto Effetto Room ed
-  Effetto Spring; nell'editor, nella scheda Effetti.
+- **In lista (Mario, 30/12)**: *Delay a tempo* da Menu → Sequencer a Menu → Mixer, sotto Effetto Room ed Effetto Spring; nell'editor, nella scheda Effetti.
+- **In lista (Mario, 30/12)**: un filtro come quello dei mixer da DJ. Dove e come: da decidere.
 - Fatto nella 1.8: menu del sequencer, tempo comune o del pattern, TAP escludibile, delay a tempo, segui i passi, numeri dei passi sul display.
 - Delay ed Echo di Zoom a tempo col sequencer: da studiare. Hanno già un aggancio al clock MIDI, con la figura (0x80052e50, tempo da 0x8000b1e8).
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
