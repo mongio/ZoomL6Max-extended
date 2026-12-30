@@ -13,7 +13,7 @@ use super::pad_ask::{self, Ask};
 use super::presets::{BANKS, Bank, COUNT, PART};
 use super::text::{DIALOG_MAGIC, Text, dialog};
 use super::wire::{Block, LONGEST, OURS, Out, Queue, unpacked};
-use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, filter, grana, hertz, megahertz, now, octo, quiet, seq, switch};
+use super::{AUDIO_ON, GRANA, INSTRUMENT, LEVEL, LOAD, LOAD_MAX, OCTO, OWN_LOAD, edit, ensure_task, filter, grana, hertz, lfo, megahertz, now, octo, quiet, seq, switch};
 use crate::firmware::rec_mode;
 use crate::rust::prelude::*;
 use core::sync::atomic::{AtomicU32, Ordering::*};
@@ -336,7 +336,7 @@ impl Link {
             block.byte(filter::ring());
             (0..8).for_each(|n| block.byte(filter::knob(n)));
             let mut report: lfo_ask::Report = [lfo_ask::NOT_KEPT; 10];
-            lfos(lfo_ask::REPORT, report.as_mut_ptr() as u32);
+            lfo::ask(lfo_ask::REPORT, report.as_mut_ptr() as u32);
             let report = unsafe { (&raw const report).read_volatile() };
             report.into_iter().for_each(|word| block.word(word));
         } else if which == EFFECTS {
@@ -539,7 +539,8 @@ impl Link {
                 let mut bytes = unpacked(rest.get(2..).unwrap_or(&[]));
                 let word = [(); 4].map(|()| bytes.next().unwrap_or(0xff));
                 let words = [which, number(1), u32::from_le_bytes(word)];
-                lfos(lfo_ask::PUT, words.as_ptr() as u32);
+                lfo::ask(lfo_ask::PUT, words.as_ptr() as u32);
+                edit::stale();
             }
             (MOVED, _) => news(FROM_EFFECTS + 4, which, 0),
             (FILES, _) => {
@@ -575,11 +576,6 @@ impl Link {
 /// pad-per-scena answers: see `comune/pad_ask.rs`.
 fn pads(what: u32, at: u32) {
     unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, pad_ask::PADS, 0, at as i32, what) };
-}
-
-/// aux-stereo answers: see `comune/lfo_ask.rs`.
-fn lfos(what: u32, at: u32) {
-    unsafe { mixer_apply_channel_parameter(DIALOG_MAGIC, lfo_ask::LFOS, 0, at as i32, what) };
 }
 
 fn posted(what: u32, ask: &mut Ask) -> bool {

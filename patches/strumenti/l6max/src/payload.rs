@@ -36,6 +36,8 @@ mod grana;
 mod guard;
 #[path = "../../../comune/linea.rs"]
 mod linea;
+#[path = "lfo/mod.rs"]
+mod lfo;
 #[path = "math.rs"]
 mod math;
 #[path = "link.rs"]
@@ -70,6 +72,9 @@ config_keys! {
 menu_items! {
     MIXER => "Delay a tempo" => submenu(open_seq_delay);
     SUBMENU => "Spento" => action(seq_delay);
+    SUBMENU => "1/32 terzina" => action(seq_delay);
+    SUBMENU => "1/32" => action(seq_delay);
+    SUBMENU => "1/16 terzina" => action(seq_delay);
     SUBMENU => "1/16" => action(seq_delay);
     SUBMENU => "1/8 terzina" => action(seq_delay);
     SUBMENU => "1/8" => action(seq_delay);
@@ -78,6 +83,7 @@ menu_items! {
     SUBMENU => "1/4" => action(seq_delay);
     SUBMENU => "1/4 puntato" => action(seq_delay);
     SUBMENU => "1/2" => action(seq_delay);
+    SUBMENU => "1 battuta" => action(seq_delay);
     MIXER => "Filtro" => submenu(open_filter);
     SUBMENU => "Leggera" => action(filter_ring);
     SUBMENU => "Media" => action(filter_ring);
@@ -422,6 +428,7 @@ unsafe extern "C" fn task(_: *mut u8) {
     let mut viewer = grana::Viewer::NEW;
     let mut sequencer = seq::screen::Viewer::NEW;
     let mut figures = octo::screen::Viewer::NEW;
+    let mut waves = lfo::Viewer::NEW;
     let mut link = link::Link::NEW;
     let mut shown_at = 0u32;
     let mut was_out = false;
@@ -483,10 +490,12 @@ unsafe extern "C" fn task(_: *mut u8) {
         let page = page.filter(|&page| page != grana::SETUP || grana::on());
         let steps = edit::active().and_then(seq_page);
         let octo = edit::active().is_some_and(octo_page);
-        if page.is_none() && steps.is_none() && !octo {
+        let lfo = edit::active().and_then(lfo_page);
+        if page.is_none() && steps.is_none() && lfo.is_none() && !octo {
             grana::nothing();
         }
         unsafe { sequencer.step(steps) };
+        unsafe { waves.step(lfo) };
         unsafe { figures.step(octo, octo::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).octo)) };
         unsafe { viewer.step(page, grana::sight(&raw const (*(AUDIO.as_ptr() as *const Audio)).grana)) };
         let free = (now().wrapping_sub(QUIET_UNTIL.load(Relaxed)) as i32) >= 0;
@@ -564,6 +573,8 @@ const GRANA_PAGES: usize = 16;
 const SEQ_PAGES: usize = 32;
 /// The channels' filters have one.
 const FILTER_PAGE: usize = 64;
+/// The two LFOs', opened as a page of settings is.
+const LFO_PAGE: usize = 72;
 
 /// One of OCTO's with a picture: not the meter's.
 fn octo_page(page: usize) -> bool {
@@ -577,6 +588,10 @@ fn grana_page(page: usize) -> Option<usize> {
 
 fn seq_page(page: usize) -> Option<usize> {
     page.checked_sub(SEQ_PAGES).filter(|&page| page < FILTER_PAGE - SEQ_PAGES)
+}
+
+fn lfo_page(page: usize) -> Option<usize> {
+    page.checked_sub(LFO_PAGE).filter(|&n| n < 2)
 }
 
 /// Somebody here may want the encoders.
@@ -610,6 +625,9 @@ fn page_pattern(page: usize) -> u32 {
 }
 
 fn page_row(page: usize, encoder: u32) -> u32 {
+    if let Some(n) = lfo_page(page) {
+        return lfo::row(n, encoder);
+    }
     if page == FILTER_PAGE {
         return filter::row(encoder);
     }
@@ -623,6 +641,13 @@ fn page_row(page: usize, encoder: u32) -> u32 {
 }
 
 fn page_turn(page: usize, encoder: u32, delta: i32) {
+    if let Some(n) = lfo_page(page) {
+        let to = lfo::turn(n, encoder, delta);
+        if to != n {
+            edit::show_lfo(to);
+        }
+        return;
+    }
     if page == FILTER_PAGE {
         return filter::turn(encoder, delta);
     }
@@ -640,6 +665,9 @@ fn page_turn(page: usize, encoder: u32, delta: i32) {
 fn page_look(page: usize, encoder: u32) {
     if page == FILTER_PAGE {
         return filter::mute_button(encoder);
+    }
+    if let Some(n) = lfo_page(page) {
+        return lfo::look(n, encoder);
     }
     quiet(1500);
     if let Some(page) = seq_page(page) {
@@ -687,6 +715,9 @@ fn page_mutes(page: usize) -> u32 {
 fn show_page(page: usize, arrived: bool) {
     if page == FILTER_PAGE {
         return filter::show_switch();
+    }
+    if let Some(n) = lfo_page(page) {
+        return lfo::show_page(n);
     }
     if let Some(page) = seq_page(page) {
         return seq::show_page(page);
@@ -860,7 +891,7 @@ settings! {
     open_seq_tempo(seq::option(seq::OWN_TEMPO_AT)), seq_tempo(|row| seq::choose(seq::OWN_TEMPO_AT, row));
     open_seq_tap(seq::option(seq::TAP_AT)), seq_tap(|row| seq::choose(seq::TAP_AT, row));
     open_filter(filter::ring()), filter_ring(|row| filter::choose_ring(row));
-    open_seq_delay(seq::option(seq::DELAY_AT)), seq_delay(|row| seq::choose(seq::DELAY_AT, row));
+    open_seq_delay(seq::delay_row()), seq_delay(|row| seq::choose_delay(row));
     open_seq_chase(seq::option(seq::CHASE_AT)), seq_chase(|row| seq::choose(seq::CHASE_AT, row));
     open_seq_output(seq::option(seq::OUTPUT_AT)), seq_output(|row| seq::choose(seq::OUTPUT_AT, row));
     open_seq_channel(seq::option(seq::CHANNEL_AT)), seq_channel(|row| seq::choose(seq::CHANNEL_AT, row));

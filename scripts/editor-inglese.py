@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per la prova 1.46 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for test 1.46 of the Extended firmware (based on Zoom 1.10); also works from 1.3 on
+per la prova 1.47 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for test 1.47 of the Extended firmware (based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -48,6 +48,8 @@ if (v === 64) return 'aperto'; ⇒ if (v === 64) return 'open';
 ['Canale ' + n, i]).concat([['MASTER', 8], ['SUB OUT', 9], ['Strati di GRANA', 11]]) ⇒ ['Channel ' + n, i]).concat([['MASTER', 8], ['SUB OUT', 9], ['GRANA layers', 11]])
 [['Pan', 0], ['Livello', 1], ['AUX 1', 2], ['AUX 2 o pan AUX', 3], ['Mandata EFX', 4], ['QUAD SUB', 5], ['QUAD AUX', 6], ['ESA', 11], ['Filtro', 12], ⇒ [['Pan', 0], ['Level', 1], ['AUX 1', 2], ['AUX 2 or AUX pan', 3], ['EFX send', 4], ['QUAD SUB', 5], ['QUAD AUX', 6], ['HEX', 11], ['Filter', 12],
 const LFO_SYNCS = [['Spento', 0], ⇒ const LFO_SYNCS = [['Off', 0],
+['1/8 puntato', 11] ⇒ ['1/8 dotted', 11]
+['1/4 puntato', 13] ⇒ ['1/4 dotted', 13]
 ['1 battuta', 5], ['2 battute', 6], ['4 battute', 7], ['8 battute', 8]] ⇒ ['1 bar', 5], ['2 bars', 6], ['4 bars', 7], ['8 bars', 8]]
 const LFO_SHAPES = ['Seno', 'Triangolo', 'Rampa su', 'Rampa giù', 'Quadra', 'Casuale']; ⇒ const LFO_SHAPES = ['Sine', 'Triangle', 'Ramp up', 'Ramp down', 'Square', 'Random'];
 const LFO_FOLLOW = ['In cerchio', 'Opposti', 'In fila', 'Uniti']; ⇒ const LFO_FOLLOW = ['Circle', 'Opposite', 'In a row', 'Together'];
@@ -391,7 +393,7 @@ name: 'Note MIDI', choices: ['Al massimo 4', 'Tutte'] ⇒ name: 'MIDI notes', ch
 name: 'Tempo', choices: ['Comune', 'Del pattern'] ⇒ name: 'Tempo', choices: ['Common', 'The pattern\'s']
 choices: ['Dell\'effetto', 'Del sequencer'] ⇒ choices: ['The effect\'s', 'The sequencer\'s']
 name: 'Segui i passi', choices: ['No', 'Sì'] ⇒ name: 'Follow steps', choices: ['No', 'Yes']
-name: 'Delay a tempo', choices: ['Spento', '1/16', '1/8 terzina', '1/8', '1/8 puntato', '1/4 terzina', '1/4', '1/4 puntato', '1/2'] ⇒ name: 'Delays in time', choices: ['Off', '1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2']
+name: 'Delay a tempo', choices: ['Spento', '1/16', '1/8 terzina', '1/8', '1/8 puntato', '1/4 terzina', '1/4', '1/4 puntato', '1/2', '1/32 terzina', '1/32', '1/16 terzina', '1 battuta'] ⇒ name: 'Delays in time', choices: ['Off', '1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2', '1/32 triplet', '1/32', '1/16 triplet', '1 bar']
 ['Suona', 'Muto', 'Saltato'] ⇒ ['Plays', 'Muted', 'Skipped']
 name: 'Nota', on: ⇒ name: 'Note', on:
 name: 'Accordo', on: ⇒ name: 'Chord', on:

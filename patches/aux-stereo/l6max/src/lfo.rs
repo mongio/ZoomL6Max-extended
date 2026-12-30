@@ -109,7 +109,7 @@ const PARAMETERS: usize = 8;
 const SHAPES: [&[u8]; 6] = [b"SENO", b"TRIANGOLO", b"RAMPA SU", b"RAMPA GIU", b"QUADRA", b"CASUALE"];
 /// Sync choices and their length in MIDI clocks (24 per quarter); 0 = off. The
 /// numbers are in the saved settings: `SYNC_ORDER` is the encoder's.
-const SYNCS: [(&[u8], u32); 11] = [
+const SYNCS: [(&[u8], u32); 14] = [
     (b"OFF", 0),
     (b"1/16", 6),
     (b"1/8", 12),
@@ -121,8 +121,11 @@ const SYNCS: [(&[u8], u32); 11] = [
     (b"8 BATT.", 768),
     (b"1/16 TERZ.", 4),
     (b"1/8 TERZ.", 8),
+    (b"1/8 PUNT.", 18),
+    (b"1/4 TERZ.", 16),
+    (b"1/4 PUNT.", 36),
 ];
-const SYNC_ORDER: [u32; SYNCS.len()] = [0, 9, 1, 10, 2, 3, 4, 5, 6, 7, 8];
+const SYNC_ORDER: [u32; SYNCS.len()] = [0, 9, 1, 10, 2, 11, 12, 3, 13, 4, 5, 6, 7, 8];
 
 /// Pan, channel 1, sine, about 0.5 Hz, no sync, depth 0 (off).
 const DEFAULT: Lfo = Lfo { dest: PAN, channel: 0, shape: 0, speed: 66, sync: 0, depth: 0, effect: 0, layers: 0 };
@@ -264,14 +267,33 @@ pub unsafe fn asked(what: u32, at: u32) {
                 }
             }
         }
+        lfo_ask::ROW => {
+            let knob = unsafe { &mut *at.cast::<lfo_ask::Knob>() };
+            knob.row = ring_row(knob.lfo as usize & 1, knob.encoder);
+        }
+        lfo_ask::TURN | lfo_ask::LOOK => {
+            ensure_task();
+            let knob = unsafe { &mut *at.cast::<lfo_ask::Knob>() };
+            let n = knob.lfo as usize & 1;
+            let (n, title, text) = if what == lfo_ask::TURN {
+                turn(n, knob.encoder, knob.delta)
+            } else {
+                look(n, setting(n), knob.encoder)
+            };
+            knob.lfo = n as u32;
+            knob.title = lfo_ask::words(title);
+            knob.value = lfo_ask::words(text.get());
+        }
+        lfo_ask::SIGHT => {
+            let sight = unsafe { &mut *at.cast::<lfo_ask::Sight>() };
+            see(sight);
+        }
         lfo_ask::PUT => {
             let [scene, n, word] = unsafe { at.cast::<[u32; 3]>().read() };
             let (Some(slot), true) = (LFO_SETTINGS.get(n as usize), Lfo::unpack(word).is_some()) else { return };
             if scene == lfo_ask::NOW {
                 ensure_task();
                 slot.store(word, Relaxed);
-                unsafe { page::draw_rings() };
-                // On the card of the settings when it has been still for a while.
                 LIVE_AT.store(now().max(1), Release);
             } else if (scene as usize) < SCENES {
                 let _ = scene_key(scene as usize, n as usize).stage(&config, word).and_then(|_| config.request_save());
@@ -281,12 +303,13 @@ pub unsafe fn asked(what: u32, at: u32) {
     }
 }
 
-/// The editor moved an LFO: when, 0 = it is kept.
+/// An LFO was changed: when, 0 = it is kept. It is when it has been still for a
+/// while.
 #[unsafe(link_section = ".data.aux_stereo")]
 static LIVE_AT: AtomicU32 = ZERO;
 
 /// From the task.
-fn keep_edited() {
+fn keep_changed() {
     let at = LIVE_AT.load(Acquire);
     if at != 0 && now().wrapping_sub(at) > 2000 && LIVE_AT.compare_exchange(at, 0, AcqRel, Relaxed).is_ok() {
         save_live();
@@ -420,6 +443,37 @@ fn synced_phase(clocks: u32) -> Option<f32> {
 }
 
 // --------------------------------------------------------------- waves
+
+/// Where each one is, for the picture: whole cycles, phase, wave (`f32` bits).
+#[unsafe(link_section = ".data.aux_stereo")]
+static SEEN: [[AtomicU32; 3]; COUNT] = [const { [ZERO; 3] }; COUNT];
+
+fn see(sight: &mut lfo_ask::Sight) {
+    let n = sight.lfo as usize & 1;
+    let lfo = setting(n);
+    let seen = |what: usize| SEEN.get(n).and_then(|s| s.get(what)).map_or(0, |cell| cell.load(Relaxed));
+    let target = page::Text::new();
+    let target = match lfo.channel {
+        EFFECT => target.put(parameter_name(lfo)),
+        GRANA => target.put(layers_name(lfo.dest)).put(b" GRANA"),
+        channel => target.put(dest_name(lfo.dest)).put(b" ").put(channel_name(channel)),
+    };
+    let rate = match SYNCS.get(lfo.sync as usize) {
+        Some((name, clocks)) if *clocks != 0 => page::Text::new().put(name),
+        _ => speed_text(page::Text::new(), lfo.speed),
+    };
+    *sight = lfo_ask::Sight {
+        lfo: n as u32,
+        shape: lfo.shape,
+        depth: lfo.depth,
+        cycles: seen(0),
+        phase: f32::from_bits(seen(1)),
+        wave: f32::from_bits(seen(2)),
+        target: lfo_ask::words(target.get()),
+        rate: lfo_ask::words(rate.get()),
+        missing: lfo_ask::words(missing(lfo).unwrap_or(b"")),
+    };
+}
 
 /// 0.02 Hz to 10 Hz over 0-127.
 fn hertz(speed: u32) -> f32 {
@@ -1227,7 +1281,15 @@ unsafe extern "C" fn task(_: *mut u8) {
         for (n, runner) in runners.iter_mut().enumerate() {
             let lfo = setting(n);
             let six = if lfo.channel == GRANA { lfo.dest == SIX } else { lfo.dest == HEX };
+            let before = runner.phase;
             let step = runner.step(lfo, ms, if six && lfo.channel != EFFECT { 6 } else { 4 });
+            if let Some([cycles, phase, wave]) = SEEN.get(n) {
+                if runner.phase < before {
+                    cycles.fetch_add(1, Relaxed);
+                }
+                phase.store(runner.phase.to_bits(), Relaxed);
+                wave.store(step.value.to_bits(), Relaxed);
+            }
             if lfo.depth == 0 {
                 continue;
             }
@@ -1342,7 +1404,7 @@ unsafe extern "C" fn task(_: *mut u8) {
         parameters_before = parameters_now;
         follow_rings(&rings, shown, &mut drawn);
         unsafe { move_outputs(levels, pans) };
-        keep_edited();
+        keep_changed();
         LFO_STEPS.fetch_add(1, Relaxed);
     }
 }
@@ -1377,15 +1439,9 @@ pub fn ring_row(n: usize, encoder: u32) -> u32 {
 
 pub unsafe fn open(n: usize) -> u32 {
     ensure_task();
-    unsafe { page::open(n) };
-    show_depth(n);
+    // The page is the instruments'.
+    unsafe { mixer_apply_channel_parameter(page::DIALOG_MAGIC, lfo_ask::OPEN, 0, 0, n as u32) };
     0
-}
-
-/// "LFO 1" with its depth: 0 is off.
-fn show_depth(n: usize) {
-    let text = page::Text::new().put(b"PROF. ").number(setting(n).depth).put(b" %");
-    page::dialog(title(n, 6), text.get());
 }
 
 fn title(n: usize, parameter: usize) -> &'static [u8] {
@@ -1481,7 +1537,8 @@ fn missing(lfo: Lfo) -> Option<&'static [u8]> {
     }
 }
 
-pub fn turn(n: usize, encoder: u32, delta: i32) {
+/// An encoder of the page turned: the LFO to show then, and what to say.
+fn turn(n: usize, encoder: u32, delta: i32) -> (usize, &'static [u8], page::Text) {
     let mut lfo = setting(n);
     match encoder {
         0 if lfo.channel == EFFECT => {
@@ -1517,18 +1574,20 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
         7 => {
             // The other LFO.
             let other = usize::from(delta > 0);
-            if other != n {
-                unsafe { page::switch(other) };
-            }
-            return show_depth(other);
+            return look(other, setting(other), 7);
         }
         6 if lfo.channel == GRANA => lfo.layers = page::choose(lfo.layers, delta, FOLLOW.len() as u32),
-        // Also keeps the stock level popup away.
-        _ => return show_depth(n),
+        _ => return look(n, lfo, encoder),
     }
     if let Some(slot) = LFO_SETTINGS.get(n) {
         slot.store(lfo.pack(), Relaxed);
+        LIVE_AT.store(now().max(1), Release);
     }
+    look(n, lfo, encoder)
+}
+
+/// What an encoder does and where it is.
+fn look(n: usize, lfo: Lfo, encoder: u32) -> (usize, &'static [u8], page::Text) {
     let text = page::Text::new();
     let text = match encoder {
         0 if lfo.channel == EFFECT => text.put(parameter_name(lfo)),
@@ -1539,20 +1598,24 @@ pub fn turn(n: usize, encoder: u32, delta: i32) {
         3 => speed_text(text, lfo.speed),
         4 => text.put(SYNCS.get(lfo.sync as usize).map_or(b"", |s| s.0)),
         5 => text.number(lfo.depth).put(b" %"),
+        6 if lfo.channel != GRANA => text.put(b"---"),
+        7 => text.number(n as u32 + 1),
         _ => text.put(FOLLOW.get(lfo.layers as usize).copied().unwrap_or(b"")),
     };
-    let title = missing(lfo).filter(|_| encoder <= 1).unwrap_or(match (encoder, n) {
+    // The picture says by itself why it would not be heard.
+    let title: &'static [u8] = match (encoder, n) {
         (6, 0) => b"L1 STRATI",
         (6, _) => b"L2 STRATI",
+        (7, _) => b"LFO",
         _ => title(n, encoder as usize),
-    });
-    page::dialog(title, text.get());
+    };
+    (n, title, text)
 }
 
-/// "0.35 Hz".
+/// "0.35 HZ".
 fn speed_text(text: page::Text, speed: u32) -> page::Text {
     let hundredths = (hertz(speed) * 100.0 + 0.5) as u32;
     text.number(hundredths / 100)
         .put(&[b'.', page::digit(hundredths / 10), page::digit(hundredths)])
-        .put(b" Hz")
+        .put(b" HZ")
 }

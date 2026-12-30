@@ -474,16 +474,40 @@ fn chase() {
     }
 }
 
-/// The delays' times, in ticks: 1/16, 1/8 T, 1/8, 1/8 dotted, 1/4 T, 1/4, 1/4
-/// dotted, 1/2.
-const FIGURES: [u32; 8] = [24, 32, 48, 72, 64, 96, 144, 192];
+/// The delays' times, in ticks. Their numbers are in the saved settings, so the
+/// four of 1.47 are at the end: the menu goes by `BY_LENGTH`.
+const FIGURES: [(u32, &[u8]); 12] = [
+    (24, b"1/16"),
+    (32, b"1/8 T"),
+    (48, b"1/8"),
+    (72, b"1/8 PUNTATO"),
+    (64, b"1/4 T"),
+    (96, b"1/4"),
+    (144, b"1/4 PUNTATO"),
+    (192, b"1/2"),
+    (8, b"1/32 T"),
+    (12, b"1/32"),
+    (16, b"1/16 T"),
+    (384, b"1 BATTUTA"),
+];
+/// `DELAY` for each row of the menu.
+const BY_LENGTH: [u32; FIGURES.len() + 1] = [0, 9, 10, 11, 1, 2, 3, 4, 5, 6, 7, 8, 12];
+
+pub fn delay_row() -> u32 {
+    let delay = DELAY.load(Relaxed);
+    BY_LENGTH.iter().position(|&d| d == delay).unwrap_or(0) as u32
+}
+
+pub fn choose_delay(row: u32) {
+    choose(DELAY_AT, BY_LENGTH.get(row as usize).copied().unwrap_or(0));
+}
 
 /// The delays follow the sequencer, never the other way round. A clock from
 /// outside is never still: it is measured over a quarter, and what moves by less
 /// than half a hundredth stays.
 fn tell_delays() {
     let told = DELAY_TOLD.load(Relaxed);
-    let ticks = DELAY.load(Relaxed).checked_sub(1).and_then(|n| FIGURES.get(n as usize));
+    let ticks = DELAY.load(Relaxed).checked_sub(1).and_then(|n| FIGURES.get(n as usize)).map(|f| f.0);
     let to = match ticks {
         None => 0,
         Some(ticks) if FOLLOW.load(Relaxed) != 0 => {
@@ -902,9 +926,8 @@ pub fn show_common(at: usize) {
         TAP_AT => two(b"SPENTO", b"ACCESO"),
         CHASE_AT => two(b"NO", b"SI"),
         DELAY_AT => {
-            let names: [&[u8]; 9] =
-                [b"SPENTO", b"1/16", b"1/8 T", b"1/8", b"1/8 PUNTATO", b"1/4 T", b"1/4", b"1/4 PUNTATO", b"1/2"];
-            Text::new().put(names.get(v as usize).copied().unwrap_or(b""))
+            let figure = v.checked_sub(1).and_then(|n| FIGURES.get(n as usize));
+            Text::new().put(figure.map_or(b"SPENTO", |f| f.1))
         }
         _ => Text::new().number(v),
     };

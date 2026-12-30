@@ -41,6 +41,8 @@ config_keys! {
 
 #[path = "lfo.rs"]
 mod lfo;
+// Only its texts and rings: the LFOs' page is the instruments' (1.47).
+#[allow(dead_code)]
 #[path = "../../../comune/page.rs"]
 mod page;
 #[path = "../../../comune/filter_ask.rs"]
@@ -48,23 +50,19 @@ mod filter_ask;
 #[path = "../../../comune/lfo_ask.rs"]
 mod lfo_ask;
 
-// What the page asks (one page per LFO).
-const PAGES: usize = 2;
-fn page_row(n: usize, encoder: u32) -> u32 {
-    lfo::ring_row(n, encoder)
+// What `page.rs` asks: no page of its own.
+const PAGES: usize = 0;
+fn page_row(_: usize, _: u32) -> u32 {
+    0
 }
-fn page_turn(n: usize, encoder: u32, delta: i32) {
-    lfo::turn(n, encoder, delta)
-}
+fn page_turn(_: usize, _: u32, _: i32) {}
 fn page_touch() {
     lfo::ensure_task()
 }
 fn stock_ring(ring: u32) {
     lfo::ring_drawn(ring);
 }
-fn page_closed() {
-    lfo::save_live();
-}
+fn page_closed() {}
 
 menu_items! {
     MIXER => "LFO 1" => action(open_lfo_1);

@@ -179,7 +179,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 </head>
 <body>
 <header>
-  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per la prova 1.46 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
+  <h1>L6max <span>Extended</span> · editor <small title="Versione del firmware per cui è fatto questo editor" style="font-size:.5em;font-weight:400;opacity:.75">per la prova 1.47 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi</small></h1>
   <button id="btnConnect" class="primary">Connetti</button>
   <span><span id="dotMixer" class="dot"></span>Mixer Control</span>
   <span><span id="dotEditor" class="dot"></span>Editor (SysEx)</span>
@@ -1868,7 +1868,7 @@ const LFO_CHANNELS = ['1', '2', '3', '4', '5/6', '7/8', '9/10', '11/12'].map((n,
 /** I numeri degli effetti per gli LFO, nell'ordine di OURS. */
 const LFO_EFFECTS = [4, 5, 1, 2, 3];
 const LFO_DESTS = [['Pan', 0], ['Livello', 1], ['AUX 1', 2], ['AUX 2 o pan AUX', 3], ['Mandata EFX', 4], ['QUAD SUB', 5], ['QUAD AUX', 6], ['ESA', 11], ['Filtro', 12], ['EQ freq', 7], ['EQ mid', 8], ['EQ high', 9], ['EQ low', 10]];
-const LFO_SYNCS = [['Spento', 0], ['1/16 T', 9], ['1/16', 1], ['1/8 T', 10], ['1/8', 2], ['1/4', 3], ['1/2', 4], ['1 battuta', 5], ['2 battute', 6], ['4 battute', 7], ['8 battute', 8]];
+const LFO_SYNCS = [['Spento', 0], ['1/16 T', 9], ['1/16', 1], ['1/8 T', 10], ['1/8', 2], ['1/8 puntato', 11], ['1/4 T', 12], ['1/4', 3], ['1/4 puntato', 13], ['1/2', 4], ['1 battuta', 5], ['2 battute', 6], ['4 battute', 7], ['8 battute', 8]];
 const LFO_SHAPES = ['Seno', 'Triangolo', 'Rampa su', 'Rampa giù', 'Quadra', 'Casuale'];
 const LFO_FOLLOW = ['In cerchio', 'Opposti', 'In fila', 'Uniti'];
 const lfoOf = w => {
@@ -2236,8 +2236,10 @@ const PLACE_SPEC = [
   { name: 'Tempo', choices: ['Comune', 'Del pattern'] },
   { name: 'TAP', choices: ['Dell\'effetto', 'Del sequencer'] },
   { name: 'Segui i passi', choices: ['No', 'Sì'] },
-  { name: 'Delay a tempo', choices: ['Spento', '1/16', '1/8 terzina', '1/8', '1/8 puntato', '1/4 terzina', '1/4', '1/4 puntato', '1/2'] },
+  { name: 'Delay a tempo', choices: ['Spento', '1/16', '1/8 terzina', '1/8', '1/8 puntato', '1/4 terzina', '1/4', '1/4 puntato', '1/2', '1/32 terzina', '1/32', '1/16 terzina', '1 battuta'] },
 ];
+/** Il delay a tempo dal più corto al più lungo: i numeri sono quelli salvati, gli ultimi quattro sono della 1.47. */
+const DELAY_ORDER = [0, 9, 10, 11, 1, 2, 3, 4, 5, 6, 7, 8, 12];
 const STATES = ['Suona', 'Muto', 'Saltato'];
 /** Quello che si disegna sui passi: byte del passo, valori, come si legge, quello di partenza. */
 const LANES = [
@@ -2481,7 +2483,7 @@ function buildSeq() {
   }));
   // Il delay a tempo sta fra gli effetti.
   const time = $('#delayTime'), at = PLACE.DELAY;
-  time.innerHTML = PLACE_SPEC[at].choices.map((c, i) => `<option value="${i}">${c}</option>`).join('');
+  time.innerHTML = DELAY_ORDER.map(i => `<option value="${i}">${PLACE_SPEC[at].choices[i]}</option>`).join('');
   seq.ctl[at] = { touched: 0, style: time.closest('.row').style, rename() {}, show(v) { put(time, 'value', String(v)); } };
   time.addEventListener('change', () => { seq.ctl[at].touched = Date.now(); if (seq.s) setValue(seq, at, +time.value); });
 }

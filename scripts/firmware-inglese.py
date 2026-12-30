@@ -67,7 +67,6 @@ CASUALE ⇒ RANDOM
 2 BATT. ⇒ 2 BARS
 4 BATT. ⇒ 4 BARS
 8 BATT. ⇒ 8 BARS
-PROF.  ⇒ DEPTH 
 L1 DESTINAZIONE ⇒ L1 DESTINATION
 L1 CANALE ⇒ L1 CHANNEL
 L1 FORMA ⇒ L1 SHAPE
@@ -91,6 +90,13 @@ SOLO PAN O LIVELLO ⇒ PAN OR LEVEL ONLY
 ALZA MID ⇒ RAISE MID
 1/16 TERZ. ⇒ 1/16 TRIPL.
 1/8 TERZ. ⇒ 1/8 TRIPL.
+1/4 TERZ. ⇒ 1/4 TRIPL.
+1/8 PUNT. ⇒ 1/8 DOT.
+1/4 PUNT. ⇒ 1/4 DOT.
+1 BATTUTA ⇒ 1 BAR
+1/32 terzina ⇒ 1/32 triplet
+1/16 terzina ⇒ 1/16 triplet
+1 battuta ⇒ 1 bar
 FILTRO SPENTO ⇒ FILTER OFF
 FILTRO  ⇒ FILTER 
 CHIUSO ⇒ CLOSED
@@ -398,7 +404,7 @@ LA ⇒ A
 
 # Uguali nelle due lingue: nomi, sigle, misure, nomi degli effetti.
 SAME = r'''
-OFF| OFF|ON|NO|AUTO|HP |LP | kHz|PAN|AUX|AUX 1|AUX 2|PAN AUX|QUAD|QUAD SUB|QUAD AUX|EQ FREQ|EQ MID|EQ HIGH|EQ LOW|EFX|MASTER|SUB OUT|GRANA|OCTO|LFO|LFO 1|LFO 2
+OFF| OFF| GRANA|ON|NO|AUTO|HP |LP | kHz|PAN|AUX|AUX 1|AUX 2|PAN AUX|QUAD|QUAD SUB|QUAD AUX|EQ FREQ|EQ MID|EQ HIGH|EQ LOW|EFX|MASTER|SUB OUT|GRANA|OCTO|LFO|LFO 1|LFO 2
 L1 SYNC|L2 SYNC|CENTER|L |R |CORALE|TIMELAG|SCIA|ORBITAL|CORO DELAY|ROOM|SPRING|HALL|DELAY|ECHO|AI NOISE|EDIT|ENCODER|MIXER|CO PRE-DELAY|CD STEREO|TL STEREO|TL HOLD
 PING-PONG|CORALE EDIT|CORO DELAY EDIT|SCIA EDIT|ORBITAL EDIT|TIMELAG EDIT|OR SPREAD|OR EQ AMT|OR MOTION|OR DEPTH|OR SWEEP|OR PEAK EQ
 DEEP|ORBIT|GALAXY|QUANT|EQ WAVE|EQ RAND|DOPPLER|ROTARY|XPHASER|XFLANGE|XJET|PAD|PAD |EFX PAD |FADE IN |FADE OUT |TEMPO |TEMPO
@@ -437,7 +443,7 @@ efx-loader/l6max/src/controls.rs
 strumenti/l6max/src/payload.rs strumenti/l6max/src/edit.rs strumenti/l6max/src/link.rs strumenti/l6max/src/presets.rs strumenti/l6max/src/text.rs
 strumenti/l6max/src/octo/mod.rs strumenti/l6max/src/octo/keys.rs strumenti/l6max/src/octo/screen.rs strumenti/l6max/src/octo/view.rs
 strumenti/l6max/src/grana/mod.rs strumenti/l6max/src/grana/show.rs strumenti/l6max/src/grana/screen.rs strumenti/l6max/src/grana/view.rs
-strumenti/l6max/src/grana/slots.rs strumenti/l6max/src/grana/keys.rs strumenti/l6max/src/filter/mod.rs
+strumenti/l6max/src/grana/slots.rs strumenti/l6max/src/grana/keys.rs strumenti/l6max/src/filter/mod.rs strumenti/l6max/src/lfo/mod.rs strumenti/l6max/src/lfo/view.rs
 strumenti/l6max/src/seq/mod.rs strumenti/l6max/src/seq/chords.rs strumenti/l6max/src/seq/player.rs strumenti/l6max/src/seq/screen.rs strumenti/l6max/src/seq/view.rs
 '''.split()
 # Una riga di commento, o un testo.

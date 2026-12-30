@@ -11,7 +11,8 @@
 //! out (the one used last), on its first page. Held longer on its own pages it
 //! gives way to the other one.
 //!
-//! FREQ held turns the channels' filters on and off (`filter/`); while they are on
+//! HIGH held opens and closes the LFOs' page (`lfo/`), pressed there it goes from one
+//! to the other. FREQ held turns the channels' filters on and off (`filter/`); while they are on
 //! its page is theirs, whoever has the others.
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
@@ -19,7 +20,7 @@
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
 use super::text::{DIALOG_MAGIC, dialog};
-use super::{FILTER_PAGE, GRANA, INSTRUMENT, OCTO, ensure_task, last_used, name, start, filter, filter_ask, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_pattern, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
+use super::{FILTER_PAGE, LFO_PAGE, GRANA, INSTRUMENT, OCTO, ensure_task, last_used, name, start, filter, filter_ask, lfo, lfo_ask, lfo_page, grana, now, page_hold, page_hold_ms, page_look, page_mutes, page_of_mode, page_pattern, page_row, page_tap, page_turn, quiet, seq, seq_page, show_page, somebody, turn_page};
 use crate::rust::prelude::*;
 
 const TAP_LED: u32 = 33;
@@ -197,6 +198,11 @@ pub unsafe fn leave_menu(setup: Option<usize>) {
     }
     seq::set_open(false);
     SETUP_OPEN.store(setup.map_or(0, |page| page as u32 + 1), Release);
+    unsafe { back_to_mixer() };
+    refresh();
+}
+
+unsafe fn back_to_mixer() {
     unsafe {
         // As the menu's own way out does: main node, and the title widget
         // back to "Menu" (the knob dialog borrows it only then).
@@ -204,7 +210,28 @@ pub unsafe fn leave_menu(setup: Option<usize>) {
         gui_set_widget_resource(MENU_TITLE_WIDGET, MENU_TITLE_TEXT);
         gui_push_window(GUI_RECORDER_WINDOW);
     }
+}
+
+/// The LFO whose page is open.
+fn open_lfo() -> Option<usize> {
+    (SETUP_OPEN.load(Relaxed) as usize).checked_sub(1).and_then(lfo_page)
+}
+
+/// On the mixer's screen: whoever had the encoders gets them back after.
+pub fn show_lfo(n: usize) {
+    ensure_task();
+    lfo::set_last(n);
+    SETUP_OPEN.store((LFO_PAGE + n) as u32 + 1, Release);
     refresh();
+    if let Some(n) = active() {
+        show_page(n, true);
+    }
+}
+
+/// From the menu.
+unsafe fn open_lfo_page(n: usize) {
+    unsafe { back_to_mixer() };
+    show_lfo(n);
 }
 
 /// Just turned on: SUB MIX, the first page.
@@ -316,9 +343,9 @@ pub unsafe fn octo_mute_lamp(slot: u32, mode: u32, light: u32) {
             if active().is_some() {
                 return hook_done();
             }
-        } else if slot == FREQ_LED {
-            FREQ_LAMP.store((mode & 0xff) << 8 | light & 0xff, Relaxed);
-            if FREQ_BLINKS.load(Relaxed) != 0 {
+        } else if let Some(beacon) = BEACONS.iter().find(|b| b.led == slot) {
+            beacon.stock.store((mode & 0xff) << 8 | light & 0xff, Relaxed);
+            if beacon.blinks.load(Relaxed) != 0 {
                 return hook_done();
             }
         }
@@ -326,23 +353,32 @@ pub unsafe fn octo_mute_lamp(slot: u32, mode: u32, light: u32) {
     hook_continue(slot, mode, light)
 }
 
-/// FREQ's lamp, which blinks while the filters are on: as the mixer wants it.
-const FREQ_LED: u32 = 0x12;
+/// A mixer button's lamp that blinks for one of ours.
+struct Beacon {
+    led: u32,
+    /// As the mixer wants it.
+    stock: AtomicU32,
+    /// 0 = it is the mixer's, 1 out, 2 lit.
+    blinks: AtomicU32,
+}
+/// HIGH while the LFOs' page is open, FREQ while the filters are on.
 #[unsafe(link_section = ".data.octo")]
-static FREQ_LAMP: AtomicU32 = AtomicU32::new(0);
-/// 0 = it is the mixer's, 1 out, 2 lit.
-#[unsafe(link_section = ".data.octo")]
-static FREQ_BLINKS: AtomicU32 = AtomicU32::new(0);
+static BEACONS: [Beacon; 2] = [
+    Beacon { led: 0x11, stock: AtomicU32::new(0), blinks: AtomicU32::new(0) },
+    Beacon { led: 0x12, stock: AtomicU32::new(0), blinks: AtomicU32::new(0) },
+];
 
 /// At every step of the task.
 pub fn blink() {
-    let to = if filter::on() { 1 + u32::from(filter::beat()) } else { 0 };
-    if FREQ_BLINKS.swap(to, AcqRel) != to {
-        lamp(FREQ_LED as usize, match to {
-            0 => FREQ_LAMP.load(Relaxed),
-            1 => 0,
-            _ => 0x10,
-        });
+    for (beacon, on) in BEACONS.iter().zip([active().is_some_and(|n| lfo_page(n).is_some()), filter::on()]) {
+        let to = if on { 1 + u32::from(filter::beat()) } else { 0 };
+        if beacon.blinks.swap(to, AcqRel) != to {
+            lamp(beacon.led as usize, match to {
+                0 => beacon.stock.load(Relaxed),
+                1 => 0,
+                _ => 0x10,
+            });
+        }
     }
 }
 
@@ -442,6 +478,7 @@ pub unsafe fn octo_mute_button(event: *const u32, context: *mut u32) {
     hook_continue(event, context)
 }
 
+const KEY_HIGH: u32 = 0x15;
 const KEY_FREQ: u32 = 0x16;
 const KEY_SUB_MIX: u32 = 0x1c;
 const KEY_LEVEL: u32 = 0x1e;
@@ -451,6 +488,8 @@ const EVENT_ENTER: u32 = 0x5345_5132;
 const EVENT_OTHER: u32 = 0x5345_5133;
 /// The filters, all on or all off.
 const EVENT_FILTERS: u32 = 0x5345_5134;
+/// The LFOs' page, open or closed.
+const EVENT_LFOS: u32 = 0x5345_5135;
 const LONG_MS: u32 = 700;
 /// To the other instrument: the sound changes, so not by mistake.
 const LONGER_MS: u32 = 1500;
@@ -461,6 +500,11 @@ static LEVEL_AT: AtomicU32 = AtomicU32::new(0);
 static SUB_MIX_AT: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".data.octo")]
 static FREQ_AT: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".data.octo")]
+static HIGH_AT: AtomicU32 = AtomicU32::new(0);
+/// This press of HIGH began on the LFOs' page.
+#[unsafe(link_section = ".data.octo")]
+static HIGH_WITHIN: AtomicU32 = AtomicU32::new(0);
 /// The same press, for the other instrument: it began on the pages of the one
 /// that is on.
 #[unsafe(link_section = ".data.octo")]
@@ -490,12 +534,32 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
         }
         return true;
     }
-    if key == KEY_FREQ {
+    if key == EVENT_LFOS {
+        if !recorder() || others() {
+        } else if HIGH_WITHIN.load(Relaxed) == 0 {
+            show_lfo(lfo::last());
+        } else if let Some(n) = open_lfo() {
+            // The press had gone to the other one.
+            lfo::set_last(n ^ 1);
+            SETUP_OPEN.store(0, Release);
+            refresh();
+            quiet(1500);
+            dialog(b"PAGINA", b"CHIUSA");
+        }
+        return true;
+    }
+    if key == KEY_FREQ || key == KEY_HIGH {
         // The page turns at once, as with a short press; the sequencer has its own
         // there.
-        let at = if kind == 0 && recorder() && !seq::open() { now().max(1) } else { 0 };
+        let within = open_lfo().is_some();
+        let at = if kind == 0 && recorder() && (!seq::open() || within) { now().max(1) } else { 0 };
         if kind <= 1 {
-            FREQ_AT.store(at, Release);
+            if key == KEY_FREQ {
+                FREQ_AT.store(at, Release);
+            } else {
+                HIGH_WITHIN.store(u32::from(within), Relaxed);
+                HIGH_AT.store(at, Release);
+            }
             ensure_task();
         }
         return false;
@@ -547,9 +611,9 @@ fn sequencer_key(kind: u32, key: u32) -> bool {
     true
 }
 
-/// From the task: LEVEL, SUB MIX or FREQ is still down.
+/// From the task: LEVEL, SUB MIX, FREQ or HIGH is still down.
 pub fn long_step() {
-    let held = [(&LEVEL_AT, LONG_MS, EVENT_OPEN), (&SUB_MIX_AT, LONG_MS, EVENT_ENTER), (&OTHER_AT, LONGER_MS, EVENT_OTHER), (&FREQ_AT, LONG_MS, EVENT_FILTERS)];
+    let held = [(&LEVEL_AT, LONG_MS, EVENT_OPEN), (&SUB_MIX_AT, LONG_MS, EVENT_ENTER), (&OTHER_AT, LONGER_MS, EVENT_OTHER), (&FREQ_AT, LONG_MS, EVENT_FILTERS), (&HIGH_AT, LONG_MS, EVENT_LFOS)];
     for (at, long, event) in held {
         let since = at.load(Acquire);
         if since != 0 && now().wrapping_sub(since) >= long && at.compare_exchange(since, 0, AcqRel, Relaxed).is_ok() {
@@ -600,6 +664,12 @@ pub unsafe fn octo_mode_button(mode: u32, event: u32) {
         OWN.store(1, Release);
         arrived = true;
     }
+    if let (1, lfo::MODE, Some(n)) = (event, mode, open_lfo()) {
+        // HIGH goes to the other one.
+        let result = hook_continue(mode, event);
+        show_lfo(n ^ 1);
+        return result;
+    }
     if event == 1 {
         // The button of the page already open turns it.
         let again = SETUP_OPEN.swap(0, AcqRel) == 0 && active().is_some() && mode == unsafe { mixer_parameter_mode() };
@@ -641,6 +711,10 @@ pub unsafe fn octo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, v
         unsafe { value_of(delta).write_volatile(filter::place()) };
         return hook_done();
     }
+    if channel == DIALOG_MAGIC && absolute == 0 && mode == lfo_ask::OPEN {
+        unsafe { open_lfo_page(value as usize & 1) };
+        return hook_done();
+    }
     let Some(n) = active() else {
         return hook_continue(channel, mode, absolute, delta, value);
     };
@@ -649,6 +723,7 @@ pub unsafe fn octo_encoder(channel: u32, mode: u32, absolute: u32, delta: i32, v
     }
     if delta != 0 {
         page_turn(n, channel, delta);
+        let n = active().unwrap_or(n);
         draw(channel, page_pattern(n), page_row(n, channel));
     }
     hook_done()

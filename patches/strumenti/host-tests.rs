@@ -35,6 +35,12 @@ mod seq_tests;
 mod filter;
 #[path = "host-tests-filter.rs"]
 mod filter_tests;
+#[path = "../comune/lfo_ask.rs"]
+mod lfo_ask;
+#[path = "l6max/src/lfo/view.rs"]
+mod lfo_view;
+#[path = "host-tests-lfo.rs"]
+mod lfo_view_tests;
 use engine::*;
 use grana::Values;
 use math::exp2;

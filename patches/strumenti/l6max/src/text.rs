@@ -2,7 +2,7 @@
 //!
 //! Author: Mario (mongio), GPL-3.0-or-later.
 
-use super::{edit, grana, grana_page, octo_page, seq_page};
+use super::{edit, grana, grana_page, lfo_page, octo_page, seq_page};
 use crate::rust::prelude::*;
 
 /// efx-loader answers `mixer_apply_channel_parameter` on this channel.
@@ -13,7 +13,7 @@ pub const DIALOG_MAGIC: u32 = 0x4c46_4f31;
 pub fn dialog(title: &[u8], value: &[u8]) {
     // The meter's page has no picture while GRANA is out.
     let page = edit::active();
-    if page.and_then(seq_page).is_some() || page.is_some_and(octo_page) || page.and_then(grana_page).is_some_and(|page| page != grana::SETUP || grana::on()) {
+    if page.and_then(seq_page).is_some() || page.and_then(lfo_page).is_some() || page.is_some_and(octo_page) || page.and_then(grana_page).is_some_and(|page| page != grana::SETUP || grana::on()) {
         return grana::say(title, value);
     }
     unsafe {
