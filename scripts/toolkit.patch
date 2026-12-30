@@ -1893,7 +1893,7 @@ index c87bf0ff..cd95194f 100644
  #[inline(always)]
  pub fn clamp(val: f32, min: f32, max: f32) -> f32 {
 diff --git a/patches/efx-loader/l6max/src/payload.rs b/patches/efx-loader/l6max/src/payload.rs
-index fd9cf285..829de3cc 100644
+index fd9cf285..f2866d74 100644
 --- a/patches/efx-loader/l6max/src/payload.rs
 +++ b/patches/efx-loader/l6max/src/payload.rs
 @@ -5,6 +5,16 @@ use crate::effect_replacement_config;
@@ -2068,7 +2068,7 @@ index fd9cf285..829de3cc 100644
 +/// Only numbers move, and not the time of CORO DELAY: it changes with a
 +/// crossfade each time.
 +fn can_move(parameter: &controls::Parameter) -> bool {
-+    matches!(parameter.kind, controls::Kind::Number { .. }) && parameter.title != b"CD TIME"
++    matches!(parameter.kind, controls::Kind::Number { .. }) && parameter.title != b"CD TEMPO"
 +}
 +
 +/// The parameters go back to their own values (before an edit or its preview).
@@ -2334,7 +2334,7 @@ index fd9cf285..829de3cc 100644
 +    }
 +    let _ = crate::knob_dialog::prepare_external_text();
 +    let _ = if state.is_empty() {
-+        crate::knob_dialog::show_external_text(b"EFFECT", name)
++        crate::knob_dialog::show_external_text(b"EFFETTO", name)
 +    } else {
 +        crate::knob_dialog::show_external_text(name, state)
 +    };
@@ -2380,7 +2380,7 @@ index fd9cf285..829de3cc 100644
 +    match what {
 +        1 => unsafe { (value as *mut u32).write_volatile(EFFECT_WORK.as_ptr() as u32) },
 +        2 | 3 if replacement_for(slot).is_some() => {
-+            announce_effect(slot, if what == 2 { b"PAUSED" } else { b"RESUMES" })
++            announce_effect(slot, if what == 2 { b"IN PAUSA" } else { b"RIPARTE" })
 +        }
 +        // From silence, not from the echoes of when it stopped; but not while
 +        // its values are being turned, which would close the editor.
@@ -2696,7 +2696,7 @@ index fd9cf285..829de3cc 100644
 +}
 diff --git a/patches/efx-loader/l6max/src/said.rs b/patches/efx-loader/l6max/src/said.rs
 new file mode 100644
-index 00000000..dc831fe3
+index 00000000..b609937c
 --- /dev/null
 +++ b/patches/efx-loader/l6max/src/said.rs
 @@ -0,0 +1,126 @@
@@ -2740,12 +2740,12 @@ index 00000000..dc831fe3
 +pub unsafe fn of(what: u32, a: u32, b: u32) -> Said {
 +    match what {
 +        1 => value(a as usize, b as usize),
-+        2 => Said::new(b"EFFECT", effect(a, b)),
++        2 => Said::new(b"EFFETTO", effect(a, b)),
 +        3 => {
 +            let every = variants::bank(a).is_some_and(|bank| bank.every());
 +            Said::new(
-+                if a == 1 { b"ROOM EFFECT" } else { b"SPRING EFFECT" },
-+                if every { b"ALL" } else { variants::name(a) },
++                if a == 1 { b"EFFETTO ROOM" } else { b"EFFETTO SPRING" },
++                if every { b"TUTTI" } else { variants::name(a) },
 +            )
 +        }
 +        4 => unsafe { mixer(a) },
@@ -2791,11 +2791,11 @@ index 00000000..dc831fe3
 +unsafe fn mixer(control: u32) -> Said {
 +    let (what, channel) = ((control / 8) as usize, control % 8);
 +    if control == 92 {
-+        return Said::new(b"EFFECT", variants::name(unsafe { mixer_get_efx_type(0) }));
++        return Said::new(b"EFFETTO", variants::name(unsafe { mixer_get_efx_type(0) }));
 +    }
 +    if control == 93 {
 +        let on = unsafe { mixer_get_compressor() } != 0;
-+        return Said::new(b"COMPRESSOR", if on { b"ON" } else { b"OFF" });
++        return Said::new(b"COMPRESSORE", if on { b"ACCESO" } else { b"SPENTO" });
 +    }
 +    let Some(title) = TITLES.get(what) else { return Said::NOTHING };
 +    // With the stereo AUX the knob of AUX 2 is its pan.
@@ -2819,7 +2819,7 @@ index 00000000..dc831fe3
 +        }
 +        None => {
 +            let on = unsafe { mixer_get_mute(mixer_channel_index(channel)) } != 0;
-+            said.put(1, if on { b"ON" } else { b"OFF" });
++            said.put(1, if on { b"ACCESO" } else { b"SPENTO" });
 +        }
 +    }
 +    said

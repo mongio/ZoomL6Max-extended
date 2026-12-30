@@ -89,6 +89,17 @@ USCITE DI GRANA ⇒ GRANA OUTPUTS
 METTI SUB-MIX ⇒ SET SUB-MIX
 SOLO PAN O LIVELLO ⇒ PAN OR LEVEL ONLY
 ALZA MID ⇒ RAISE MID
+1/16 TERZ. ⇒ 1/16 TRIPL.
+1/8 TERZ. ⇒ 1/8 TRIPL.
+FILTRO SPENTO ⇒ FILTER OFF
+FILTRO  ⇒ FILTER 
+CHIUSO ⇒ CLOSED
+APERTO ⇒ OPEN
+USA I MUTE ⇒ USE MUTES
+Filtro ⇒ Filter
+Leggera ⇒ Light
+Media ⇒ Medium
+Forte ⇒ Strong
 SERVE AUX STEREO ⇒ NEEDS STEREO AUX
 ALZA AUX 1 ⇒ RAISE AUX 1
 ALZA SUB-MIX ⇒ RAISE SUB-MIX
@@ -387,7 +398,7 @@ LA ⇒ A
 
 # Uguali nelle due lingue: nomi, sigle, misure, nomi degli effetti.
 SAME = r'''
-OFF|ON|NO|AUTO|PAN|AUX|AUX 1|AUX 2|PAN AUX|QUAD|QUAD SUB|QUAD AUX|EQ FREQ|EQ MID|EQ HIGH|EQ LOW|EFX|MASTER|SUB OUT|GRANA|OCTO|LFO|LFO 1|LFO 2
+OFF| OFF|ON|NO|AUTO|HP |LP | kHz|PAN|AUX|AUX 1|AUX 2|PAN AUX|QUAD|QUAD SUB|QUAD AUX|EQ FREQ|EQ MID|EQ HIGH|EQ LOW|EFX|MASTER|SUB OUT|GRANA|OCTO|LFO|LFO 1|LFO 2
 L1 SYNC|L2 SYNC|CENTER|L |R |CORALE|TIMELAG|SCIA|ORBITAL|CORO DELAY|ROOM|SPRING|HALL|DELAY|ECHO|AI NOISE|EDIT|ENCODER|MIXER|CO PRE-DELAY|CD STEREO|TL STEREO|TL HOLD
 PING-PONG|CORALE EDIT|CORO DELAY EDIT|SCIA EDIT|ORBITAL EDIT|TIMELAG EDIT|OR SPREAD|OR EQ AMT|OR MOTION|OR DEPTH|OR SWEEP|OR PEAK EQ
 DEEP|ORBIT|GALAXY|QUANT|EQ WAVE|EQ RAND|DOPPLER|ROTARY|XPHASER|XFLANGE|XJET|PAD|PAD |EFX PAD |FADE IN |FADE OUT |TEMPO |TEMPO
@@ -404,6 +415,8 @@ SPECIAL = [
     ('strumenti/l6max/src/seq/mod.rs', 'b"LA#", b"SI"]', 'b"A#", b"B"]'),
     ('strumenti/l6max/src/octo/mod.rs', 'b"LA#", b"SI"]', 'b"A#", b"B"]'),
     ('strumenti/l6max/src/grana/mod.rs', 'dialog(b"DAL VIVO", if right', 'dialog(b"LIVE LAYERS", if right'),
+    # Il nome nel file della microSD.
+    ('efx-loader/l6max/src/kept.rs', 'b"FILTRO"];', 'b"FILTRO"];'),
     ('pad-per-scena/l6max/src/payload.rs', "b'S', b'C', b'E', b'N', b'A', b' '", "b'S', b'C', b'E', b'N', b'E', b' '"),
 ]
 
@@ -424,7 +437,7 @@ efx-loader/l6max/src/controls.rs
 strumenti/l6max/src/payload.rs strumenti/l6max/src/edit.rs strumenti/l6max/src/link.rs strumenti/l6max/src/presets.rs strumenti/l6max/src/text.rs
 strumenti/l6max/src/octo/mod.rs strumenti/l6max/src/octo/keys.rs strumenti/l6max/src/octo/screen.rs strumenti/l6max/src/octo/view.rs
 strumenti/l6max/src/grana/mod.rs strumenti/l6max/src/grana/show.rs strumenti/l6max/src/grana/screen.rs strumenti/l6max/src/grana/view.rs
-strumenti/l6max/src/grana/slots.rs strumenti/l6max/src/grana/keys.rs
+strumenti/l6max/src/grana/slots.rs strumenti/l6max/src/grana/keys.rs strumenti/l6max/src/filter/mod.rs
 strumenti/l6max/src/seq/mod.rs strumenti/l6max/src/seq/chords.rs strumenti/l6max/src/seq/player.rs strumenti/l6max/src/seq/screen.rs strumenti/l6max/src/seq/view.rs
 '''.split()
 # Una riga di commento, o un testo.
