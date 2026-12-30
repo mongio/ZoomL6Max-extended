@@ -15,7 +15,7 @@ OUT = ROOT / 'editor/l6max-editor-en.html'
 PAIRS = r'''
 <html lang="it"> ⇒ <html lang="en">
 Versione del firmware per cui è fatto questo editor ⇒ The firmware version this editor is made for
-per firmware Extended 1.8 (il mixer mostra 1.45; base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for firmware Extended 1.8 (the mixer shows 1.45; based on Zoom 1.10); also works from 1.3 on
+per la prova 1.46 del firmware Extended (base Zoom 1.10); va anche dalla 1.3 in poi ⇒ for test 1.46 of the Extended firmware (based on Zoom 1.10); also works from 1.3 on
 class="primary">Connetti</button> ⇒ class="primary">Connect</button>
 id="status">Non connesso< ⇒ id="status">Not connected<
 Frequenza di campionamento del mixer ⇒ The mixer's sample rate
@@ -33,6 +33,37 @@ Richiama la scena salvata sul mixer. ⇒ Recalls the scene saved on the mixer.
 <button data-global="93">COMPRESSORE</button> ⇒ <button data-global="93">COMPRESSOR</button>
 Rilegge tutti i valori dal mixer">Leggi stato< ⇒ Reads every value from the mixer again">Read state<
 Dal firmware 1.29 i valori si leggono dal mixer appena ti colleghi e seguono quello che fai lì. Con i firmware precedenti si aggiornano solo i controlli che tocchi. ⇒ From firmware 1.29 the values are read from the mixer as soon as you connect, and follow what you do there. With older firmware only the controls you touch are updated.
+<label>Filtro dei canali <span class="pill">FREQ tenuto</span></label> ⇒ <label>Channel filters <span class="pill">hold FREQ</span></label>
+<button id="filterOn">ACCESO</button> ⇒ <button id="filterOn">ON</button>
+aria-label="Risonanza del filtro"><option value="0">Risonanza leggera</option><option value="1">Risonanza media</option><option value="2">Risonanza forte</option> ⇒ aria-label="Filter resonance"><option value="0">Light resonance</option><option value="1">Medium resonance</option><option value="2">Strong resonance</option>
+Il pulsante del canale dice se il filtro ce l'ha. A sinistra chiude dagli alti fino al silenzio, a destra dai bassi. ⇒ The channel's button says whether it has the filter. To the left it closes from the highs down to silence, to the right from the lows.
+<label for="delayTime">Delay a tempo col sequencer</label> ⇒ <label for="delayTime">Delays in time with the sequencer</label>
+<span class="hint">TIMELAG, SCIA e CORO DELAY.</span> ⇒ <span class="hint">TIMELAG, SCIA and CORO DELAY.</span>
+<button data-ls="0">Scena A</button><button data-ls="1">Scena B</button><button data-ls="2">Scena C</button><button data-ls="3">Scena D</button><button data-ls="4">Adesso</button> ⇒ <button data-ls="0">Scene A</button><button data-ls="1">Scene B</button><button data-ls="2">Scene C</button><button data-ls="3">Scene D</button><button data-ls="4">Now</button>
+<span>Copia questi LFO in</span> <select id="lfoCopy" aria-label="Copia questi LFO in"><option value="">scegli…</option><option value="0">Scena A</option><option value="1">Scena B</option><option value="2">Scena C</option><option value="3">Scena D</option><option value="4">Adesso</option></select> ⇒ <span>Copy these LFOs into</span> <select id="lfoCopy" aria-label="Copy these LFOs into"><option value="">choose…</option><option value="0">Scene A</option><option value="1">Scene B</option><option value="2">Scene C</option><option value="3">Scene D</option><option value="4">Now</option></select>
+data-flt="${ch}">FILTRO</button> ⇒ data-flt="${ch}">FILTER</button>
+aria-label="Filtro ch${ch + 1}" ⇒ aria-label="Filter ch${ch + 1}"
+if (v === 0) return 'chiuso'; ⇒ if (v === 0) return 'closed';
+if (v === 64) return 'aperto'; ⇒ if (v === 64) return 'open';
+['Canale ' + n, i]).concat([['MASTER', 8], ['SUB OUT', 9], ['Strati di GRANA', 11]]) ⇒ ['Channel ' + n, i]).concat([['MASTER', 8], ['SUB OUT', 9], ['GRANA layers', 11]])
+[['Pan', 0], ['Livello', 1], ['AUX 1', 2], ['AUX 2 o pan AUX', 3], ['Mandata EFX', 4], ['QUAD SUB', 5], ['QUAD AUX', 6], ['ESA', 11], ['Filtro', 12], ⇒ [['Pan', 0], ['Level', 1], ['AUX 1', 2], ['AUX 2 or AUX pan', 3], ['EFX send', 4], ['QUAD SUB', 5], ['QUAD AUX', 6], ['HEX', 11], ['Filter', 12],
+const LFO_SYNCS = [['Spento', 0], ⇒ const LFO_SYNCS = [['Off', 0],
+['1 battuta', 5], ['2 battute', 6], ['4 battute', 7], ['8 battute', 8]] ⇒ ['1 bar', 5], ['2 bars', 6], ['4 bars', 7], ['8 bars', 8]]
+const LFO_SHAPES = ['Seno', 'Triangolo', 'Rampa su', 'Rampa giù', 'Quadra', 'Casuale']; ⇒ const LFO_SHAPES = ['Sine', 'Triangle', 'Ramp up', 'Ramp down', 'Square', 'Random'];
+const LFO_FOLLOW = ['In cerchio', 'Opposti', 'In fila', 'Uniti']; ⇒ const LFO_FOLLOW = ['Circle', 'Opposite', 'In a row', 'Together'];
+return [['Le sue uscite', 0], ['ESA', 1]]; ⇒ return [['Its own outputs', 0], ['HEX', 1]];
+ui.channel = list('Canale', ⇒ ui.channel = list('Channel',
+ui.dest = list('Destinazione', ⇒ ui.dest = list('Destination',
+ui.shape = list('Forma', ⇒ ui.shape = list('Shape',
+makeKnob({ name: 'Velocità', max: 127, text: hz, ⇒ makeKnob({ name: 'Speed', max: 127, text: hz,
+makeKnob({ name: 'Profondità', max: 100, ⇒ makeKnob({ name: 'Depth', max: 100,
+ui.layers = list('Strati', ⇒ ui.layers = list('Layers',
+$('#lfoMissing').textContent = !st.edOut ? 'Collega il mixer e premi Connetti.' ⇒ $('#lfoMissing').textContent = !st.edOut ? 'Connect the mixer and press Connect.'
+'Per regolare gli LFO da qui serve la prova 1.46 del firmware Extended o una più nuova.' ⇒ 'Setting the LFOs from here needs test 1.46 of the Extended firmware or a newer one.'
+m.on ? 'ACCESO' : 'SPENTO' ⇒ m.on ? 'ON' : 'OFF'
+'Questa scena non lo cambia. Tocca un controllo per darglielo.' ⇒ 'This scene leaves it as it is. Touch a control to give it one.'
+'Il filtro di questo canale è spento.' ⇒ 'The filter of this channel is off.'
+'Come sono adesso sul mixer. Per tenerli in una scena copiali lì, o tieni premuto il suo tasto SCENE sul mixer.' : 'Quelli che tornano quando richiami la scena.' ⇒ 'As they are on the mixer now. To keep them in a scene copy them there, or hold its SCENE button on the mixer.' : 'The ones that come back when you recall the scene.'
 <h2 id="padStockTitle">Sound pad</h2> ⇒ <h2 id="padStockTitle">Sound pads</h2>
 <h2>Pad per scena</h2> ⇒ <h2>Pads per scene</h2>
 <button data-ps="0">Scena A</button><button data-ps="1">Scena B</button><button data-ps="2">Scena C</button><button data-ps="3">Scena D</button><button data-ps="4">Adesso</button> ⇒ <button data-ps="0">Scene A</button><button data-ps="1">Scene B</button><button data-ps="2">Scene C</button><button data-ps="3">Scene D</button><button data-ps="4">Now</button>

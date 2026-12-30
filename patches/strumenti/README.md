@@ -33,9 +33,17 @@ GRANA, in `grana`:
   `aux-stereo` le chiama per prima (0x108), così LFO delle uscite e limiter degli AUX le sentono, e scrive lì i guadagni quando un LFO
   fa girare gli strati.
 
+I filtri dei canali, in `filter`:
+
+- `engine.rs` il filtro: due filtri a variabili di stato in fila (24 dB per ottava), il secondo risonante con un limite morbido nella banda;
+  negli ultimi passi a sinistra scende a zero. Prove in `host-tests-filter.rs`.
+- `mod.rs` l'accensione (FREQ tenuto), la pagina, i MUTE, la spia. Lavora su `dsp_live_input_planes` all'ingresso del mixer, prima dell'EQ: la traccia
+  MASTER lo prende, quelle dei canali no. Costo contato: circa 40 istruzioni a campione per lato, 3-5 % del processore con tutti e otto i canali.
+- Taglio e canali li tiene `efx-loader` in `EFFETTI.TXT`, riga FILTRO, con le scene e le registrazioni; la risonanza è nelle preferenze.
+
 Le patch si parlano con `mixer_apply_channel_parameter` sul canale 0x4c464f31: 0x100 e 0x101 di chi sono gli encoder
 (`efx-loader`, in `scripts/toolkit.patch`), 0x102 dov'è il clock MIDI (`aux-stereo`), 0x10b i pad per l'editor (`pad-per-scena`, `comune/pad_ask.rs`), 0x103 se un pad è uno strato
-(`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA, 0x107 se gli AUX sono in stereo (`aux-stereo` risponde), 0x105 gli
+(`pad-per-scena` chiede, GRANA risponde), 0x104 chi disegna l'immagine di GRANA, 0x10c dove sono i filtri dei canali (`comune/filter_ask.rs`), 0x10d gli LFO per l'editor (`comune/lfo_ask.rs`), 0x107 se gli AUX sono in stereo (`aux-stereo` risponde), 0x105 gli
 effetti (`efx-loader`: 0 c'è di nuovo posto, l'effetto riparte; 1 dove sono le tre parole `EFFECT_WORK` — in pausa, blocchi
 fatti, volte che l'effetto è cambiato; 2 scrivi che si è fermato, 3 che è tornato).
 

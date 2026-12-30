@@ -11,7 +11,7 @@ language just install the other one.
 
 1. [Installing](#installing) · 2. [The first five minutes](#the-first-five-minutes) · 3. [Whose encoders are they](#whose-encoders-are-they)
 4. [Effects](#effects) · 5. [Samples and pads](#samples-and-pads) · 6. [Scenes](#scenes) · 7. [OCTO and GRANA](#octo-and-grana)
-8. [Sequencer](#sequencer) · 9. [LFOs](#lfos) · 10. [Stereo AUX](#stereo-aux) · 11. [Recording and overdubbing](#recording-and-overdubbing)
+8. [Sequencer](#sequencer) · 9. [LFOs](#lfos) and [filters](#channel-filters) · 10. [Stereo AUX](#stereo-aux) · 11. [Recording and overdubbing](#recording-and-overdubbing)
 12. [Looper](#looper) · 13. [MIDI](#midi) · 14. [44.1 kHz](#441-khz) · 15. [Editor](#editor) · 16. [Troubleshooting](#troubleshooting)
 
 ## Installing
@@ -181,7 +181,7 @@ One line of up to 64 steps, a note or a chord each, for OCTO, GRANA and MIDI OUT
   the tempo, SCENE A–D choose which eight steps are under the encoders.
 - SUB MIX: notes, then chords. EFX: gate, then velocity. AUX 2: probability, then ratchet. HIGH, FREQ, MID, LOW: a CC per step. AUX 1:
   common values, swing and arpeggio, patterns.
-- **Menu → Sequencer**: outputs, clock, common or pattern's tempo, TAP, **delays in time**, follow steps.
+- **Menu → Sequencer**: outputs, clock, common or pattern's tempo, TAP, follow steps. The **delays in time** are in Menu → Mixer.
 - **Hold SUB MIX** to go to the synth, which goes on if it was off; the sequencer keeps playing. Hold LEVEL to go back to the sequencer.
 - It has its own tab in the editor.
 
@@ -190,12 +190,32 @@ One line of up to 64 steps, a note or a chord each, for OCTO, GRANA and MIDI OUT
 **Menu → Mixer → LFO 1** (or LFO 2) opens its page: 1 destination, 2 channel, 3 shape, 4 speed, 5 sync, 6 depth, 8 switches to
 the other LFO. TAP leaves the page and the LFO keeps running.
 
-- It moves the pan, level, AUX, EFX or EQ of a channel, MASTER and SUB OUT, or the effect's parameters (channel set to EFFECT).
+- It moves the pan, level, AUX, EFX, **filter** or EQ of a channel, MASTER and SUB OUT, or the effect's parameters (channel set to EFFECT).
 - **QUAD SUB** and **QUAD AUX** move a channel around four speakers, **HEX** around six: MASTER in front, AUX at the sides, SUB OUT behind.
 - With the channel on **GRANA** its four layers turn; encoder 7 says how they follow one another.
 - It moves around the value you set and never changes it: at depth 0 everything is back where it was.
 - A send or a level at zero stays at zero. Two LFOs on the same destination add up.
-- With SYNC it follows the MIDI clock, from 1/16 to 8 bars. At depth 0 it is off.
+- With SYNC it follows the sequencer or the MIDI clock, from 1/16 triplets to 8 bars. At depth 0 it is off.
+- The editor sets all of them, those of each scene too.
+
+## Channel filters
+
+A filter for each channel, as on a DJ mixer. **Hold FREQ** (0.7 s) to turn them all on or off; while they are on FREQ's lamp blinks, on
+any page.
+
+On the FREQ page, with the filters on:
+
+- **the encoders** are the cutoff. In the middle there is no filter. To the left it takes the highs away (LP), down to silence at the end; to the right the lows (HP);
+- **the MUTE buttons** put the filter on their channel or take it away: lamp on = filtered. The first time no channel has it.
+
+On the other pages the MUTE buttons are the usual ones and the filters go on.
+
+- **Resonance**: Menu → Mixer → Filter: Light, Medium, Strong, the same for every channel.
+- Turning them all off keeps channels and cutoffs for the next time. The mid frequency stays as set; to change it turn the filters off.
+- **Scenes**: holding SCENE saves channels and cutoffs, not the main switch, which is only yours. The filters are off when the mixer starts.
+- **Recording**: the MASTER track takes the filter, the channels' own tracks stay clean.
+- With the sequencer open FREQ is its CC page: the filters go on, but leave with LEVEL to touch them.
+- An LFO can move the cutoff: destination **FILTER**. With SYNC it keeps time.
 
 ## Stereo AUX
 

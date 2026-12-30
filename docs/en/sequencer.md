@@ -69,7 +69,6 @@ What you choose once is in **Menu → Sequencer**, not under the encoders.
 | Open | as holding LEVEL |
 | Tempo | **Common**: the general one, whatever pattern you load. **Pattern's**: loading a pattern brings its own |
 | TAP | **On**: on the sequencer's pages it beats the sequencer's tempo. **Off**: there it beats the effect's time, as on the rest of the mixer |
-| Delays in time | **Off**, or 1/16 to 1/2 with triplets and dotted ones: TIMELAG, SCIA and CORO DELAY take their time from the sequencer |
 | Follow steps | **Yes**: the eight steps under the encoders are always the ones that sound |
 | Output | internal, MIDI OUT, both |
 | MIDI channel | 1–16 |
@@ -80,7 +79,8 @@ What you choose once is in **Menu → Sequencer**, not under the encoders.
 
 - **The tempo is always saved with the pattern**, with Common too. Patterns saved before 1.43 have none and keep the one there is.
 - **Nobody changes the sequencer's tempo** but you and the external clock. The delays follow it, never the other way round.
-- **Delays in time** also works while the sequencer is stopped, and with the external clock. A time too long for the effect is halved (1/2 at 40 BPM
+- **Delays in time** is with the effects, in **Menu → Mixer**: Off, or 1/16 to 1/2 with triplets and dotted ones. TIMELAG, SCIA and CORO DELAY take
+  their time from the sequencer. It also works while the sequencer is stopped, and with the external clock. A time too long for the effect is halved (1/2 at 40 BPM
   becomes 1/4 on SCIA). The effect's TIME no longer turns, and TAP only shows it. After power-on it starts when you open the sequencer or a synth.
   Zoom's Delay and Echo stay as they are.
 - **Follow steps**: while you turn an encoder, or after SCENE, the page waits a second and a half before it moves.

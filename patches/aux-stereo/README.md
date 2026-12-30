@@ -9,11 +9,11 @@ principale. Gli encoder dei canali diventano:
 
 | Encoder | Parametro |
 | --- | --- |
-| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX, ESA, EQ FREQ, EQ MID, EQ HIGH, EQ LOW; con CANALE su EFFETTO i parametri dell'effetto |
+| 1 | DESTINAZIONE: pan, livello, AUX 1, AUX 2, EFX (in AUX stereo: AUX e PAN AUX), QUAD SUB, QUAD AUX, ESA, FILTRO, EQ FREQ, EQ MID, EQ HIGH, EQ LOW; con CANALE su EFFETTO i parametri dell'effetto |
 | 2 | CANALE: 1, 2, 3, 4, 5/6, 7/8, 9/10, 11/12, MASTER, SUB OUT, EFFETTO, GRANA |
 | 3 | FORMA: seno, triangolo, rampa su, rampa giù, quadra, casuale |
 | 4 | VELOCITÀ: da 0,02 a 10 Hz |
-| 5 | SYNC: off, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
+| 5 | SYNC: off, 1/16 terzina, 1/16, 1/8 terzina, 1/8, 1/4, 1/2, 1, 2, 4, 8 battute |
 | 6 | PROFONDITÀ: 0 = spento |
 | 7 | con CANALE su GRANA: come si seguono gli strati |
 | 8 | passa da LFO 1 a LFO 2 e viceversa |
@@ -39,6 +39,11 @@ L'LFO continua a girare.
 - **Clock MIDI** da MIDI IN o dalla porta USB MIDI IN/OUT: Start rimette in
   fase; se il clock si ferma l'LFO prosegue alla sua VELOCITÀ. Se arrivano due
   clock insieme vale il primo.
+
+## Filtro del canale (1.46)
+
+- **FILTRO** muove il taglio del filtro da DJ del canale (`patches/strumenti`, `filter`) attorno al suo encoder: vicino al centro passa da LP a HP.
+  Se il filtro di quel canale è spento il display scrive FILTRO SPENTO.
 
 ## EQ del canale (1.0)
 

@@ -7,7 +7,7 @@ Tutto quello che L6max Extended 1.8 aggiunge al mixer, in ordine d'uso. Per i de
 
 1. [Installare](#installare) · 2. [Primi cinque minuti](#primi-cinque-minuti) · 3. [Di chi sono gli encoder](#di-chi-sono-gli-encoder)
 4. [Effetti](#effetti) · 5. [Campioni e pad](#campioni-e-pad) · 6. [Scene](#scene) · 7. [OCTO e GRANA](#octo-e-grana)
-8. [Sequencer](#sequencer) · 9. [LFO](#lfo) · 10. [AUX stereo](#aux-stereo) · 11. [Registrare e suonare sopra](#registrare-e-suonare-sopra)
+8. [Sequencer](#sequencer) · 9. [LFO](#lfo) e [filtro](#filtro-dei-canali) · 10. [AUX stereo](#aux-stereo) · 11. [Registrare e suonare sopra](#registrare-e-suonare-sopra)
 12. [Looper](#looper) · 13. [MIDI](#midi) · 14. [44,1 kHz](#441-khz) · 15. [Editor](#editor) · 16. [Se qualcosa non va](#se-qualcosa-non-va)
 
 ## Installare
@@ -180,7 +180,7 @@ Una linea fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MI
   il tempo, SCENE A–D scelgono gli otto passi sotto gli encoder.
 - SUB MIX: note, poi accordi. EFX: durata, poi velocity. AUX 2: probabilità, poi ratchet. HIGH, FREQ, MID, LOW: un CC per passo. AUX 1:
   generali, swing e arpeggio, pattern.
-- **Menu → Sequencer**: uscite, clock, tempo comune o del pattern, TAP, **delay a tempo**, segui i passi.
+- **Menu → Sequencer**: uscite, clock, tempo comune o del pattern, TAP, segui i passi. I **delay a tempo** sono in Menu → Mixer.
 - **SUB MIX tenuto** ti porta al synth, e lo accende se è spento; il sequencer continua. LEVEL tenuto ti riporta al sequencer.
 - Ha la sua scheda anche nell'editor.
 
@@ -189,12 +189,33 @@ Una linea fino a 64 passi, una nota o un accordo per passo, per OCTO, GRANA e MI
 **Menu → Mixer → LFO 1** (o LFO 2) apre la sua pagina: 1 destinazione, 2 canale, 3 forma, 4 velocità, 5 sync, 6 profondità,
 8 passa all'altro LFO. Si esce con TAP e l'LFO continua.
 
-- Muove pan, livello, AUX, EFX ed EQ di un canale, MASTER e SUB OUT, oppure i parametri dell'effetto (canale su EFFETTO).
+- Muove pan, livello, AUX, EFX, **filtro** ed EQ di un canale, MASTER e SUB OUT, oppure i parametri dell'effetto (canale su EFFETTO).
 - **QUAD SUB** e **QUAD AUX** fanno girare un canale su quattro casse, **ESA** su sei: MASTER davanti, AUX ai lati, SUB OUT dietro.
 - Con il canale su **GRANA** girano i suoi quattro strati; l'encoder 7 dice come si seguono.
 - Gira attorno al valore impostato e non lo cambia: a profondità 0 tutto torna com'era.
+- **SYNC** va da 1/16 terzinato a 8 battute, e segue il sequencer o il clock MIDI.
+- Dall'editor si regolano tutti, anche quelli di ogni scena.
 
 [Tutti i dettagli](../patches/aux-stereo/README.md).
+
+## Filtro dei canali
+
+Un filtro per canale, come sui mixer da DJ. **FREQ tenuto** (0,7 s) li accende o li spegne tutti; finché sono accesi la spia di FREQ
+lampeggia, su qualsiasi pagina.
+
+Sulla pagina FREQ, a filtri accesi:
+
+- **gli encoder** sono il taglio. Al centro il filtro non c'è. A sinistra toglie gli alti (LP), fino al silenzio a fine corsa; a destra toglie i bassi (HP);
+- **i MUTE** mettono o tolgono il filtro sul loro canale: spia accesa = filtrato. La prima volta nessun canale lo ha.
+
+Sulle altre pagine i MUTE sono quelli di sempre e i filtri continuano a suonare.
+
+- **Risonanza**: Menu → Mixer → Filtro: Leggera, Media, Forte. Vale per tutti i canali.
+- Spegnendoli tutti, canali e tagli restano: riaccendendo ritrovi tutto. La frequenza dei medi resta quella impostata; per cambiarla spegni i filtri.
+- **Scene**: tenendo premuto SCENE si salvano canali e tagli. L'accensione generale no: la decidi solo tu. All'accensione del mixer i filtri sono spenti.
+- **Registrazione**: la traccia MASTER prende il filtro, le tracce dei singoli canali restano pulite.
+- Con il sequencer aperto FREQ è la sua pagina dei CC: i filtri suonano, ma per toccarli esci con LEVEL.
+- Un LFO può muovere il taglio: destinazione **FILTRO**. Con il SYNC va a tempo.
 
 ## AUX stereo
 

@@ -93,9 +93,8 @@ sono nel [README](../README.md); qui restano quelle da fare e le regole.
 - Fatto nella 1.8: *Apri la microSD del mixer* nell'editor.
 - Fatto nella 1.8: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
-- **In lista (Mario, 30/12)**: *Delay a tempo* da Menu → Sequencer a Menu → Mixer, sotto Effetto Room ed Effetto Spring; nell'editor, nella scheda Effetti.
-- **In lista (Mario, 30/12)**: un filtro per canale come quello dei mixer da DJ. Risonante, in passa-basso chiude fino al silenzio. FREQ tenuto lo accende e lo spegne in generale (spia lampeggiante); nella pagina FREQ gli encoder sono il filtro e i MUTE lo mettono sui singoli canali. Risonanza in Menu → Mixer → Filtro, tre valori. Con la scena si salvano canali e cutoff, non l'accensione generale. L'LFO ha anche la destinazione FILTRO.
-- **In lista (Mario, 30/12)**: terzine nel SYNC degli LFO, 1/8 e 1/16.
+- **In prova nella 1.46 (30/12)**: filtro da DJ per canale (FREQ tenuto, encoder, MUTE; risonanza nel menu; canali e tagli con la scena), LFO sul filtro, terzine nel SYNC degli
+  LFO, LFO di ogni scena nell'editor, *Delay a tempo* in Menu → Mixer. Provata solo nell'emulatore: vedi [guida](guida.md#filtro-dei-canali).
 - Fatto nella 1.8: menu del sequencer, tempo comune o del pattern, TAP escludibile, delay a tempo, segui i passi, numeri dei passi sul display.
 - Delay ed Echo di Zoom a tempo col sequencer: da studiare. Hanno già un aggancio al clock MIDI, con la figura (0x80052e50, tempo da 0x8000b1e8).
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).

@@ -30,8 +30,10 @@ choose them in the **MIDI ports** tab: *Mixer Control* for CCs and notes, *Edito
   and reads the files. While it is open the mixer can neither read nor write the card, so what you change meanwhile in effects, scenes and presets may be
   lost.
 - **Pads per scene**: only there with firmware older than 1.45, and only useful with the stock one.
-- **Effects**: the effect in use, *all* for Room and Spring, every value of our effects (from firmware 1.34) and the two parameters of
+- **Effects**: the effect in use, *all* for Room and Spring, every value of our effects (from firmware 1.34), the delays in time with the sequencer and the two parameters of
   each stock effect.
+- **Channel filters** (1.46), on the Mixer tab: the main switch, the resonance and, above each channel, its button and cutoff.
+- **LFO** (1.46): the two LFOs as they are now and those of each scene, with *Copy these LFOs into*. A scene without its own leaves the ones there are.
 - **OCTO**, **GRANA** and **Sequencer**: see below.
 - **Settings**: battery, auto power off, recorder mode, MIDI, monitor and sub-out points, mix-minus, USB audio mode, AUX
   pre/post, date and time. The sample rate can only be read.

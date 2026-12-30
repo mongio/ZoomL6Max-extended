@@ -39,8 +39,10 @@ Per pad e impostazioni il mixer deve stare sulla schermata principale; per mixer
   una registrazione il mixer rifiuta. Quando hai finito espellila dal computer e premi *Ho espulso: torna al mixer*: l'editor si ricollega e rilegge i file.
   Finché è aperta il mixer non può leggere né scrivere la scheda, quindi quello che cambi intanto su effetti, scene e preset può andare perso.
 - **Pad per scena**: compare solo con i firmware prima della 1.45, e serve solo con quello di serie. Vedi [pad-per-scena.md](pad-per-scena.md).
-- **Effetti**: l'effetto in uso, la voce *Tutti* per Room e Spring, tutti i valori dei nostri effetti (dal firmware 1.34) e i due
+- **Effetti**: l'effetto in uso, la voce *Tutti* per Room e Spring, tutti i valori dei nostri effetti (dal firmware 1.34), i delay a tempo col sequencer e i due
   parametri di ogni effetto di serie.
+- **Filtro dei canali** (1.46), nella scheda Mixer: accensione generale, risonanza e, sopra ogni canale, il suo pulsante e il taglio.
+- **LFO** (1.46): i due LFO di adesso e quelli di ogni scena, con *Copia questi LFO in*. Una scena che non ne ha lascia quelli che ci sono.
 - **OCTO**, **GRANA** e **Sequencer**: vedi sotto.
 - **Impostazioni**: batteria, spegnimento automatico, modo registratore, MIDI, punti monitor/sub-out, mix-minus, modo audio
   USB, AUX pre/post, data e ora. La frequenza di campionamento si legge soltanto.
