@@ -1,7 +1,7 @@
 # Lista per le prossime versioni
 
-Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MIX tenuto, firmware anche in inglese. Le cose fatte sono nel
-[README](../README.md).
+Stato al 30/12/2026: pubblicata la 1.8 (il mixer mostra 1.45): pad di ogni scena dall'editor, microSD dall'editor, schermata di OCTO, menu del sequencer con delay a tempo. Le cose fatte
+sono nel [README](../README.md); qui restano quelle da fare e le regole.
 
 ## Strumenti interni
 - Fatto nella 1.3: OCTO nel canale 8, con preset e MIDI. Vedi [octo.md](octo.md).
@@ -89,13 +89,13 @@ Stato al 29/12/2026: pubblicata la 1.7 (il mixer mostra 1.41): sequencer, SUB MI
   tocca suonando.
 - **Regola di Mario (29/12)**: il tempo del sequencer lo cambia solo chi lo comanda apposta o il clock esterno. Gli effetti possono seguirlo, mai il
   contrario; il TAP degli effetti resta separato.
-- In prova nella 1.45: **pad per scena dall'editor** (chiesto da Mario il 30/12): campione, modo con Pausa, livello, fade, mandata effetti, uno alla volta, copia fra scene, conversione sul mixer.
-- Nell'editor della 1.44: *Apri la microSD del mixer* (chiesto da Mario il 30/12, come sull'editor della L6). Provato solo nell'emulatore.
-- Approvata sul mixer (30/12), 1.44: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
+- Fatto nella 1.8: **pad per scena dall'editor** (chiesto da Mario il 30/12): campione, modo con Pausa, livello, fade, mandata effetti, uno alla volta, copia fra scene, conversione sul mixer.
+- Fatto nella 1.8: *Apri la microSD del mixer* nell'editor.
+- Fatto nella 1.8: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
 - **Da decidere (domanda di Mario, 30/12)**: *Delay a tempo* fuori da Menu → Sequencer, fra le opzioni degli effetti. Proposta: Menu → Mixer, sotto Effetto Room ed
   Effetto Spring; nell'editor, nella scheda Effetti.
-- In prova nella 1.43: menu del sequencer, tempo comune o del pattern, TAP escludibile, delay a tempo, segui i passi, numeri dei passi sul display.
+- Fatto nella 1.8: menu del sequencer, tempo comune o del pattern, TAP escludibile, delay a tempo, segui i passi, numeri dei passi sul display.
 - Delay ed Echo di Zoom a tempo col sequencer: da studiare. Hanno già un aggancio al clock MIDI, con la figura (0x80052e50, tempo da 0x8000b1e8).
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).
 - Fatto nella 1.0: limiter AUX collegati in stereo.

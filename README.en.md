@@ -10,7 +10,7 @@ firmware is not in this repository: you build yours from your own `L6max.bin` 1.
 
 From 1.7 the firmware can be built with its menus and display in **English** or in Italian.
 
-## What it adds (version 1.7, the mixer shows 1.41)
+## What it adds (version 1.8, the mixer shows 1.45)
 
 | Part | What it does |
 | --- | --- |
@@ -26,7 +26,18 @@ From 1.7 the firmware can be built with its menus and display in **English** or 
 | **44.1 kHz** | the whole mixer, effects and instruments included (by derekstavis) |
 | **MIDI** | long SysEx from MIDI IN to USB, optional mixer control from the MIDI IN jack |
 | **Looper** | derekstavis's four-part looper |
-| **Editor** | a WebMIDI page for mixer, pads, settings, OCTO, GRANA, sequencer, presets and banks |
+| **Editor** | a WebMIDI page for mixer, pads of every scene, settings, OCTO, GRANA, sequencer, presets and banks |
+
+### New in 1.8
+
+- **[Pads of every scene from the editor](docs/en/editor.md#pads-per-scene)**: sample, mode, level, fade in and out, effect send, one at a time, and copies from scene to scene.
+- The editor opens **the mixer's microSD card** on the computer.
+- **[OCTO's own display](docs/en/octo.md#the-display)**: one figure for each pair of voices, still when they are in tune, turning when they beat.
+- The sequencer's options are in **[Menu → Sequencer](docs/en/sequencer.md#the-menu)**: delays in time (TIMELAG, SCIA, CORO DELAY), common or pattern's tempo, TAP on or off, follow steps.
+- The display always shows the numbers of the steps.
+- **Hold SUB MIX** goes to OCTO or GRANA from any page.
+- Fixed: the TAP light flashed twice while the sequencer was playing.
+- Tried on the real mixer. Delays in time with an external clock, and the English texts, in the emulator only.
 
 ### New in 1.7
 

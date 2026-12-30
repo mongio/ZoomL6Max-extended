@@ -119,7 +119,7 @@ SCALA. Le voci del menu valgono per tutti i pattern, tranne *CC*. Quelli salvati
 
 ## Provato e no
 
-- **Sul mixer vero**: note, accordi, clock e MIDI OUT (1.39); la 1.40 approvata da Mario.
+- **Sul mixer vero**: note, accordi, clock e MIDI OUT (1.39); la 1.40 e poi, con il menu e i delay a tempo, la 1.45 approvate da Mario.
 - **Misurato nell'emulatore**: durata, velocity, probabilità, ratchet, swing, arpeggio e CC, letti sul MIDI OUT e dentro OCTO e
-  GRANA; SysEx di 4000 byte interi mentre suona; salvataggio e riavvio; comandi a caso. SUB MIX tenuto e la scheda dell'[editor](editor.md#sequencer) (1.41) solo lì.
+  GRANA; SysEx di 4000 byte interi mentre suona; salvataggio e riavvio; comandi a caso. I delay a tempo con il clock esterno solo lì.
 - **Da fare**: un accordo preso dalla tastiera MIDI, tracce separate.

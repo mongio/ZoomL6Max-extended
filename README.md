@@ -8,7 +8,12 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.7, firmware 1.41)
+## Cosa c'è (versione 1.8, firmware 1.45)
+
+**Novità della 1.8**: i **[pad di ogni scena dall'editor](docs/editor.md#pad-per-scena)**, con campione, modo, livello, fade, mandata effetti e uno alla volta; l'editor apre la **microSD del mixer** sul
+computer; **[OCTO](docs/octo.md#il-display)** ha la sua schermata, una figura per ogni coppia di voci, ferma quando sono intonate; le opzioni del sequencer stanno in **[Menu → Sequencer](docs/sequencer.md#il-menu)**: delay a tempo
+(TIMELAG, SCIA, CORO DELAY), tempo comune o del pattern, TAP escludibile, segui i passi; sul display si legge sempre il numero dei passi; **SUB MIX tenuto** porta a OCTO o GRANA da qualsiasi pagina. Corretto: la spia di TAP faceva due lampi mentre il
+sequencer suonava.
 
 **Novità della 1.7**: il **[sequencer](docs/sequencer.md)**, fino a 64 passi con una nota o uno di 43 accordi ciascuno, per OCTO, GRANA e MIDI OUT (LEVEL tenuto lo apre), con la sua vista sul
 display e la sua scheda nell'editor; **SUB MIX tenuto** porta a OCTO o GRANA, accendendo l'ultimo usato, e tenuto più a lungo passa dall'uno all'altro; il firmware si costruisce anche **in inglese**.
@@ -24,7 +29,10 @@ dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anc
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
-| **Sequencer**: note, 43 accordi, 16 scale, durata, velocity, probabilità, ratchet e quattro CC per passo, swing, arpeggio, clock interno o esterno, 512 pattern sulla microSD | 1.7, provato sul mixer; SUB MIX tenuto e la scheda dell'editor solo nell'emulatore | [guida](docs/sequencer.md), [`patches/strumenti`](patches/strumenti/README.md) |
+| **Pad di ogni scena dall'editor**, e la microSD del mixer aperta sul computer | 1.8, provato sul mixer | [guida](docs/editor.md#pad-per-scena), [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
+| **Schermata di OCTO**: una figura per coppia di voci, con battimenti e modulazione | 1.8, provato sul mixer | [guida](docs/octo.md#il-display) |
+| **Delay a tempo**: TIMELAG, SCIA e CORO DELAY seguono il tempo del sequencer | 1.8, provato sul mixer; con il clock esterno solo nell'emulatore | [guida](docs/sequencer.md#il-menu) |
+| **Sequencer**: note, 43 accordi, 16 scale, durata, velocity, probabilità, ratchet e quattro CC per passo, swing, arpeggio, clock interno o esterno, 512 pattern sulla microSD | 1.7, provato sul mixer | [guida](docs/sequencer.md), [`patches/strumenti`](patches/strumenti/README.md) |
 | **Menu e display in inglese**: `LINGUA=en scripts/build.sh …` | 1.7, provato nell'emulatore | [`scripts/firmware-inglese.py`](scripts/firmware-inglese.py) |
 | **Tutti** in Effetto Room e in Effetto Spring: il pulsante dell'effetto passa per ogni effetto di quel posto | 1.6, provato sul mixer | [`patches/efx-banco`](patches/efx-banco/README.md) |
 | **Valori dei nostri effetti** conservati allo spegnimento e salvati con la scena, in `EFFETTI.TXT` sulla microSD | 1.6, provato sul mixer (con SCIA) | [`patches/efx-banco`](patches/efx-banco/README.md#valori-e-tap-16) |
@@ -77,7 +85,7 @@ Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [sequencer](doc
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.41** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6; 1.6 = 1.38; 1.39 e 1.40 prove del sequencer).
+La versione mostrata dal mixer è **1.45** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6; 1.6 = 1.38; 1.39 e 1.40 prove del sequencer; 1.7 = 1.41; da 1.42 a 1.44 prove della 1.8).
 
 ## Costruire il firmware
 
