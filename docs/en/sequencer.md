@@ -128,5 +128,5 @@ The [editor](editor.md#sequencer) has a tab for it: draw the steps, set everythi
 
 - **On the real mixer**: notes, chords, clock and MIDI OUT.
 - **Measured in the emulator**, with the real firmware: gate, velocity, probability, ratchet, swing, arpeggio and CCs, read on MIDI OUT and inside
-  OCTO and GRANA; 4000-byte SysEx messages whole while it plays; saving and restarting; random commands. Holding SUB MIX and the editor's tab only
+  OCTO and GRANA; 4000-byte SysEx messages from MIDI IN or the computer while it plays, those from the computer to MIDI OUT not always whole when it is very busy; saving and restarting; random commands. Holding SUB MIX and the editor's tab only
   there.

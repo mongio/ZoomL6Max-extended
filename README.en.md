@@ -10,7 +10,7 @@ firmware is not in this repository: you build yours from your own `L6max.bin` 1.
 
 From 1.7 the firmware can be built with its menus and display in **English** or in Italian.
 
-## What it adds (version 1.8, the mixer shows 1.45)
+## What it adds (version 1.9, the mixer shows 1.48)
 
 | Part | What it does |
 | --- | --- |
@@ -20,13 +20,24 @@ From 1.7 the firmware can be built with its menus and display in **English** or 
 | **Sequencer** | up to 64 steps with a note or one of 43 chords each, for OCTO, GRANA and MIDI OUT: gate, velocity, probability, ratchet, four CCs per step, swing, arpeggio, 16 scales, its picture on the display |
 | **TIMELAG, CORALE** | long tape delay and chorus into reverb, in the Room place |
 | **SCIA, ORBITAL, CORO DELAY** | delay into reverb, moving bands with Doppler and rotary, chorus into delay, in the Spring place |
-| **Two LFOs** | on pan, level, sends, EQ, MASTER, SUB OUT, effect parameters, or around four speakers; free or synced to MIDI clock |
+| **Channel filters** | a DJ filter on every channel: low-pass and high-pass, 24 dB per octave, with resonance |
+| **Two LFOs** | on pan, level, sends, EQ, filter, MASTER, SUB OUT, effect parameters, or around four or six speakers; free or synced to the clock |
 | **Pads** | different ones for every scene, one common sample list, fade in and out, EFX send, a Pause mode, one at a time |
 | **Stereo AUX** | AUX 1 and 2 as one stereo send with its own pan |
 | **44.1 kHz** | the whole mixer, effects and instruments included (by derekstavis) |
 | **MIDI** | long SysEx from MIDI IN to USB, optional mixer control from the MIDI IN jack |
 | **Looper** | derekstavis's four-part looper |
 | **Editor** | a WebMIDI page for mixer, pads of every scene, settings, OCTO, GRANA, sequencer, presets and banks |
+
+### New in 1.9
+
+- **[A DJ filter on every channel](docs/en/guide.md#channel-filters)**: hold FREQ. Low-pass and high-pass, down to silence, with resonance and travel to choose.
+- **[The LFOs](docs/en/guide.md#lfos)** have their own page and display: hold HIGH. They move the filter too, take triplets and dotted times, and the editor sets those of
+  every scene.
+- **Delays in time** from 1/32 to one bar, now in Menu → Mixer. The sequencer goes from 10 to 300 BPM.
+- Fixed: the pads' notes and the knobs' CCs went out of **MIDI OUT** too, and the synth connected there got stuck. Now only the sequencer uses it;
+  *Menu → Sequencer → Mixer to MIDI OUT* brings them back.
+- Filter, LFO on the filter and MIDI OUT tried on the real mixer; the English texts in the emulator only.
 
 ### New in 1.8
 

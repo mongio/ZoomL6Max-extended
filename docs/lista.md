@@ -1,6 +1,6 @@
 # Lista per le prossime versioni
 
-Stato al 30/12/2026: pubblicata la 1.8 (il mixer mostra 1.45): pad di ogni scena dall'editor, microSD dall'editor, schermata di OCTO, menu del sequencer con delay a tempo. Le cose fatte
+Stato al 30/12/2026 sera: pubblicata la 1.9 (il mixer mostra 1.48): filtro da DJ per canale, pagina degli LFO, più tempi per delay e LFO, MIDI OUT solo del sequencer. Le cose fatte
 sono nel [README](../README.md); qui restano quelle da fare e le regole.
 
 ## Strumenti interni
@@ -93,15 +93,15 @@ sono nel [README](../README.md); qui restano quelle da fare e le regole.
 - Fatto nella 1.8: *Apri la microSD del mixer* nell'editor.
 - Fatto nella 1.8: schermata di OCTO, una figura per coppia (scelta da Mario il 30/12 fra tre disegni). Approvati sul mixer: SUB MIX tenuto (1.42) e delay a
   tempo con il tempo del sequencer (1.43).
-- **In prova nella 1.48 (30/12)**: note dei pad, manopole e scene fuori dal MIDI OUT (Mixer su MIDI OUT: No); tempo del sequencer 10-300 BPM; TAP degli
+- Fatto nella 1.9 (prova 1.48), MIDI OUT confermato da Mario sul mixer: note dei pad, manopole e scene fuori dal MIDI OUT (Mixer su MIDI OUT: No); tempo del sequencer 10-300 BPM; TAP degli
   effetti: niente colpi sotto i 200 ms.
-- **In prova nella 1.47 (30/12)**: pagina degli LFO con il suo display e HIGH tenuto, MUTE che leggono gli encoder; delay a tempo da 1/32 terzina a 1 battuta;
+- Fatto nella 1.9 (prova 1.47): pagina degli LFO con il suo display e HIGH tenuto, MUTE che leggono gli encoder; delay a tempo da 1/32 terzina a 1 battuta;
   puntati e 1/4 terzina nel SYNC degli LFO; corsa del filtro a scelta.
 - **Da fare in una prova MIDI a parte**: i SysEx dal computer verso MIDI OUT (USB) passano da un anello di 2048 byte di Zoom che si sovrascrive. Mentre il
   sequencer riempie il MIDI OUT, ogni tanto se ne perde un pezzo (nell'emulatore circa 1 su 8 a 300 BPM con accordi; uguale nella 1.8). Rimedio: far
   aspettare la USB finché c'è posto.
-- **In prova nella 1.46 (30/12), approvati da Mario filtro e LFO**: filtro da DJ per canale (FREQ tenuto, encoder, MUTE; risonanza nel menu; canali e tagli con la scena), LFO sul filtro, terzine nel SYNC degli
-  LFO, LFO di ogni scena nell'editor, *Delay a tempo* in Menu → Mixer. Provata solo nell'emulatore: vedi [guida](guida.md#filtro-dei-canali).
+- Fatto nella 1.9 (prova 1.46), approvati da Mario filtro e LFO: filtro da DJ per canale (FREQ tenuto, encoder, MUTE; risonanza nel menu; canali e tagli con la scena), LFO sul filtro, terzine nel SYNC degli
+  LFO, LFO di ogni scena nell'editor, *Delay a tempo* in Menu → Mixer: vedi [guida](guida.md#filtro-dei-canali).
 - Fatto nella 1.8: menu del sequencer, tempo comune o del pattern, TAP escludibile, delay a tempo, segui i passi, numeri dei passi sul display.
 - Delay ed Echo di Zoom a tempo col sequencer: da studiare. Hanno già un aggancio al clock MIDI, con la figura (0x80052e50, tempo da 0x8000b1e8).
 - AUX stereo: fatto nella 0.7 (Menu → Mixer → Modo AUX; pan AUX separato sull'encoder AUX 2, mute unico).

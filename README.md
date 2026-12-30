@@ -8,9 +8,11 @@ Progetto personale di Mario, costruito sul toolkit
 Non è affiliato a ZOOM. Il firmware Zoom non è nel repository: lo costruisci
 partendo dal tuo `L6max.bin` 1.10.
 
-## Cosa c'è (versione 1.8, firmware 1.45)
+## Cosa c'è (versione 1.9, firmware 1.48)
 
-**In prova (1.48)**: un **[filtro da DJ per ogni canale](docs/guida.md#filtro-dei-canali)** su FREQ tenuto, anche per gli LFO; LFO con la loro pagina e il loro display (HIGH tenuto) e quelli di ogni scena nell'editor; delay a tempo da 1/32 a 1 battuta; sul MIDI OUT solo il sequencer. Solo nell'emulatore, per ora.
+**Novità della 1.9**: un **[filtro da DJ per ogni canale](docs/guida.md#filtro-dei-canali)**, passa-basso e passa-alto con risonanza e corsa a scelta, su FREQ tenuto; gli **[LFO](docs/guida.md#lfo)** hanno la loro pagina e il
+loro display (HIGH tenuto), muovono anche il filtro, vanno a tempo con terzine e puntati e si preparano dall'editor per ogni scena; **delay a tempo** da 1/32 a 1 battuta, in Menu → Mixer; sequencer da 10 a 300 BPM. Corretto: sul **MIDI OUT** uscivano
+anche le note dei pad e i CC delle manopole, che facevano inceppare il synth collegato; ora ci va solo il sequencer, e si riattivano dal menu.
 
 **Novità della 1.8**: i **[pad di ogni scena dall'editor](docs/editor.md#pad-per-scena)**, con campione, modo, livello, fade, mandata effetti e uno alla volta; l'editor apre la **microSD del mixer** sul
 computer; **[OCTO](docs/octo.md#il-display)** ha la sua schermata, una figura per ogni coppia di voci, ferma quando sono intonate; le opzioni del sequencer stanno in **[Menu → Sequencer](docs/sequencer.md#il-menu)**: delay a tempo
@@ -31,6 +33,9 @@ dell'effetto si va dritti alle pagine dello strumento; guida unica ed editor anc
 
 | Parte | Stato | Dove |
 | --- | --- | --- |
+| **Filtro da DJ per canale** (FREQ tenuto): 24 dB per ottava, chiude fino al silenzio; canali e tagli salvati con la scena | 1.9, provato sul mixer | [guida](docs/guida.md#filtro-dei-canali), [`patches/strumenti`](patches/strumenti/README.md) |
+| **Pagina degli LFO** (HIGH tenuto) con il suo display, LFO sul filtro, terzine e puntati, LFO di ogni scena dall'editor | 1.9, LFO sul filtro provato sul mixer | [guida](docs/guida.md#lfo), [`patches/aux-stereo`](patches/aux-stereo/README.md) |
+| **MIDI OUT solo del sequencer**: niente note dei pad, CC e cambi di scena del mixer, salvo riattivarli dal menu | 1.9, provato sul mixer | [guida](docs/sequencer.md#il-menu) |
 | **Pad di ogni scena dall'editor**, e la microSD del mixer aperta sul computer | 1.8, provato sul mixer | [guida](docs/editor.md#pad-per-scena), [`patches/pad-per-scena`](patches/pad-per-scena/README.md) |
 | **Schermata di OCTO**: una figura per coppia di voci, con battimenti e modulazione | 1.8, provato sul mixer | [guida](docs/octo.md#il-display) |
 | **Delay a tempo**: TIMELAG, SCIA e CORO DELAY seguono il tempo del sequencer | 1.8, provato sul mixer; con il clock esterno solo nell'emulatore | [guida](docs/sequencer.md#il-menu) |
@@ -87,7 +92,7 @@ Nel dettaglio: [OCTO](docs/octo.md) · [GRANA](docs/grana.md) · [sequencer](doc
    riaccendi. Il tasto REC lampeggia per circa un minuto.
 3. Per tornare all'originale rifai lo stesso con il `L6max.bin` 1.10 di Zoom.
 
-La versione mostrata dal mixer è **1.45** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6; 1.6 = 1.38; 1.39 e 1.40 prove del sequencer; 1.7 = 1.41; da 1.42 a 1.44 prove della 1.8).
+La versione mostrata dal mixer è **1.48** (0.1 = 1.11, … 0.9 = 1.19, 1.0 = 1.20, 1.0.1 = 1.21, 1.1 = 1.22, 1.2 = 1.23; da 1.24 a 1.26 prove di OCTO; 1.3 = 1.27; da 1.28 a 1.31 prove di GRANA; 1.4 = 1.32; 1.5 = 1.33; da 1.34 a 1.37 prove della 1.6; 1.6 = 1.38; 1.39 e 1.40 prove del sequencer; 1.7 = 1.41; da 1.42 a 1.44 prove della 1.8; 1.8 = 1.45; 1.46 e 1.47 prove della 1.9).
 
 ## Costruire il firmware
 
